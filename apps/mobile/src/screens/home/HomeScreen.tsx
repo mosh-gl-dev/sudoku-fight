@@ -29,6 +29,7 @@ import { useProfile } from '../../state/profile';
 import { color, size, space, text, tokens } from '../../theme';
 import { HOME_ENTRANCE, homeEntrancePending, markHomeEntrancePlayed } from './homeEntrance';
 import { HOME_RECENT_COUNT, lastPlayOf } from './homeModel';
+import { MusicChoiceSheet } from './MusicChoiceSheet';
 import { goToTab } from './navigation';
 import { OfflineBanner } from './OfflineBanner';
 import { GUTTER } from './parts';
@@ -68,6 +69,9 @@ export interface HomeScreenProps {
  * Stage 13 (spec §16.1): Home asks the server too (net/connectivity.ts). Without an answer the banner "אין
  * חיבור לאינטרנט" shows under the card, and a ranked "עוד סיבוב" is dimmed with "דורש חיבור"; the app checks
  * again in the background, and both go when the connection is back.
+ *
+ * 28.11.2026: a new player is asked once, here, how loud the music of the menus and of the games should be
+ * (MusicChoiceSheet: "החלטה ראשונית").
  */
 export function HomeScreen({ devLinks = __DEV__ }: HomeScreenProps) {
   const { t, i18n } = useTranslation('home');
@@ -345,6 +349,8 @@ export function HomeScreen({ devLinks = __DEV__ }: HomeScreenProps) {
       <BottomNav active="home" onSelect={(tab) => goToTab(tab, 'home')} testID="nav" />
       {/* Spec §16.1: losing the connection is said to screen readers, not only drawn (the banner). */}
       <Announcer line={offline ? t('match:offline.title') : null} testID="home-live" />
+      {/* A new player's first-run choice of the menus' and the games' music (Moshe 28.11.2026), once. */}
+      <MusicChoiceSheet />
     </View>
   );
 }

@@ -2,6 +2,7 @@ import type { GameView, LevelKind } from '@sudoku-fight/engine';
 
 import {
   MUSIC_CONFIG,
+  type MusicCategory,
   type MusicConfig,
   type MusicGameMode,
   type MusicTrackId,
@@ -21,10 +22,13 @@ export type MusicScene =
   /** The game screen; `final`: the end of the game (finalAtEmptyCells), latched until the game is over. */
   | { kind: 'game'; mode: MusicGameMode; final: boolean }
   /** A stage of staged practice, from GO to its end. */
-  | { kind: 'stage'; levelKind: LevelKind };
+  | { kind: 'stage'; levelKind: LevelKind }
+  /** The games slider being moved (config.preview, music/useMusicPreview.ts): a games track, to hear it. */
+  | { kind: 'preview' };
 
 export const SILENCE: MusicScene = { kind: 'silence' };
 export const LOBBY: MusicScene = { kind: 'lobby' };
+export const PREVIEW: MusicScene = { kind: 'preview' };
 
 export const sameScene = (a: MusicScene | null, b: MusicScene | null): boolean =>
   a === b || (a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
@@ -40,7 +44,14 @@ export function trackOf(scene: MusicScene, config: MusicConfig = MUSIC_CONFIG): 
       return (scene.final ? config.final[scene.mode] : undefined) ?? config.game[scene.mode] ?? null;
     case 'stage':
       return config.stage[scene.levelKind] ?? null;
+    case 'preview':
+      return config.preview.track;
   }
+}
+
+/** Which setting a track plays at (Moshe 28.11.2026): the menus' tracks (config.menuTracks), else the games'. */
+export function musicCategoryOf(track: MusicTrackId, config: MusicConfig = MUSIC_CONFIG): MusicCategory {
+  return config.menuTracks.includes(track) ? 'menus' : 'games';
 }
 
 /** What the service is asked to do: the track (null: silence), how fast to get there, and when to start it. */
@@ -146,15 +157,15 @@ export function stageSceneOf(levelKind: LevelKind, phase: StagePhase): MusicScen
   }
 }
 
-/** The perceptual curve: the setting (0..1) to the player's volume. 0 is off. */
+/** The perceptual curve: the setting of the track's category (0..1) to the player's volume. 0 is off. */
 export function musicGain(volume: number, track: MusicTrackId, config: MusicConfig = MUSIC_CONFIG): number {
   const v = clampVolume(volume);
   if (v <= 0) return 0;
   return Math.min(1, config.masterGain * v * v * (config.trackGain[track] ?? 1));
 }
 
-/** A volume setting kept in 0..1 (anything else: the default). */
-export function clampVolume(volume: unknown, fallback: number = MUSIC_CONFIG.defaultVolume): number {
+/** A volume setting kept in 0..1 (anything else: the fallback, silence by default). */
+export function clampVolume(volume: unknown, fallback = 0): number {
   if (typeof volume !== 'number' || !Number.isFinite(volume)) return fallback;
   return Math.min(1, Math.max(0, volume));
 }

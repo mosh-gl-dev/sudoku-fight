@@ -184,8 +184,10 @@
   "settings": {
     "title": "Einstellungen",
     "feedback": "Ton und Vibration",
-    "music": "Musik",
-    "musicHint": "Hintergrundmusik in Spielen und Menüs",
+    "musicMenus": "Musik in Menüs",
+    "musicMenusHint": "Auf dem Startbildschirm und in den Menüs",
+    "musicGames": "Musik in Spielen",
+    "musicGamesHint": "Beim Spielen und im Etappentraining",
     "musicOff": "Aus",
     "sound": "Ton",
     "soundHint": "Töne für Züge und Aktionen",
@@ -221,6 +223,11 @@
     "terms": "Nutzungsbedingungen",
     "licenses": "Lizenzen",
     "opensInBrowser": "Öffnet sich im Browser"
+  },
+  "musicChoice": {
+    "title": "Hintergrundmusik",
+    "body": "Du kannst das jederzeit in den Einstellungen ändern.",
+    "confirm": "Weiter"
   },
   "placeholder": {
     "soon": "Demnächst",

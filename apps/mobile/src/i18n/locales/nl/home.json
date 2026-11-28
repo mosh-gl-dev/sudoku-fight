@@ -184,8 +184,10 @@
   "settings": {
     "title": "Instellingen",
     "feedback": "Geluid en trillen",
-    "music": "Muziek",
-    "musicHint": "Achtergrondmuziek in spellen en menu’s",
+    "musicMenus": "Muziek in menu’s",
+    "musicMenusHint": "Op het startscherm en in de menu’s",
+    "musicGames": "Muziek in spellen",
+    "musicGamesHint": "Tijdens het spelen en bij oefenen in etappes",
     "musicOff": "Uit",
     "sound": "Geluid",
     "soundHint": "Geluiden bij zetten en acties",
@@ -221,6 +223,11 @@
     "terms": "Gebruiksvoorwaarden",
     "licenses": "Licenties",
     "opensInBrowser": "Opent in de browser"
+  },
+  "musicChoice": {
+    "title": "Achtergrondmuziek",
+    "body": "Je kunt dit altijd wijzigen in Instellingen.",
+    "confirm": "Doorgaan"
   },
   "placeholder": {
     "soon": "Binnenkort",

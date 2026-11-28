@@ -9,7 +9,8 @@ import { createMusic, FADE_STEP_MS, type Music, MUSIC_SOURCES } from '../music';
 
 /**
  * The music service (services/music.ts): one looping track, cross-fades with at most two players, the volume
- * setting applied live on its curve, 0 = off with every player let go, a pause in the background.
+ * settings applied live on their curve (the menus' for the lobby, the games' for every other track; Moshe
+ * 28.11.2026), 0 = off per category with its players let go, a pause in the background.
  */
 
 interface MockPlayer {
@@ -79,7 +80,8 @@ beforeEach(() => {
   audio.__players.length = 0;
   audio.createAudioPlayer.mockClear();
   audio.setAudioModeAsync.mockClear();
-  useSettings.setState({ musicVolume: 0.6, sound: true });
+  // Both at 60% unless a test says otherwise, so the curve's numbers read the same for every track.
+  useSettings.setState({ menuMusicVolume: 0.6, gameMusicVolume: 0.6, sound: true });
   appStateListener = null;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appStateListener = listener as (state: AppStateStatus) => void;
@@ -235,37 +237,151 @@ describe('music: playing', () => {
   });
 });
 
-describe('music: the volume setting', () => {
-  it('applies a change live, on the perceptual curve', () => {
+describe('music: the volume settings (menus and games, Moshe 28.11.2026)', () => {
+  it('applies a change of the games volume live to a game track, on the perceptual curve', () => {
     music.play('caper');
     jest.advanceTimersByTime(2000);
     const [player] = audio.__players;
     expect(player!.volume).toBeCloseTo(gain('caper', 0.6));
-    useSettings.getState().setMusicVolume(0.3);
+    useSettings.getState().setGameMusicVolume(0.3);
     expect(player!.volume).toBeCloseTo(gain('caper', 0.3));
-    useSettings.getState().setMusicVolume(1);
+    useSettings.getState().setGameMusicVolume(1);
     expect(player!.volume).toBeCloseTo(gain('caper', 1));
     expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
   });
 
-  it('0 is off: every player let go; up again, the track asked for comes back', () => {
+  it('the lobby plays at the menus volume, and the games volume never touches it', () => {
+    useSettings.setState({ menuMusicVolume: 0.3, gameMusicVolume: 0.8 });
     music.play('lobby');
-    jest.advanceTimersByTime(1000);
-    useSettings.getState().setMusicVolume(0);
-    expect(alive()).toHaveLength(0);
-    // Asked meanwhile: remembered, not played.
-    music.play('kibbitzer', { delayMs: 0 });
     jest.advanceTimersByTime(2000);
+    const [player] = audio.__players;
+    expect(player!.volume).toBeCloseTo(gain('lobby', 0.3));
+    useSettings.getState().setGameMusicVolume(0.2);
+    useSettings.getState().setGameMusicVolume(0);
+    jest.advanceTimersByTime(2000);
+    expect(player!.volume).toBeCloseTo(gain('lobby', 0.3));
+    expect(player!.removed).toBe(false);
+    useSettings.getState().setMenuMusicVolume(0.5);
+    expect(player!.volume).toBeCloseTo(gain('lobby', 0.5));
     expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
-    useSettings.getState().setMusicVolume(0.4);
-    jest.advanceTimersByTime(2000);
-    expect(alive().map((p) => p.source)).toEqual([sourceOf('kibbitzer')]);
-    expect(alive()[0]!.volume).toBeCloseTo(gain('kibbitzer', 0.4));
   });
 
-  it('starts nothing while the setting is 0', () => {
-    useSettings.setState({ musicVolume: 0 });
+  it('a stage cue is a games track: the menus volume never touches it', () => {
+    useSettings.setState({ menuMusicVolume: 0.3, gameMusicVolume: 0.7 });
+    music.play('stage_chain');
+    jest.advanceTimersByTime(2000);
+    const [player] = audio.__players;
+    expect(player!.volume).toBeCloseTo(gain('stage_chain', 0.7));
+    useSettings.getState().setMenuMusicVolume(0);
+    useSettings.getState().setMenuMusicVolume(0.9);
+    jest.advanceTimersByTime(2000);
+    expect(player!.volume).toBeCloseTo(gain('stage_chain', 0.7));
+    expect(alive()).toEqual([player]);
+  });
+
+  it('a cross-fade from the lobby to a game track takes each side at its own volume', () => {
+    useSettings.setState({ menuMusicVolume: 0.3, gameMusicVolume: 0.9 });
     music.play('lobby');
+    jest.advanceTimersByTime(2000);
+    music.play('kibbitzer', { fadeMs: 800 });
+    jest.advanceTimersByTime(1);
+    const [lobby, kibbitzer] = audio.__players;
+    jest.advanceTimersByTime(400);
+    expect(lobby!.volume).toBeLessThan(gain('lobby', 0.3));
+    expect(lobby!.volume).toBeGreaterThan(0);
+    expect(kibbitzer!.volume).toBeLessThan(gain('kibbitzer', 0.9));
+    jest.advanceTimersByTime(400 + FADE_STEP_MS);
+    expect(lobby!.removed).toBe(true);
+    expect(kibbitzer!.volume).toBeCloseTo(gain('kibbitzer', 0.9));
+  });
+
+  it('0 is off for its category: its players let go; up again, the track asked for comes back', () => {
+    music.play('lobby');
+    jest.advanceTimersByTime(1000);
+    useSettings.getState().setMenuMusicVolume(0);
+    expect(alive()).toHaveLength(0);
+    // Another lobby request meanwhile: remembered, not played.
+    music.play('lobby', { delayMs: 0 });
+    jest.advanceTimersByTime(2000);
+    expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
+    useSettings.getState().setMenuMusicVolume(0.4);
+    jest.advanceTimersByTime(2000);
+    expect(alive().map((p) => p.source)).toEqual([sourceOf('lobby')]);
+    expect(alive()[0]!.volume).toBeCloseTo(gain('lobby', 0.4));
+  });
+
+  it('music only in the menus: a game track asked for plays nothing (the lobby fades out), the lobby comes back after', () => {
+    useSettings.setState({ menuMusicVolume: 0.3, gameMusicVolume: 0 });
+    music.play('lobby');
+    jest.advanceTimersByTime(1000);
+    const [lobby] = audio.__players;
+    music.play('caper', { fadeMs: 800, delayMs: 1200 });
+    jest.advanceTimersByTime(800 + FADE_STEP_MS);
+    expect(lobby!.removed).toBe(true);
+    jest.advanceTimersByTime(5000);
+    expect(alive()).toHaveLength(0);
+    expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
+    // The menus volume moving meanwhile starts nothing: the game's track is the one asked for.
+    useSettings.getState().setMenuMusicVolume(0.5);
+    jest.advanceTimersByTime(2000);
+    expect(alive()).toHaveLength(0);
+    music.play('lobby', { delayMs: 1000 });
+    jest.advanceTimersByTime(1000);
+    expect(alive().map((p) => p.source)).toEqual([sourceOf('lobby')]);
+  });
+
+  it('music only in games: the lobby plays nothing, a game track plays', () => {
+    useSettings.setState({ menuMusicVolume: 0, gameMusicVolume: 0.6 });
+    music.play('lobby');
+    jest.advanceTimersByTime(5000);
+    expect(audio.createAudioPlayer).not.toHaveBeenCalled();
+    music.play('kibbitzer', { delayMs: 1200 });
+    jest.advanceTimersByTime(1200);
+    expect(alive().map((p) => p.source)).toEqual([sourceOf('kibbitzer')]);
+    // Turning the games off lets it go; the menus up again starts nothing (the game's track is asked for).
+    useSettings.getState().setGameMusicVolume(0);
+    expect(alive()).toHaveLength(0);
+    useSettings.getState().setMenuMusicVolume(0.3);
+    jest.advanceTimersByTime(2000);
+    expect(alive()).toHaveLength(0);
+    useSettings.getState().setGameMusicVolume(0.5);
+    jest.advanceTimersByTime(MUSIC_CONFIG.resumeFadeMs + FADE_STEP_MS);
+    expect(alive().map((p) => p.source)).toEqual([sourceOf('kibbitzer')]);
+    expect(alive()[0]!.volume).toBeCloseTo(gain('kibbitzer', 0.5));
+  });
+
+  it('a start waiting for a category turned off is called off; one of the other category is not', () => {
+    music.play('caper', { delayMs: 1000 });
+    useSettings.getState().setMenuMusicVolume(0);
+    jest.advanceTimersByTime(1000);
+    expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
+    expect(alive()).toHaveLength(1);
+    // The lobby asked for while the menus are off: the game's track fades out, nothing starts.
+    music.play('lobby', { delayMs: 1000 });
+    jest.advanceTimersByTime(5000);
+    expect(alive()).toHaveLength(0);
+    expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
+    // The menus up again: the lobby comes in at once, on its short fade.
+    useSettings.getState().setMenuMusicVolume(0.4);
+    jest.advanceTimersByTime(1);
+    expect(audio.createAudioPlayer).toHaveBeenCalledTimes(2);
+    expect(audio.createAudioPlayer).toHaveBeenLastCalledWith(sourceOf('lobby'), {
+      keepAudioSessionActive: true,
+    });
+    // A game's track waiting to start when the games go off: it never does, and the lobby it was to replace
+    // fades out all the same (nothing plays for a track of a category that is off).
+    music.play('kibbitzer', { delayMs: 1000 });
+    useSettings.getState().setGameMusicVolume(0);
+    jest.advanceTimersByTime(5000);
+    expect(audio.createAudioPlayer).toHaveBeenCalledTimes(2);
+    expect(alive()).toHaveLength(0);
+  });
+
+  it('starts nothing while both settings are 0', () => {
+    useSettings.setState({ menuMusicVolume: 0, gameMusicVolume: 0 });
+    music.play('lobby');
+    jest.advanceTimersByTime(5000);
+    music.play('caper');
     jest.advanceTimersByTime(5000);
     expect(audio.createAudioPlayer).not.toHaveBeenCalled();
   });
@@ -318,13 +434,13 @@ describe('music: the background', () => {
   it('at 0, the way back from the background starts nothing; up again in the foreground, the track comes', () => {
     music.play('lobby');
     jest.advanceTimersByTime(1000);
-    useSettings.getState().setMusicVolume(0);
+    useSettings.getState().setMenuMusicVolume(0);
     appStateListener!('background');
     appStateListener!('active');
     jest.advanceTimersByTime(5000);
     expect(audio.createAudioPlayer).toHaveBeenCalledTimes(1);
     expect(alive()).toHaveLength(0);
-    useSettings.getState().setMusicVolume(0.5);
+    useSettings.getState().setMenuMusicVolume(0.5);
     jest.advanceTimersByTime(MUSIC_CONFIG.resumeFadeMs + FADE_STEP_MS);
     expect(alive().map((p) => p.source)).toEqual([sourceOf('lobby')]);
   });

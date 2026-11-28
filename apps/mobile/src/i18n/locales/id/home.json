@@ -178,8 +178,10 @@
   "settings": {
     "title": "Pengaturan",
     "feedback": "Suara dan getaran",
-    "music": "Musik",
-    "musicHint": "Musik latar di permainan dan menu",
+    "musicMenus": "Musik di menu",
+    "musicMenusHint": "Di Beranda dan di menu",
+    "musicGames": "Musik di permainan",
+    "musicGamesHint": "Saat bermain dan di latihan bertahap",
     "musicOff": "Nonaktif",
     "sound": "Suara",
     "soundHint": "Suara untuk langkah dan aksi",
@@ -215,6 +217,11 @@
     "terms": "Ketentuan penggunaan",
     "licenses": "Lisensi",
     "opensInBrowser": "Dibuka di browser"
+  },
+  "musicChoice": {
+    "title": "Musik latar",
+    "body": "Kamu bisa mengubahnya kapan saja di Pengaturan.",
+    "confirm": "Lanjut"
   },
   "placeholder": {
     "soon": "Segera hadir",

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ltr } from '../../components/player';
 import { VersionInfo } from '../../components/VersionInfo';
 import { RowButton } from '../../components/ui/RowButton';
 import { Text } from '../../components/ui/Text';
@@ -20,8 +19,6 @@ import {
   thisBuild,
   UNLOCK_TAPS,
 } from '../../config/testing';
-import { MUSIC_CONFIG } from '../../config/music';
-import { percent } from '../../i18n/compose';
 import { cue } from '../../services/feedback';
 import { type ReduceMotionSetting, useSettings } from '../../state/settings';
 import { useTestingSwitches } from '../../state/testingSwitches';
@@ -29,10 +26,11 @@ import { AccountSettings } from '../account/AccountSettings';
 import { LegalSettings } from '../legal/LegalSettings';
 import { color, radius, space, text, tokens } from '../../theme';
 import { LanguagePicker } from './LanguagePicker';
+import { MusicSliders } from './MusicSliders';
 import { goBack } from './navigation';
 import { GUTTER, ScreenHeader, SectionLabel } from './parts';
 import { PseudoLanguageSettings } from './PseudoLanguageSettings';
-import { Choice, SliderRow, SwitchRow } from './SettingControls';
+import { Choice, SwitchRow } from './SettingControls';
 
 const REDUCE_MOTION: readonly ReduceMotionSetting[] = ['system', 'on', 'off'];
 
@@ -66,6 +64,9 @@ export interface SettingsScreenProps {
   build?: TestingBuildSources;
 }
 
+/** The route of this screen, for the games slider's preview (music/useMusicPreview.ts). */
+const SETTINGS_ROUTE = '/settings';
+
 const openPirates = () => router.push('/dev/pirates');
 /** Hides "בדיקה" again; its switches stay as they are. */
 const hideTesting = () => useTestingSwitches.getState().setSectionOpen(false);
@@ -94,8 +95,6 @@ export function SettingsScreen({ version = appVersionInfo(), build = thisBuild()
   const sound = useSettings((s) => s.sound);
   const haptics = useSettings((s) => s.haptics);
   const reduceMotion = useSettings((s) => s.reduceMotion);
-  const musicVolume = useSettings((s) => s.musicVolume);
-  const musicPercent = Math.round(musicVolume * 100);
   const testing = testingSwitchesAllowed(build);
   const sectionOpen = useTestingSwitches((s) => s.sectionOpen);
   const chainPenalty = useTestingSwitches((s) => s.chainPenalty);
@@ -117,15 +116,11 @@ export function SettingsScreen({ version = appVersionInfo(), build = thisBuild()
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + space[12] }]}>
         <Section title={t('settings.feedback')}>
           <View style={styles.card}>
-            {/* The music's volume (Moshe 26.11.2026), live while dragging; 0 is off (services/music.ts). */}
-            <SliderRow
-              title={t('settings.music')}
-              hint={t('settings.musicHint')}
-              value={musicVolume}
-              valueText={musicPercent === 0 ? t('settings.musicOff') : ltr(percent(musicPercent, t))}
-              onChange={useSettings.getState().setMusicVolume}
-              step={MUSIC_CONFIG.volumeStep}
-              a11yStep={MUSIC_CONFIG.volumeA11yStep}
+            {/* The music's volumes (Moshe 26.11.2026; the menus and the games apart, 28.11.2026), live while
+                dragging; 0 is off (services/music.ts). */}
+            <MusicSliders
+              route={SETTINGS_ROUTE}
+              separator={<View style={styles.rule} />}
               testID="setting-music"
             />
             <View style={styles.rule} />
@@ -191,6 +186,17 @@ export function SettingsScreen({ version = appVersionInfo(), build = thisBuild()
               accessibilityHint={td('piratesLab.openHint')}
               onPress={openPirates}
               testID="setting-pirates"
+            />
+            {/* The first-run music choice on Home again (MusicChoiceSheet), to see it without a new install. */}
+            <RowButton
+              icon="refresh"
+              title={td('musicChoice.reset')}
+              accessibilityHint={td('musicChoice.resetHint')}
+              onPress={() => {
+                useSettings.getState().setMusicChoiceDone(false);
+                useToast.getState().show({ variant: 'success', message: td('musicChoice.resetDone') });
+              }}
+              testID="setting-music-choice-reset"
             />
             <RowButton
               icon="eyeOff"

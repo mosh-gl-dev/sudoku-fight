@@ -194,8 +194,10 @@
   "settings": {
     "title": "הגדרות",
     "feedback": "צליל ורטט",
-    "music": "מוזיקה",
-    "musicHint": "מוזיקת רקע במשחקים ובתפריטים",
+    "musicMenus": "מוזיקה בתפריטים",
+    "musicMenusHint": "במסך הבית ובתפריטים",
+    "musicGames": "מוזיקה במשחקים",
+    "musicGamesHint": "בזמן משחק ובאימון בשלבים",
     "musicOff": "כבויה",
     "sound": "צליל",
     "soundHint": "צלילים למהלכים ולפעולות",
@@ -231,6 +233,11 @@
     "terms": "תנאי שימוש",
     "licenses": "רישיונות",
     "opensInBrowser": "נפתח בדפדפן"
+  },
+  "musicChoice": {
+    "title": "מוזיקת רקע",
+    "body": "אפשר לשנות את זה בכל זמן בהגדרות.",
+    "confirm": "המשך"
   },
   "placeholder": {
     "soon": "בקרוב",

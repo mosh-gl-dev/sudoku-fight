@@ -1,9 +1,9 @@
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { MUSIC_CONFIG, type MusicConfig, type MusicTrackId } from '../config/music';
-import { clampVolume, musicGain } from '../music/musicModel';
-import { useSettings } from '../state/settings';
+import { MUSIC_CONFIG, type MusicCategory, type MusicConfig, type MusicTrackId } from '../config/music';
+import { clampVolume, musicCategoryOf, musicGain } from '../music/musicModel';
+import { type SettingsState, useSettings } from '../state/settings';
 import { GAME_AUDIO_MODE } from './sfx';
 import { whenIdle } from './startup';
 
@@ -16,9 +16,12 @@ import { whenIdle } from './startup';
  * - A new track starts `delayMs` after it was asked for, then on an idle moment: its player is made on the UI
  *   thread while JS waits (sfx.ts, warmModes.ts), so never inside a screen's entrance or under GO!. A newer
  *   request meanwhile replaces it; the same track asked again keeps playing, from where it is.
- * - The volume is the "מוזיקה" setting (useSettings.musicVolume, 0..1) on a perceptual curve (musicGain),
- *   applied live, while the slider moves. 0 is off: nothing plays and every player is let go; the track asked
- *   for starts again (faded in) once the volume is up. The "צליל" switch is the sound effects' only.
+ * - Two volumes (Moshe 28.11.2026: "הפרדה במוזיקת רקע בתפריטים ובמשחקים"): a track plays at its category's
+ *   setting (musicCategoryOf: the lobby at useSettings.menuMusicVolume, every game's and stage's track at
+ *   gameMusicVolume, 0..1) on a perceptual curve (musicGain), applied live, while a slider moves; a cross-fade
+ *   from the lobby to a game's track takes each side at its own. 0 is off, per category: nothing of it plays,
+ *   its players are let go, and a track of it asked for starts again (faded in) once its volume is up; the other
+ *   category's volume never touches the track playing. The "צליל" switch is the sound effects' only.
  * - Background or inactive: the track pauses, and comes back (faded in) in the foreground.
  * - The audio mode is the game's (sfx GAME_AUDIO_MODE): the iOS silent switch mutes it, and the player's own
  *   music keeps playing (mix with others).
@@ -81,7 +84,10 @@ function report(error: unknown): void {
 const inForegroundState = (state: AppStateStatus | string | null | undefined): boolean =>
   state !== 'background' && state !== 'inactive';
 
-/** A track's player and its fade: `level` (0..1) is how far in it is; its volume is level × the setting's gain. */
+/**
+ * A track's player and its fade: `level` (0..1) is how far in it is; its volume is level × the gain of its
+ * category's setting.
+ */
 interface Voice {
   track: MusicTrackId;
   player: AudioPlayer;
@@ -102,9 +108,10 @@ export function createMusic(deps: MusicDeps = {}): Music {
   /** The track fading out (a cross-fade's old one, or the way to silence). */
   let outgoing: Voice | null = null;
   let wanted: MusicTrackId | null = null;
-  let volume = clampVolume(useSettings.getState().musicVolume);
+  let volumes = volumesOf(useSettings.getState());
   let foreground = inForegroundState(AppState.currentState);
-  let pending: { timer: unknown; cancelIdle: (() => void) | null } | null = null;
+  /** A track's start waiting (schedule): its timer, then its idle moment. */
+  let pending: { track: MusicTrackId; timer: unknown; cancelIdle: (() => void) | null } | null = null;
   let ticker: unknown = null;
   let ready = false;
   let modeSet = false;
@@ -113,10 +120,11 @@ export function createMusic(deps: MusicDeps = {}): Music {
   function setUp(): void {
     if (ready) return;
     ready = true;
-    volume = clampVolume(useSettings.getState().musicVolume);
+    volumes = volumesOf(useSettings.getState());
     foreground = inForegroundState(AppState.currentState);
     const unsubscribe = useSettings.subscribe((s, before) => {
-      if (s.musicVolume !== before.musicVolume) setVolume(s.musicVolume);
+      if (s.menuMusicVolume !== before.menuMusicVolume) setVolume('menus', s.menuMusicVolume);
+      if (s.gameMusicVolume !== before.gameMusicVolume) setVolume('games', s.gameMusicVolume);
     });
     let subscription: { remove(): void } | null = null;
     try {
@@ -127,9 +135,12 @@ export function createMusic(deps: MusicDeps = {}): Music {
     stops = [unsubscribe, () => subscription?.remove()];
   }
 
+  /** The setting a track plays at (its category's). */
+  const volumeOf = (track: MusicTrackId): number => volumes[musicCategoryOf(track, config)];
+
   function applyVolume(voice: Voice): void {
     try {
-      voice.player.volume = voice.level * musicGain(volume, voice.track, config);
+      voice.player.volume = voice.level * musicGain(volumeOf(voice.track), voice.track, config);
     } catch (error) {
       report(error);
     }
@@ -161,6 +172,18 @@ export function createMusic(deps: MusicDeps = {}): Music {
     drop(current);
     current = null;
     stopTicker();
+  }
+
+  /** A category turned off: its players go at once, and its start waiting is called off. */
+  function dropCategory(category: MusicCategory): void {
+    const of = (voice: Voice | null) => voice !== null && musicCategoryOf(voice.track, config) === category;
+    if (pending && musicCategoryOf(pending.track, config) === category) cancelPending();
+    if (of(outgoing)) dropOutgoing();
+    if (of(current)) {
+      drop(current);
+      current = null;
+    }
+    if (!current?.fade && !outgoing?.fade) stopTicker();
   }
 
   function stopTicker(): void {
@@ -231,7 +254,7 @@ export function createMusic(deps: MusicDeps = {}): Music {
 
   /** Starts `track` now, fading in over `ms`, while the current one (if any) fades out. */
   function start(track: MusicTrackId, ms: number): void {
-    if (wanted !== track || volume <= 0 || !foreground) return;
+    if (wanted !== track || volumeOf(track) <= 0 || !foreground) return;
     if (current?.track === track) return;
     fadeOutCurrent(ms);
     let made: Voice | null = null;
@@ -254,7 +277,7 @@ export function createMusic(deps: MusicDeps = {}): Music {
   /** `track` starts after `delayMs`, then on an idle moment (a newer request calls it off). */
   function schedule(track: MusicTrackId, ms: number, delayMs: number): void {
     cancelPending();
-    const job: { timer: unknown; cancelIdle: (() => void) | null } = { timer: null, cancelIdle: null };
+    const job: NonNullable<typeof pending> = { track, timer: null, cancelIdle: null };
     pending = job;
     job.timer = setTimer(() => {
       if (pending !== job) return;
@@ -281,8 +304,15 @@ export function createMusic(deps: MusicDeps = {}): Music {
         cancelPending();
         return;
       }
-      if (volume <= 0 || !foreground) {
-        // Off, or away: nothing plays; it starts once the volume is up or the app is back.
+      if (volumeOf(track) <= 0) {
+        // Its category is off: nothing plays (what played before fades out, as for silence); it starts once its
+        // volume is up.
+        cancelPending();
+        fadeOutCurrent(ms);
+        return;
+      }
+      if (!foreground) {
+        // Away: it starts once the app is back.
         cancelPending();
         return;
       }
@@ -292,21 +322,28 @@ export function createMusic(deps: MusicDeps = {}): Music {
     }
   }
 
-  function setVolume(next: number): void {
-    const before = volume;
-    volume = clampVolume(next, 0);
+  /** A category's setting changed: only its own tracks hear it. */
+  function setVolume(category: MusicCategory, next: number): void {
+    const before = volumes[category];
+    const now = clampVolume(next, 0);
+    volumes = { ...volumes, [category]: now };
     try {
-      if (volume <= 0) {
-        dropAll();
+      if (now <= 0) {
+        dropCategory(category);
+        // The track asked for is of it: the other category's track still playing (the one it was to replace)
+        // fades out, as when it is asked for while off (play).
+        if (wanted && musicCategoryOf(wanted, config) === category) fadeOutCurrent(config.crossfadeMs);
         return;
       }
       if (before <= 0) {
-        // Back from off: the track asked for comes in (a short fade, on an idle moment).
-        if (wanted && foreground) schedule(wanted, config.resumeFadeMs, 0);
+        // Back from off: the track asked for, if it is of this category, comes in (a short fade, on an idle
+        // moment); the other category's track playing meanwhile goes on.
+        if (wanted && foreground && musicCategoryOf(wanted, config) === category && current?.track !== wanted)
+          schedule(wanted, config.resumeFadeMs, 0);
         return;
       }
-      if (current) applyVolume(current);
-      if (outgoing) applyVolume(outgoing);
+      for (const voice of [current, outgoing])
+        if (voice && musicCategoryOf(voice.track, config) === category) applyVolume(voice);
     } catch (error) {
       report(error);
     }
@@ -330,7 +367,7 @@ export function createMusic(deps: MusicDeps = {}): Music {
         }
         return;
       }
-      if (!wanted || volume <= 0) return;
+      if (!wanted || volumeOf(wanted) <= 0) return;
       if (current && current.track === wanted) {
         current.player.play();
         fade(current, 1, config.resumeFadeMs);
@@ -365,6 +402,14 @@ export function createMusic(deps: MusicDeps = {}): Music {
     release,
   };
 }
+
+/** The two settings the tracks play at, from the settings store (anything not a volume: silence). */
+const volumesOf = (
+  s: Pick<SettingsState, 'menuMusicVolume' | 'gameMusicVolume'>,
+): Record<MusicCategory, number> => ({
+  menus: clampVolume(s.menuMusicVolume),
+  games: clampVolume(s.gameMusicVolume),
+});
 
 /** The app's music service. */
 export const music: Music = createMusic();

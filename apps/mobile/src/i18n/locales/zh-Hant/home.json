@@ -178,8 +178,10 @@
   "settings": {
     "title": "設定",
     "feedback": "音效與震動",
-    "music": "音樂",
-    "musicHint": "對局和選單中的背景音樂",
+    "musicMenus": "選單音樂",
+    "musicMenusHint": "在首頁和選單中",
+    "musicGames": "對局音樂",
+    "musicGamesHint": "對局中和關卡練習中",
     "musicOff": "關閉",
     "sound": "音效",
     "soundHint": "走步和操作的音效",
@@ -215,6 +217,11 @@
     "terms": "使用條款",
     "licenses": "授權",
     "opensInBrowser": "在瀏覽器中開啟"
+  },
+  "musicChoice": {
+    "title": "背景音樂",
+    "body": "你可以隨時在設定中更改。",
+    "confirm": "繼續"
   },
   "placeholder": {
     "soon": "即將推出",

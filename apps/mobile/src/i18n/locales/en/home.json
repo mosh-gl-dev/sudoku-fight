@@ -192,8 +192,10 @@
   "settings": {
     "title": "Settings",
     "feedback": "Sound and haptics",
-    "music": "Music",
-    "musicHint": "Background music in games and menus",
+    "musicMenus": "Music in menus",
+    "musicMenusHint": "On Home and in the menus",
+    "musicGames": "Music in games",
+    "musicGamesHint": "While you play, and in staged practice",
     "musicOff": "Off",
     "sound": "Sound",
     "soundHint": "Sounds for moves and actions",
@@ -229,6 +231,11 @@
     "terms": "Terms of use",
     "licenses": "Licenses",
     "opensInBrowser": "Opens in the browser"
+  },
+  "musicChoice": {
+    "title": "Background music",
+    "body": "You can change this any time in Settings.",
+    "confirm": "Continue"
   },
   "placeholder": {
     "soon": "Coming soon",

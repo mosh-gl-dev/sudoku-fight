@@ -129,6 +129,8 @@ export interface SliderRowProps {
   /** The drag's step (0.05) and a screen reader's (0.1). */
   step?: number;
   a11yStep?: number;
+  /** A drag began (true) and ended (false): the games music is heard all through it (music/useMusicPreview.ts). */
+  onDragging?: (dragging: boolean) => void;
   testID?: string;
 }
 
@@ -156,6 +158,7 @@ export function SliderRow({
   onChange,
   step = 0.05,
   a11yStep = 0.1,
+  onDragging,
   testID,
 }: SliderRowProps) {
   const [width, setWidth] = useState(0);
@@ -173,8 +176,13 @@ export function SliderRow({
       .failOffsetY([-SLIDER.scrollSlop, SLIDER.scrollSlop])
       .maxPointers(1)
       .withTestId(testID ? `${testID}-drag` : 'slider-drag')
-      .onStart((e) => at(e.x))
-      .onUpdate((e) => at(e.x));
+      .onStart((e) => {
+        onDragging?.(true);
+        at(e.x);
+      })
+      .onUpdate((e) => at(e.x))
+      // Every end of a drag (lifted, cancelled, failed): said once more is harmless.
+      .onFinalize(() => onDragging?.(false));
     const tap = Gesture.Tap()
       .runOnJS(true)
       .withTestId(testID ? `${testID}-tap` : 'slider-tap')
@@ -182,7 +190,7 @@ export function SliderRow({
         if (success) at(e.x);
       });
     return Gesture.Exclusive(pan, tap);
-  }, [testID, width, onChange, step]);
+  }, [testID, width, onChange, onDragging, step]);
 
   const adjust = (event: AccessibilityActionEvent) => {
     const by =

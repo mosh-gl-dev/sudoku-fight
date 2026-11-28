@@ -34,9 +34,10 @@ import {
 export const SETTINGS_STORE_KEY = 'settings';
 /**
  * The record's version: 2 from 1.1.0 (the language may be 'system', with its source and what was seen); 3 from
- * 31.10.2026 (reduced motion starts off, state/settings.ts); 4 from 26.11.2026 (the music's volume).
+ * 31.10.2026 (reduced motion starts off, state/settings.ts); 4 from 26.11.2026 (the music's volume); 5 from
+ * 28.11.2026 (the menus' and the games' music volumes, and the first-run choice of them).
  */
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 /** The first version whose record holds the language fields (D102). */
 const LANGUAGE_PREFS_SINCE = 2;
 

@@ -173,8 +173,10 @@
   "settings": {
     "title": "設定",
     "feedback": "サウンドと振動",
-    "music": "音楽",
-    "musicHint": "対局中とメニューの背景音楽",
+    "musicMenus": "メニューの音楽",
+    "musicMenusHint": "ホーム画面とメニュー",
+    "musicGames": "対局中の音楽",
+    "musicGamesHint": "対局中とステージ練習",
     "musicOff": "オフ",
     "sound": "サウンド",
     "soundHint": "手や操作の効果音",
@@ -204,6 +206,11 @@
     "terms": "利用規約",
     "licenses": "ライセンス",
     "opensInBrowser": "ブラウザで開きます"
+  },
+  "musicChoice": {
+    "title": "背景音楽",
+    "body": "設定でいつでも変更できます。",
+    "confirm": "続ける"
   },
   "placeholder": {
     "soon": "近日公開",

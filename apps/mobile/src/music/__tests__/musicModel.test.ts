@@ -8,6 +8,8 @@ import {
   gameSceneOf,
   LOBBY,
   matchSceneOf,
+  musicCategoryOf,
+  PREVIEW,
   requestOf,
   routeMusicOf,
   routePatternOf,
@@ -170,10 +172,48 @@ describe('music model: the volume', () => {
   it('keeps a volume in 0..1 on 5% steps', () => {
     expect(clampVolume(2)).toBe(1);
     expect(clampVolume(-1)).toBe(0);
-    expect(clampVolume('x')).toBe(MUSIC_CONFIG.defaultVolume);
+    // Not a volume: silence, unless the caller names its own fallback.
+    expect(clampVolume('x')).toBe(0);
+    expect(clampVolume(Number.NaN, 0.3)).toBe(0.3);
     expect(stepVolume(0.62)).toBe(0.6);
     expect(stepVolume(0.63)).toBe(0.65);
     expect(stepVolume(0.01)).toBe(0);
     expect(volumePercent(0.35)).toBe(35);
+  });
+});
+
+describe('music model: menus and games (Moshe 28.11.2026)', () => {
+  it('defaults: menus 30%, games 60%', () => {
+    expect(MUSIC_CONFIG.defaultVolume).toEqual({ menus: 0.3, games: 0.6 });
+  });
+
+  it('the lobby is the menus’ track; every other track (a game, its final loop, every stage cue) the games’', () => {
+    expect(musicCategoryOf('lobby')).toBe('menus');
+    for (const id of MUSIC_TRACK_IDS.filter((t) => t !== 'lobby')) expect(musicCategoryOf(id)).toBe('games');
+    // What a menu scene plays is a menus track; what a game or a stage plays, a games track.
+    expect(musicCategoryOf(trackOf(LOBBY)!)).toBe('menus');
+    for (const kind of LEVEL_KINDS)
+      expect(musicCategoryOf(trackOf({ kind: 'stage', levelKind: kind })!)).toBe('games');
+    for (const mode of ['solo', 'bot', 'ranked', 'friends'] as const)
+      for (const final of [false, true])
+        expect(musicCategoryOf(trackOf({ kind: 'game', mode, final })!)).toBe('games');
+  });
+
+  it("the games slider's preview plays a games track, soon (nothing enters on the screen it is moved on)", () => {
+    expect(trackOf(PREVIEW)).toBe(MUSIC_CONFIG.preview.track);
+    expect(MUSIC_CONFIG.preview.track).toBe(MUSIC_CONFIG.game.solo);
+    expect(musicCategoryOf(MUSIC_CONFIG.preview.track)).toBe('games');
+    expect(MUSIC_CONFIG.preview.holdMs).toBe(2500);
+    expect(requestOf(LOBBY, PREVIEW)).toEqual({
+      track: 'kibbitzer',
+      fadeMs: MUSIC_CONFIG.crossfadeMs,
+      delayMs: MUSIC_CONFIG.startDelayMs.preview,
+    });
+    expect(MUSIC_CONFIG.startDelayMs.preview).toBeLessThan(MUSIC_CONFIG.startDelayMs.game);
+    // Its end: back to the screen's own music, the lobby.
+    expect(requestOf(PREVIEW, LOBBY).track).toBe('lobby');
+    // A claim of it wins over the route's music, as any screen's claim does.
+    expect(sceneOf({ pattern: '/settings', covered: false, claim: PREVIEW })).toEqual(PREVIEW);
+    expect(sceneOf({ pattern: '/settings', covered: true, claim: PREVIEW })).toEqual(SILENCE);
   });
 });

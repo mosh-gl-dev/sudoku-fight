@@ -190,8 +190,10 @@
   "settings": {
     "title": "Impostazioni",
     "feedback": "Suono e vibrazione",
-    "music": "Musica",
-    "musicHint": "Musica di sottofondo nelle partite e nei menu",
+    "musicMenus": "Musica nei menu",
+    "musicMenusHint": "Nella Home e nei menu",
+    "musicGames": "Musica nelle partite",
+    "musicGamesHint": "Mentre giochi e nell’allenamento a fasi",
     "musicOff": "Spenta",
     "sound": "Suono",
     "soundHint": "Suoni per mosse e azioni",
@@ -227,6 +229,11 @@
     "terms": "Termini d’uso",
     "licenses": "Licenze",
     "opensInBrowser": "Si apre nel browser"
+  },
+  "musicChoice": {
+    "title": "Musica di sottofondo",
+    "body": "Puoi cambiarlo quando vuoi nelle Impostazioni.",
+    "confirm": "Continua"
   },
   "placeholder": {
     "soon": "In arrivo",

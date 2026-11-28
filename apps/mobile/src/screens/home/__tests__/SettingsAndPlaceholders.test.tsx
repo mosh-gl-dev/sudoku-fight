@@ -12,6 +12,7 @@ import { useToast } from '../../../components/ui/toastStore';
 import { UNLOCK_TAPS } from '../../../config/testing';
 import { practiceStorageOrNull } from '../../../game/storage';
 import i18n from '../../../i18n';
+import { useMusicScenes } from '../../../music/musicScene';
 import { haptics as hapticsService } from '../../../services/haptics';
 import { useSettings } from '../../../state/settings';
 import { useTestingSwitches } from '../../../state/testingSwitches';
@@ -75,45 +76,63 @@ describe('settings (spec §4.1)', () => {
     expect(directionProblems(screen.getByTestId('setting-sound'))).toEqual([]);
   });
 
-  it('sets the music with a small slider, live, 0 is off (Moshe 26.11.2026)', async () => {
-    useSettings.setState({ musicVolume: 0.6 });
+  it('sets the menus and the games music apart, each with a small slider, live, 0 is off (Moshe 28.11.2026)', async () => {
+    useSettings.setState({ menuMusicVolume: 0.3, gameMusicVolume: 0.6 });
+    useMusicScenes.setState({ claims: {} });
     await renderApp('/settings');
-    const slider = screen.getByRole('adjustable', { name: 'מוזיקה' });
-    expect(slider).toHaveProp('accessibilityValue', { min: 0, max: 100, now: 60, text: ltr('60%') });
-    expect(screen.getByTestId('setting-music-value')).toHaveTextContent(ltr('60%'));
+    const menus = () => screen.getByRole('adjustable', { name: 'מוזיקה בתפריטים' });
+    const games = () => screen.getByRole('adjustable', { name: 'מוזיקה במשחקים' });
+    expect(menus()).toHaveProp('accessibilityValue', { min: 0, max: 100, now: 30, text: ltr('30%') });
+    expect(games()).toHaveProp('accessibilityValue', { min: 0, max: 100, now: 60, text: ltr('60%') });
+    expect(screen.getByTestId('setting-music-menus-value')).toHaveTextContent(ltr('30%'));
+    expect(screen.getByTestId('setting-music-games-value')).toHaveTextContent(ltr('60%'));
+    // Menus first, then games.
+    const ids = screen.getAllByRole('adjustable').map((n) => n.props.testID as string);
+    expect(ids.indexOf('setting-music-menus')).toBeLessThan(ids.indexOf('setting-music-games'));
 
-    // A screen reader's steps: 10%.
-    await fireEvent(slider, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-    expect(useSettings.getState().musicVolume).toBe(0.7);
-    for (let i = 0; i < 9; i++)
-      await fireEvent(screen.getByRole('adjustable', { name: 'מוזיקה' }), 'accessibilityAction', {
-        nativeEvent: { actionName: 'decrement' },
-      });
-    expect(useSettings.getState().musicVolume).toBe(0);
-    expect(screen.getByTestId('setting-music-value')).toHaveTextContent('כבויה');
-    expect(screen.getByRole('adjustable', { name: 'מוזיקה' })).toHaveProp('accessibilityValue', {
-      min: 0,
-      max: 100,
-      now: 0,
-      text: 'כבויה',
-    });
+    // A screen reader's steps: 10%. The menus off, the games untouched.
+    await fireEvent(menus(), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(useSettings.getState().menuMusicVolume).toBe(0.4);
+    for (let i = 0; i < 4; i++)
+      await fireEvent(menus(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(useSettings.getState()).toMatchObject({ menuMusicVolume: 0, gameMusicVolume: 0.6 });
+    expect(screen.getByTestId('setting-music-menus-value')).toHaveTextContent('כבויה');
+    expect(menus()).toHaveProp('accessibilityValue', { min: 0, max: 100, now: 0, text: 'כבויה' });
+    // Moving the menus slider asks for no preview: the lobby is playing here already.
+    expect(useMusicScenes.getState().claims['/settings']).toBeUndefined();
 
-    // A tap or a drag on the track: the value where the finger is, on 5% steps, live.
-    await fireEvent(screen.getByTestId('setting-music-track'), 'layout', {
+    // The games one: off too, on its own.
+    for (let i = 0; i < 6; i++)
+      await fireEvent(games(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(useSettings.getState()).toMatchObject({ menuMusicVolume: 0, gameMusicVolume: 0 });
+    expect(screen.getByTestId('setting-music-games-value')).toHaveTextContent('כבויה');
+    // …and it is heard while it moves: this screen claims the games preview (music/useMusicPreview.ts).
+    expect(useMusicScenes.getState().claims['/settings']?.scene).toEqual({ kind: 'preview' });
+
+    // A tap or a drag on a track: the value where the finger is, on 5% steps, live.
+    await fireEvent(screen.getByTestId('setting-music-games-track'), 'layout', {
       nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 44 } },
     });
     await act(async () => {
-      fireGestureHandler(getByGestureTestId('setting-music-tap'), [{ x: 151, y: 20 }]);
+      fireGestureHandler(getByGestureTestId('setting-music-games-tap'), [{ x: 151, y: 20 }]);
     });
-    expect(useSettings.getState().musicVolume).toBe(0.75);
+    expect(useSettings.getState().gameMusicVolume).toBe(0.75);
     await act(async () => {
-      fireGestureHandler(getByGestureTestId('setting-music-drag'), [{ x: 150 }, { x: 100 }, { x: 41 }]);
+      fireGestureHandler(getByGestureTestId('setting-music-games-drag'), [{ x: 150 }, { x: 100 }, { x: 41 }]);
     });
-    expect(useSettings.getState().musicVolume).toBe(0.2);
-    expect(screen.getByTestId('setting-music-value')).toHaveTextContent(ltr('20%'));
+    expect(useSettings.getState().gameMusicVolume).toBe(0.2);
+    expect(screen.getByTestId('setting-music-games-value')).toHaveTextContent(ltr('20%'));
+    await fireEvent(screen.getByTestId('setting-music-menus-track'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 44 } },
+    });
+    await act(async () => {
+      fireGestureHandler(getByGestureTestId('setting-music-menus-tap'), [{ x: 101, y: 20 }]);
+    });
+    expect(useSettings.getState()).toMatchObject({ menuMusicVolume: 0.5, gameMusicVolume: 0.2 });
     // The sound effects keep their own switch.
     expect(useSettings.getState().sound).toBe(true);
-    expect(directionProblems(screen.getByTestId('setting-music'))).toEqual([]);
+    expect(directionProblems(screen.getByTestId('setting-music-menus'))).toEqual([]);
+    expect(directionProblems(screen.getByTestId('setting-music-games'))).toEqual([]);
   });
 
   it("the slider's value at a touch: from the track's start, which is the right in RTL", () => {
@@ -211,7 +230,17 @@ describe('settings (spec §4.1)', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'פיראטים (טיוטת אווטרים)' }));
       expect(push).toHaveBeenCalledWith('/dev/pirates');
       push.mockRestore();
+      // The first-run music choice, shown again on Home (MusicChoiceSheet), without a new install.
+      useSettings.setState({ musicChoiceDone: true });
+      useToast.getState().clear();
+      await fireEvent.press(screen.getByRole('button', { name: 'הצגה מחדש של בחירת המוזיקה' }));
+      expect(useSettings.getState().musicChoiceDone).toBe(false);
+      expect(useToast.getState().current?.message).toBe('בחירת המוזיקה תוצג במסך הבית');
+      expect(JSON.parse(Storage.getItemSync('settings')!)).toMatchObject({
+        state: { musicChoiceDone: false },
+      });
     } finally {
+      useSettings.setState({ musicChoiceDone: true });
       await act(async () =>
         useTestingSwitches.setState({ chainPenalty: false, unlockAllLevels: false, sectionOpen: false }),
       );

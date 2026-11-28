@@ -173,8 +173,10 @@
   "settings": {
     "title": "설정",
     "feedback": "소리와 진동",
-    "music": "음악",
-    "musicHint": "게임과 메뉴의 배경 음악",
+    "musicMenus": "메뉴 음악",
+    "musicMenusHint": "홈 화면과 메뉴에서",
+    "musicGames": "게임 음악",
+    "musicGamesHint": "게임 중과 스테이지 연습에서",
     "musicOff": "끔",
     "sound": "소리",
     "soundHint": "수와 동작에 맞춘 효과음",
@@ -204,6 +206,11 @@
     "terms": "이용약관",
     "licenses": "라이선스",
     "opensInBrowser": "브라우저에서 열려요"
+  },
+  "musicChoice": {
+    "title": "배경 음악",
+    "body": "설정에서 언제든지 바꿀 수 있어요.",
+    "confirm": "계속"
   },
   "placeholder": {
     "soon": "곧 출시",

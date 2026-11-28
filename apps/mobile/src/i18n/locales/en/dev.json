@@ -556,6 +556,11 @@
     "hide": "Hide the testing section",
     "hideHint": "The switches stay as they are. Tap the version {{n}} times quickly to open it again."
   },
+  "musicChoice": {
+    "reset": "Show the music choice again",
+    "resetHint": "The new player’s music choice shows again on Home.",
+    "resetDone": "The music choice will show on Home"
+  },
   "pseudo": {
     "title": "Pseudo language",
     "hint": "en-XA: English with accents, about 40% longer, between brackets, so a cut end or plain English stands out. ar-XB: English right to left. None: the phone's language. The app restarts.",

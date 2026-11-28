@@ -178,8 +178,10 @@
   "settings": {
     "title": "设置",
     "feedback": "声音与触感",
-    "music": "音乐",
-    "musicHint": "对局和菜单中的背景音乐",
+    "musicMenus": "菜单音乐",
+    "musicMenusHint": "在首页和菜单中",
+    "musicGames": "对局音乐",
+    "musicGamesHint": "对局中和关卡练习中",
     "musicOff": "关",
     "sound": "声音",
     "soundHint": "落子和操作时的音效",
@@ -215,6 +217,11 @@
     "terms": "使用条款",
     "licenses": "许可证",
     "opensInBrowser": "在浏览器中打开"
+  },
+  "musicChoice": {
+    "title": "背景音乐",
+    "body": "你可以随时在设置中更改。",
+    "confirm": "继续"
   },
   "placeholder": {
     "soon": "即将推出",

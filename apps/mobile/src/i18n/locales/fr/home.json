@@ -190,8 +190,10 @@
   "settings": {
     "title": "Réglages",
     "feedback": "Son et vibrations",
-    "music": "Musique",
-    "musicHint": "Musique de fond dans les parties et les menus",
+    "musicMenus": "Musique dans les menus",
+    "musicMenusHint": "Sur l’accueil et dans les menus",
+    "musicGames": "Musique en partie",
+    "musicGamesHint": "Pendant les parties et l’entraînement par étapes",
     "musicOff": "Coupée",
     "sound": "Son",
     "soundHint": "Sons des coups et des actions",
@@ -227,6 +229,11 @@
     "terms": "Conditions d’utilisation",
     "licenses": "Licences",
     "opensInBrowser": "S’ouvre dans le navigateur"
+  },
+  "musicChoice": {
+    "title": "Musique de fond",
+    "body": "Tu peux changer cela à tout moment dans les réglages.",
+    "confirm": "Continuer"
   },
   "placeholder": {
     "soon": "Bientôt disponible",

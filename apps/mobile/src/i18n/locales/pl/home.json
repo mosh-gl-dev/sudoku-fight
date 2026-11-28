@@ -196,8 +196,10 @@
   "settings": {
     "title": "Ustawienia",
     "feedback": "Dźwięk i wibracje",
-    "music": "Muzyka",
-    "musicHint": "Muzyka w tle w grach i menu",
+    "musicMenus": "Muzyka w menu",
+    "musicMenusHint": "Na ekranie startowym i w menu",
+    "musicGames": "Muzyka w grach",
+    "musicGamesHint": "Podczas gry i w treningu w etapach",
     "musicOff": "Wyłączona",
     "sound": "Dźwięk",
     "soundHint": "Dźwięki ruchów i akcji",
@@ -233,6 +235,11 @@
     "terms": "Warunki korzystania",
     "licenses": "Licencje",
     "opensInBrowser": "Otwiera się w przeglądarce"
+  },
+  "musicChoice": {
+    "title": "Muzyka w tle",
+    "body": "Możesz to zmienić w każdej chwili w Ustawieniach.",
+    "confirm": "Dalej"
   },
   "placeholder": {
     "soon": "Już wkrótce",

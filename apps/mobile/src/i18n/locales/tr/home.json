@@ -184,8 +184,10 @@
   "settings": {
     "title": "Ayarlar",
     "feedback": "Ses ve titreşim",
-    "music": "Müzik",
-    "musicHint": "Oyunlarda ve menülerde arka plan müziği",
+    "musicMenus": "Menülerde müzik",
+    "musicMenusHint": "Ana sayfada ve menülerde",
+    "musicGames": "Oyunlarda müzik",
+    "musicGamesHint": "Oynarken ve aşamalı antrenmanda",
     "musicOff": "Kapalı",
     "sound": "Ses",
     "soundHint": "Hamleler ve işlemler için sesler",
@@ -221,6 +223,11 @@
     "terms": "Kullanım koşulları",
     "licenses": "Lisanslar",
     "opensInBrowser": "Tarayıcıda açılır"
+  },
+  "musicChoice": {
+    "title": "Arka plan müziği",
+    "body": "Bunu Ayarlar’dan istediğin zaman değiştirebilirsin.",
+    "confirm": "Devam"
   },
   "placeholder": {
     "soon": "Yakında",

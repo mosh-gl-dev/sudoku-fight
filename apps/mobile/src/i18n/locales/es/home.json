@@ -185,8 +185,10 @@
   "settings": {
     "title": "Configuración",
     "feedback": "Sonido y vibración",
-    "music": "Música",
-    "musicHint": "Música de fondo en partidas y menús",
+    "musicMenus": "Música en los menús",
+    "musicMenusHint": "En Inicio y en los menús",
+    "musicGames": "Música en las partidas",
+    "musicGamesHint": "Mientras juegas y en la práctica por fases",
     "musicOff": "Apagada",
     "sound": "Sonido",
     "soundHint": "Sonidos para jugadas y acciones",
@@ -216,6 +218,11 @@
     "terms": "Términos de uso",
     "licenses": "Licencias",
     "opensInBrowser": "Se abre en el navegador"
+  },
+  "musicChoice": {
+    "title": "Música de fondo",
+    "body": "Puedes cambiarlo cuando quieras en Configuración.",
+    "confirm": "Continuar"
   },
   "placeholder": {
     "soon": "Muy pronto",

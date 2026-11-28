@@ -32,16 +32,39 @@ export type RouteMusic = 'lobby' | 'silence';
 /** The game modes as music tells them apart: a friends room is a ranked game without ratings. */
 export type MusicGameMode = GameMode | 'friends';
 
+/**
+ * The two music settings (Moshe 28.11.2026: "הפרדה במוזיקת רקע בתפריטים ובמשחקים. שחקן יכול לבחור במוזיקה רק
+ * בתפריטים ולא במסכים ולהיפך"): every track belongs to one, and plays at its volume.
+ */
+export type MusicCategory = 'menus' | 'games';
+
 export const MUSIC_CONFIG = {
-  /** The slider's starting place for a new install and for a record from before music (0..1). */
-  defaultVolume: 0.6,
-  /** The slider's step (5%): the setting is saved only when it reaches another step. */
+  /**
+   * Each setting's starting place for a new install (0..1; Moshe 28.11.2026: "ברירת מחדל תפריטים 30 משחקים 60").
+   * A record from before the split (state/settings.ts) keeps its one volume for the games, and at most this
+   * menus volume for the menus.
+   */
+  defaultVolume: { menus: 0.3, games: 0.6 } as Record<MusicCategory, number>,
+  /** The tracks of the menus (Home and every menu): every other track plays in a game or a stage. */
+  menuTracks: ['lobby'] as readonly MusicTrackId[],
+  /**
+   * The games slider is heard where it is moved (Settings, the first-run choice; music/useMusicPreview.ts):
+   * while it is dragged and this long after its last change, the screen plays this games track, then its own.
+   * It starts sooner than a game's track (startDelayMs.preview): nothing enters there.
+   */
+  preview: { track: 'kibbitzer' as MusicTrackId, holdMs: 2500 },
+  /**
+   * The first-run choice of the two volumes (screens/home/MusicChoiceSheet.tsx): on Home, once nothing else of
+   * the start is still coming (a room or a game to go back to, an invite's question), this long after it settled.
+   */
+  choiceDelayMs: 1500,
+  /** The sliders' step (5%): a setting is saved only when it reaches another step. */
   volumeStep: 0.05,
   /** A screen reader's increment and decrement (10%). */
   volumeA11yStep: 0.1,
   /**
-   * The player's volume at 100%: the slider is perceptual (gain = masterGain × volume², about −9 dB at the
-   * default 60%), and the music stays under the sound effects (motion.md §8, 0.3–0.9).
+   * The player's volume at 100%: the sliders are perceptual (gain = masterGain × volume², about −9 dB at the
+   * games' default 60%), and the music stays under the sound effects (motion.md §8, 0.3–0.9).
    */
   masterGain: 0.7,
   /** Each track's own trim, on top (1 when absent). The lobby's file is mastered ~4–5 dB quieter already. */
@@ -58,7 +81,7 @@ export const MUSIC_CONFIG = {
    * thread while JS waits (sfx.ts, warmModes.ts), so never inside a screen's entrance or under GO!. A newer
    * request meanwhile replaces it. A stage's cue is short and starts with the stage, so it comes soonest.
    */
-  startDelayMs: { lobby: 1000, game: 1200, stage: 300 },
+  startDelayMs: { lobby: 1000, game: 1200, stage: 300, preview: 300 },
 
   /**
    * Routes by their pattern (expo-router segments: '/results/[id]'); a pattern also covers the routes under it

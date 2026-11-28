@@ -178,8 +178,10 @@
   "settings": {
     "title": "Cài đặt",
     "feedback": "Âm thanh và rung",
-    "music": "Nhạc",
-    "musicHint": "Nhạc nền trong ván chơi và menu",
+    "musicMenus": "Nhạc ở menu",
+    "musicMenusHint": "Ở Trang chủ và các menu",
+    "musicGames": "Nhạc khi chơi",
+    "musicGamesHint": "Trong ván chơi và khi luyện tập theo màn",
     "musicOff": "Tắt",
     "sound": "Âm thanh",
     "soundHint": "Âm thanh cho nước đi và thao tác",
@@ -215,6 +217,11 @@
     "terms": "Điều khoản sử dụng",
     "licenses": "Giấy phép",
     "opensInBrowser": "Mở trong trình duyệt"
+  },
+  "musicChoice": {
+    "title": "Nhạc nền",
+    "body": "Bạn có thể đổi bất cứ lúc nào trong Cài đặt.",
+    "confirm": "Tiếp tục"
   },
   "placeholder": {
     "soon": "Sắp ra mắt",
