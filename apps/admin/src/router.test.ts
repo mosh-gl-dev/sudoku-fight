@@ -109,6 +109,14 @@ describe('router', () => {
     }
   });
 
+  it('"the app is too old" (rooms spec §16.3): the minimum app version page', () => {
+    expect(parseRoute('#/app-version')).toEqual({ name: 'appVersion' });
+    expect(parseRoute('#/app-version?page=3')).toEqual({ name: 'appVersion' });
+    expect(parseRoute('#/app-version/min')).toEqual({ name: 'notFound' });
+    expect(sectionOf({ name: 'appVersion' })).toBe('appVersion');
+    expect(routeHref({ name: 'appVersion' })).toBe('#/app-version');
+  });
+
   it('the QA module: its runs (a page) and a run (a filter); a bad run id is not found', () => {
     expect(parseRoute('#/qa')).toEqual({ name: 'qa', page: 1 });
     expect(parseRoute('#/qa?page=2')).toEqual({ name: 'qa', page: 2 });

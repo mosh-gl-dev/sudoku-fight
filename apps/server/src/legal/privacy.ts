@@ -14,9 +14,12 @@ import type { LegalLang, LegalTexts, OriginalLegalLang, OriginalTexts } from './
  * - games and progress: persistence/, progress/ (ratings, xp, achievements, puzzle and opponent history,
  *   practice_results; staged practice, 1.0.2: user_levels and level_xp_days, progress/levels.ts), cheat_flags;
  *   deletion of the levels' rows: accounts/store.ts deleteUser → progress/levels.ts forgetLevels
- * - playing with friends (1.0.4): friends/ (the room codes, seats and removed players: in memory only, until the
- *   room closes); its games are stored as ranked games are (games.mode = 'friends'), without ratings; anyone in
- *   the room sees its players' name, avatar, flag, general rating and whether they are away
+ * - playing with friends, the permanent rooms (phase A1; docs/05-ROOMS-SPEC.md 13.6): roomsPermanent/ keeps
+ *   each account's room (its code and settings), the owner's kicks and bans (room_bans, until lifted or the kick
+ *   ends), and "Rooms I've been in" (room_visits: at most 20 per account, never a code) until the account is
+ *   deleted (forgetRooms); who sits in a room now lives in memory only. Its games are stored as ranked games are
+ *   (games.mode = 'friends', games.room_id), without ratings; anyone in the room sees its players' name, avatar,
+ *   flag, rating of the room's game type and whether they are away
  * - the stealth bot (D90–D93; apps/server/src/stealth, built off): at the end of each ranked game the server keeps
  *   each person's pace (game_players.pace_*, from the engine's movePace) to set a computer-controlled opponent's
  *   pace (paceFromHistory: the newest ranked games, the mistakes, the results against it); it is never shown to
@@ -122,18 +125,7 @@ const ORIGINAL_EVENT_DETAILS: Record<TelemetryEventName, Record<OriginalLegalLan
     he: ['הצגת "איך משחקים" לסוג של שלב', 'הסוג, והאם דילגתם'],
     en: ['A stage kind’s “how to play” is shown', 'The kind, and whether you skipped it'],
   },
-  // 1.0.4: playing with friends (generation 3). Never a room's code, nor who was in it.
-  friends_room_open: {
-    he: ['פתיחת חדר למשחק עם חברים', 'סוג המשחק, ואיך החדר נפתח'],
-    en: ['A room to play with friends is opened', 'The game type, and how the room was opened'],
-  },
-  friends_room_join: {
-    he: ['ניסיון להצטרף לחדר של חברים', 'איך (קוד או קישור), ואיך זה הסתיים (הצלחה, או סיבת הכישלון)'],
-    en: [
-      'An attempt to join a friends’ room',
-      'How (a code or a link), and how it ended (success, or why it failed)',
-    ],
-  },
+  // 1.0.4: playing with friends (generation 3): sharing a room's link, and opening the app by one.
   friends_invite_share: {
     he: ['שיתוף הקישור לחדר', 'האם שיתף המארח או אורח (בלי הקוד, ובלי למי)'],
     en: ['A room’s link is shared', 'Whether the host or a guest shared it (not the code, nor with whom)'],
@@ -142,16 +134,73 @@ const ORIGINAL_EVENT_DETAILS: Record<TelemetryEventName, Record<OriginalLegalLan
     he: ['קישור לחדר פתח את האפליקציה', 'האם הייתם מחוברים לחשבון'],
     en: ['A room link opens the app', 'Whether you were signed in'],
   },
-  friends_room_start: {
-    he: ['משחק עם חברים מתחיל', 'מספר השחקנים, וכמה שניות חיכיתם בחדר'],
-    en: ['A game with friends starts', 'The number of players, and how many seconds you waited in the room'],
+  // 1.2.0 (rooms spec §18.1) [R46]: sent once per run, when the server asks for a newer version of the app.
+  app_update_required: {
+    he: ['הוצג המסך שמבקש לעדכן את האפליקציה', 'הגרסה המינימלית שהשרת דורש'],
+    en: ['The screen that asks you to update the app is shown', 'The minimum version the server asks for'],
   },
-  friends_room_close: {
-    he: ['יציאה מחדר לפני שהמשחק התחיל', 'הסיבה, כמה שחקנים היו בחדר, וכמה שניות חיכיתם'],
-    en: [
-      'You are out of a room before its game starts',
-      'The reason, how many players were in the room, and how many seconds you waited',
+  // Phase A1: the permanent rooms (generation 4; rooms spec §18.1). Never a room's code or id, nor who was in it.
+  room_enter: {
+    he: [
+      'ניסיון להיכנס לחדר',
+      'איך (החדר שלי, קוד, קישור, "חדרים שהייתי בהם" או חזרה) ואיך זה הסתיים (הצלחה, או סיבת הכישלון)',
     ],
+    en: [
+      'An attempt to enter a room',
+      'How (your room, a code, a link, “Rooms I was in”, or the way back) and how it ended (success, or why it failed)',
+    ],
+  },
+  room_open: {
+    he: ['החדר שלך נפתח', 'האם הוא פרטי או ציבורי'],
+    en: ['Your room opens', 'Whether it is private or public'],
+  },
+  room_close: {
+    he: ['יציאה מחדר', 'הסיבה, כמה שניות הייתם בו, כמה משחקים שיחקתם בו, והכי הרבה שחקנים שהיו בו בבת אחת'],
+    en: [
+      'You are out of a room',
+      'The reason, how many seconds you were in it, how many games you played in it, and the most players in it at once',
+    ],
+  },
+  room_game_start: {
+    he: ['משחק בחדר מתחיל', 'מספר השחקנים, כמה ישבו ליד השולחן, וכמה שניות חיכיתם'],
+    en: [
+      'A game in a room starts',
+      'The number of players, how many were at the table, and how many seconds you waited',
+    ],
+  },
+  room_game_back: {
+    he: ['חזרה לחדר אחרי משחק', 'כמה שניות אחרי סוף המשחק'],
+    en: ['You go back to the room after a game', 'How many seconds after the game ended'],
+  },
+  room_kick: {
+    he: ['בעל החדר מוציא שחקן מהחדר או חוסם אותו', 'הוצאה או חסימה, ומאיפה (לא את מי)'],
+    en: [
+      'The owner takes a player out of the room or bans them',
+      'Taken out or banned, and from where (not who)',
+    ],
+  },
+  room_ban_lift: {
+    he: ['בעל החדר מבטל הוצאה או חסימה', 'הוצאה או חסימה (לא את מי)'],
+    en: ['The owner lifts a removal or a ban', 'A removal or a ban (not who)'],
+  },
+  room_lock: {
+    he: ['בעל החדר נועל את החדר או פותח אותו', 'נעול או פתוח'],
+    en: ['The owner locks or unlocks the room', 'Locked or unlocked'],
+  },
+  room_ready: {
+    he: ['סימון "אני מוכן", או ביטול שלו', 'מסומן או לא, והאם רץ משחק באותו רגע'],
+    en: ['“I’m ready” is turned on or off', 'On or off, and whether a game was running at that moment'],
+  },
+  rooms_visited: {
+    he: ['הרשימה "חדרים שהייתי בהם" מוצגת', 'כמה חדרים יש בה, ולכמה מהם אפשר להיכנס עכשיו'],
+    en: [
+      'The list “Rooms I was in” is shown',
+      'How many rooms are on it, and how many of them you can enter now',
+    ],
+  },
+  rooms_visited_remove: {
+    he: ['הסרת חדר מ"חדרים שהייתי בהם"', '—'],
+    en: ['A room is removed from “Rooms I was in”', '—'],
   },
 };
 
@@ -224,7 +273,7 @@ const ORIGINALS: OriginalTexts = {
           {
             list: [
               '**משחקים מדורגים** (נשמרים בשרת): הלוח, כל מהלך עם הזמן שלו, ההפרעות והתגובות ששלחתם, הניקוד, הטעויות, המיקום, הדירוג לפני המשחק ואחריו, ואיך המשחק הסתיים. מהם נבנים ההיסטוריה, הצפייה החוזרת (Replay) והסטטיסטיקה.',
-              '**משחקים עם חברים** (בחדר עם קוד; נשמרים בשרת כמו משחק מדורג, אבל בלי דירוג): אותם פרטים, חוץ מהדירוג. הם מופיעים בהיסטוריה ובצפייה החוזרת שלכם, ומי ששיחק איתכם מופיע ב"יריבים אחרונים". הקוד של החדר, מי בחדר ומי הוצא ממנו נשמרים רק בזיכרון של השרת, עד שהחדר נסגר.',
+              '**משחקים עם חברים** (בחדר עם קוד; נשמרים בשרת כמו משחק מדורג, אבל בלי דירוג): אותם פרטים, חוץ מהדירוג. הם מופיעים בהיסטוריה ובצפייה החוזרת שלכם, ומי ששיחק איתכם מופיע ב"יריבים אחרונים". הקוד וההגדרות של החדר שלכם, השחקנים שהוצאתם מהחדר שלכם או חסמתם ממנו (עד שתבטלו), והרשימה "חדרים שהייתי בהם" (עד 20 חדרים, ולכל אחד מתי ואיך נכנסתם אליו לאחרונה; אפשר להסיר ממנה חדר) נשמרים בשרת עד שתמחקו את החשבון, ומי נמצא בחדר ברגע זה נשמר רק בזיכרון של השרת.',
               '**דירוגים, XP, רמה והישגים.**',
               '**אילו לוחות שיחקתם ומול מי:** כדי לא לתת לכם את אותו לוח או את אותו יריב שוב ושוב.',
               '**קצב המשחק שלכם:** בסוף כל משחק מדורג אנחנו מחשבים מהמהלכים שלכם את הזמן הממוצע שלכם למהלך (בהתחשב בקושי של המשבצות), ושומרים אותו עם המשחק, יחד עם מספר המהלכים שנמדדו. ממנו, משיעור הטעויות שלכם ומהתוצאות שלכם מול יריבים ממוחשבים נקבע הקצב של יריב ממוחשב, כשאין שחקנים זמינים (ראו [תנאי השימוש](terms)). הקצב לא מוצג לשחקנים אחרים.',
@@ -460,7 +509,7 @@ const ORIGINALS: OriginalTexts = {
           {
             list: [
               '**Ranked games** (kept on the server): the board, every move with its timing, the interferences and reactions you sent, your score, mistakes, place, rating before and after, and how the game ended. They make your history, replays and stats.',
-              '**Games with friends** (in a room with a code; kept on the server like a ranked game, but without a rating): the same details, except the rating. They appear in your history and replays, and the players you played with appear under “recent opponents”. The room’s code, who is in the room and who was removed from it are kept only in the server’s memory, until the room closes.',
+              '**Games with friends** (in a room with a code; kept on the server like a ranked game, but without a rating): the same details, except the rating. They appear in your history and replays, and the players you played with appear under “recent opponents”. Your room’s code and settings, the players you took out of your room or banned from it (until you lift that), and your list “Rooms I’ve been in” (up to 20 rooms, each with when and how you last entered it; you can remove a room from it) are kept on the server until you delete your account, and who is in a room right now is kept only in the server’s memory.',
               '**Ratings, XP, level and achievements.**',
               '**Which puzzles you played, and against whom:** so you don’t get the same puzzle or opponent again and again.',
               '**Your pace:** at the end of each ranked game we work out, from your moves, your average time per move (allowing for how hard each cell was), and keep it with the game, with the number of moves it was measured on. From it, your mistake rate and your results against computer-controlled opponents, we set the pace of a computer-controlled opponent when no players are available (see the [Terms of Use](terms)). Your pace is not shown to other players.',

@@ -1,20 +1,21 @@
-import type { AdminFriendRooms } from '@sudoku-fight/protocol';
+import type { AdminRooms } from '@sudoku-fight/protocol';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
-import { friendRoomsFixture, overviewFixture, USER_A } from '../testing/fixtures';
-import { fakeServer, renderSite, SIGNED_IN } from '../testing/server';
 import type { Lang } from '../strings';
+import { overviewFixture, roomsFixture, USER_A } from '../testing/fixtures';
+import { fakeServer, renderSite, SIGNED_IN } from '../testing/server';
 
 /**
- * The friends rooms page (1.0.4; friends-room.md §7.5): the rooms open now (no codes), their counts, and the
- * games with friends per day; the overview's card of open rooms; the games list's "with friends" filter.
+ * [S30] The rooms page (A1; rooms spec §16.8): the live sessions (no codes), their counts and the budget, the
+ * games in rooms and the rooms opened per day; the overview's card of open rooms; the games list's "with friends"
+ * filter.
  */
 
 function setup({
   hash = '#/rooms',
   lang = 'en',
-  body = friendRoomsFixture(),
-}: { hash?: string; lang?: Lang; body?: AdminFriendRooms } = {}) {
+  body = roomsFixture(),
+}: { hash?: string; lang?: Lang; body?: AdminRooms } = {}) {
   const server = fakeServer({
     'GET /session': SIGNED_IN,
     'GET /rooms': { body },
@@ -26,30 +27,48 @@ function setup({
 
 const table = () => screen.getByRole('table', { name: 'Open now' });
 
-describe('friends rooms', () => {
-  it('asks for the period in the address, and sums up the open rooms', async () => {
+describe('rooms', () => {
+  it('asks for the period in the address, and sums up the open rooms and the budget', async () => {
     const server = setup({ hash: '#/rooms?days=7' });
     await screen.findByRole('table', { name: 'Open now' });
     expect(server.gets('/rooms')).toEqual(['/admin/api/rooms?days=7']);
-    expect(screen.getByRole('heading', { level: 1, name: 'Friends rooms' })).toBeTruthy();
-    expect(screen.getByText('Open friends rooms: 3 (2 waiting, 1 playing)')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Rooms' })).toBeTruthy();
+    expect(screen.getByText('Open rooms: 2 (1 waiting, 1 playing) · 5 players in rooms')).toBeTruthy();
+    expect(
+      screen.getByText('Room connections: 10 of 400 (each player in a room counts as two) · rooms made: 9'),
+    ).toBeTruthy();
   });
 
-  it('lists each room: opened, state, type, seats of 4, the host (a link), how long open, its id', async () => {
+  it('lists each session: opened, state, seats of 4 (away), the owner (a link), games, notes, how long open, its id', async () => {
     setup();
     await screen.findByRole('table', { name: 'Open now' });
     const headers = within(table())
       .getAllByRole('columnheader')
       .map((h) => h.textContent);
-    expect(headers).toEqual(['Opened', 'Room state', 'Type', 'Players', 'Host', 'Open for', 'Room id']);
+    expect(headers).toEqual([
+      'Opened',
+      'Room state',
+      'Players',
+      'Owner',
+      'Games',
+      'Notes',
+      'Open for',
+      'Room id',
+    ]);
     const rows = within(table()).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     const cells = (row: HTMLElement) => [...row.querySelectorAll('td')].map((td) => td.textContent);
     const [waiting, playing] = rows as [HTMLElement, HTMLElement];
-    expect(cells(waiting).slice(1, 5)).toEqual(['Waiting', 'Fast', '3 of 4', 'Moshe']);
-    expect(cells(waiting)[5]).toMatch(/^1:30:0\d$/);
-    expect(cells(waiting)[6]).toBe('kQ3fZ9xLm');
-    expect(cells(playing).slice(1, 5)).toEqual(['Playing', 'Hard', '2 of 4', 'Dana']);
+    expect(cells(waiting).slice(1, 6)).toEqual(['Waiting', '3 of 4 · 1 away', 'Moshe', '2', 'Locked']);
+    expect(cells(waiting)[6]).toMatch(/^1:30:0\d$/);
+    expect(cells(waiting)[7]).toBe('0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01');
+    expect(cells(playing).slice(1, 6)).toEqual([
+      'Playing',
+      '2 of 4',
+      'Dana',
+      '1',
+      'Closes at the end of the game',
+    ]);
     expect(within(waiting).getByRole('link', { name: 'Moshe' }).getAttribute('href')).toBe(
       `#/users/${USER_A}`,
     );
@@ -59,34 +78,41 @@ describe('friends rooms', () => {
     setup();
     await screen.findByRole('table', { name: 'Open now' });
     expect(screen.getByText(/No codes: you see the room, not the key into it\./)).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/\b\d{3} ?\d{3}\b/);
+    expect(document.body.textContent).not.toMatch(/\b[2-9C-X]{3} ?[2-9C-X]{3}\b/);
   });
 
-  it('draws the games with friends per day over the period', async () => {
+  it('draws the games in rooms and the rooms opened per day over the period', async () => {
     setup();
     await screen.findByRole('table', { name: 'Open now' });
-    const [chart] = screen.getAllByRole('figure') as [HTMLElement];
-    expect(chart.querySelector('.chart-title')?.textContent).toBe('Games with friends');
-    expect(within(chart).getByText('5 in all')).toBeTruthy();
-    expect(chart.querySelectorAll('.chart-bars path')).toHaveLength(2);
+    const [games, sessions] = screen.getAllByRole('figure') as [HTMLElement, HTMLElement];
+    expect(games.querySelector('.chart-title')?.textContent).toBe('Games in rooms');
+    expect(within(games).getByText('5 in all')).toBeTruthy();
+    expect(sessions.querySelector('.chart-title')?.textContent).toBe('Rooms opened');
+    expect(within(sessions).getByText('5 in all')).toBeTruthy();
   });
 
-  it('no open room: says so, and still draws the games', async () => {
-    setup({ body: { ...friendRoomsFixture(), counts: { lobby: 0, playing: 0 }, rooms: [] } });
+  it('no open room: says so, and still draws the history', async () => {
+    setup({
+      body: {
+        ...roomsFixture(),
+        counts: { open: 0, waiting: 0, playing: 0, members: 0, rooms: 9 },
+        sessions: [],
+      },
+    });
     expect(await screen.findByText('No room is open right now.')).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Open now' })).toBeNull();
-    expect(screen.getByText('Open friends rooms: 0 (0 waiting, 0 playing)')).toBeTruthy();
-    expect(screen.getAllByRole('figure')).toHaveLength(1);
+    expect(screen.getByText('Open rooms: 0 (0 waiting, 0 playing) · 0 players in rooms')).toBeTruthy();
+    expect(screen.getAllByRole('figure')).toHaveLength(2);
   });
 
   it('in Hebrew', async () => {
     setup({ lang: 'he' });
     await screen.findByRole('table', { name: 'פתוחים עכשיו' });
-    expect(screen.getByRole('heading', { level: 1, name: 'חדרי חברים' })).toBeTruthy();
-    expect(screen.getByText('חדרי חברים פתוחים: 3 (2 בהמתנה, 1 במשחק)')).toBeTruthy();
-    expect(screen.getByText('3 מתוך 4')).toBeTruthy();
-    expect(screen.getByText('בהמתנה')).toBeTruthy();
-    expect(document.title).toBe('חדרי חברים · ניהול סודוקו פייט');
+    expect(screen.getByRole('heading', { level: 1, name: 'חדרים' })).toBeTruthy();
+    expect(screen.getByText('חדרים פתוחים: 2 (1 ממתינים, 1 במשחק) · 5 שחקנים בחדרים')).toBeTruthy();
+    expect(screen.getByText('נעול')).toBeTruthy();
+    expect(screen.getByText('ממתינים')).toBeTruthy();
+    expect(document.title).toBe('חדרים · ניהול סודוקו פייט');
   });
 
   it('changing the period asks again', async () => {
@@ -97,14 +123,14 @@ describe('friends rooms', () => {
   });
 });
 
-describe('the overview’s card of open friends rooms', () => {
+describe('the overview’s card of open rooms', () => {
   it('shows the open rooms, with a link to the page', async () => {
     const server = setup({ hash: '#/overview' });
-    const link = await screen.findByRole('link', { name: 'Open friends rooms' });
+    const link = await screen.findByRole('link', { name: 'Open rooms' });
     expect(link.getAttribute('href')).toBe('#/rooms');
     const card = link.closest('.stat') as HTMLElement;
-    expect(card.querySelector('.stat-value')?.textContent).toBe('3');
-    expect(card.querySelector('.stat-hint')?.textContent).toBe('2 waiting · 1 playing');
+    expect(card.querySelector('.stat-value')?.textContent).toBe('2');
+    expect(card.querySelector('.stat-hint')?.textContent).toBe('1 waiting · 1 playing');
     expect(server.gets('/rooms')).toEqual(['/admin/api/rooms?days=30']);
   });
 
@@ -113,7 +139,7 @@ describe('the overview’s card of open friends rooms', () => {
     renderSite(server, { hash: '#/overview' });
     await screen.findByText('Active today');
     await waitFor(() => expect(server.gets('/rooms')).toHaveLength(1));
-    expect(screen.queryByRole('link', { name: 'Open friends rooms' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open rooms' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

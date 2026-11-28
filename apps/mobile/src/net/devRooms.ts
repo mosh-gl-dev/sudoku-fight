@@ -10,7 +10,7 @@ import { RemoteGameHost, type RemoteHostDeps } from './remoteGameHost';
 
 export interface DevRoom {
   host: RemoteGameHost;
-  /** The code to share (6 characters, protocol ROOM_CODE_ALPHABET). */
+  /** The code to share (6 characters, protocol DEV_ROOM_CODE_ALPHABET). */
   code: string;
 }
 

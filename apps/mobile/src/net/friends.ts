@@ -14,6 +14,7 @@ import {
   type LobbyPlayer,
   type MatchSeatReservation,
   normalizeFriendCode,
+  ROOM_CLOSED_TELEMETRY_EVENTS,
 } from '@sudoku-fight/protocol';
 
 import { isRoomsApiError, type RoomsApi } from '../api/roomsApi';
@@ -22,6 +23,12 @@ import { type FriendsProblem, friendsProblemOf, OnlineError, onlineErrorOfFriend
 import type { CloseReason, OnlineInfo, RemoteGameHost } from './remoteGameHost';
 
 /**
+ * LEGACY (1.0.4): the permanent room replaces this (docs/05-ROOMS-SPEC.md, phase A1: net/rooms.ts,
+ * net/remoteRoomHost.ts and state/roomStore.ts). An A1 server answers its POST /v1/rooms and /v1/rooms/join with a
+ * bare 404 (`notAvailable`); joining with a code and room links already go through the room store (step 8), and
+ * the old waiting room (app/friends/room.tsx) goes with the table (step 9), and this file with it. Its
+ * friends_room_* analytics close with the server's telemetry step (generation 4).
+ *
  * Playing with friends (1.0.4; docs/handoff/2026-10-19/friends-room.md, protocol friends.ts): what the friends
  * screens call, and what they show.
  *
@@ -218,7 +225,12 @@ export interface FriendsStore {
   clear(): void;
 }
 
-export type FriendsTrackName = 'friends_room_open' | 'friends_room_join' | 'friends_invite_share';
+/**
+ * The analytics of this file: friends_invite_share. friends_room_open and friends_room_join (generation 3) are
+ * closed by the permanent rooms (rooms spec §18.1): send() drops them.
+ */
+export type FriendsTrackName = 'friends_invite_share';
+type ClosedTrackName = (typeof ROOM_CLOSED_TELEMETRY_EVENTS)[number];
 export type FriendsTrack = (name: FriendsTrackName, props: Record<string, string | number | boolean>) => void;
 
 export interface FriendsRoomsDeps {
@@ -313,7 +325,11 @@ export function createFriendsRooms(deps: FriendsRoomsDeps): FriendsRooms {
   };
 
   const log = (line: string) => deps.log?.(line);
-  const send = (name: FriendsTrackName, props: Record<string, string | number | boolean>) => {
+  const send = (
+    name: FriendsTrackName | ClosedTrackName,
+    props: Record<string, string | number | boolean>,
+  ) => {
+    if (name !== 'friends_invite_share') return;
     try {
       deps.track?.(name, props);
     } catch {

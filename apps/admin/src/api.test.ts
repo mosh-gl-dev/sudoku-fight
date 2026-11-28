@@ -1,6 +1,7 @@
 import { ADMIN_ACTION_ERRORS, ADMIN_API_PREFIX, ADMIN_GOOGLE_LOGIN_ERRORS } from '@sudoku-fight/protocol';
 
 import { ApiError, createApi, queryString } from './api';
+import { appVersionFixture } from './testing/fixtures';
 import { fakeServer, GOOGLE_AND_PASSWORD, GOOGLE_WEB, SIGNED_IN } from './testing/server';
 
 describe('api client', () => {
@@ -63,6 +64,23 @@ describe('api client', () => {
       ['GET', '/admin/api/users?kind=all&page=1&pageSize=50', undefined],
       ['GET', '/admin/api/games?stealth=1&page=1&pageSize=50', undefined],
       ['GET', '/admin/api/games?page=1&pageSize=50', undefined],
+    ]);
+  });
+
+  it('"the app is too old" (rooms spec §16.3): reads the minimum app version, sets it and removes it', async () => {
+    const state = appVersionFixture();
+    const server = fakeServer({
+      'GET /app-version': { body: state },
+      'POST /app-version/min': { body: { appVersion: state, audit: null } },
+    });
+    const api = createApi({ fetch: server.fetch });
+    expect(await api.appVersion()).toEqual(state);
+    expect(await api.setMinAppVersion('android', '1.3.0')).toEqual({ appVersion: state, audit: null });
+    await api.setMinAppVersion('ios', null);
+    expect(server.requests.map((r) => [r.method, r.url, r.body])).toEqual([
+      ['GET', '/admin/api/app-version', undefined],
+      ['POST', '/admin/api/app-version/min', { platform: 'android', version: '1.3.0' }],
+      ['POST', '/admin/api/app-version/min', { platform: 'ios', version: null }],
     ]);
   });
 

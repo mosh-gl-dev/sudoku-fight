@@ -41,6 +41,9 @@ import type { GameRoomCountdown, LobbyPlayer } from './room';
  * messages (`lobbyRefused`, `roomClosed`) that only a friends room sends, the host's lobby commands
  * (FRIENDS_LOBBY_COMMAND_TYPES, apart from CLIENT_MESSAGE_TYPES: the friends room handles them itself) and new
  * HTTP routes. An older app has no way into a friends room, so it never meets any of them.
+ * Permanent rooms (phase A1, rooms.ts) keep the version too: their waiting room is a new Colyseus room with
+ * messages of its own (RoomServerMessage, RoomCommand), and a room's game is a GameRoom speaking the messages
+ * below, unchanged. GameHost does not change.
  */
 export const PROTOCOL_VERSION = 1;
 
@@ -231,3 +234,5 @@ export * from './history';
 export * from './progress';
 export * from './moderation';
 export * from './friends';
+export * from './appVersion';
+export * from './rooms';

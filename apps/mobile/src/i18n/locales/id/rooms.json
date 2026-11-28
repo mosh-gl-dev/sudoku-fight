@@ -1,0 +1,276 @@
+{
+  "join": {
+    "title": "Gabung dengan kode",
+    "prompt_other": "Ketik {{count}} karakter yang kamu terima",
+    "hint": "Kode berisi huruf dan angka · Kamu masuk setelah karakter keenam",
+    "codeLabel": "Kode ruang",
+    "charLabel": "Karakter {{n}} dari {{total}}",
+    "charEmpty": "kosong",
+    "paste": "Tempel",
+    "pasteHint": "Kode, tautan, atau seluruh pesan",
+    "pasteNone": "Kami tidak menemukan kode di teks yang kamu tempel.",
+    "rejected": "Kode tidak memakai {{chars}}",
+    "submit": "Masuk ruang",
+    "joining": "Masuk ke ruang…",
+    "oldCode": "Kode ini dari versi lama. Minta tautan baru ke pemilik ruang.",
+    "oldLink": "Tautan ini sudah tidak berlaku. Minta tautan baru.",
+    "keypad": "Papan kode",
+    "backspace": "Hapus karakter"
+  },
+  "errors": {
+    "notOpen": "Ruang ini sedang tidak terbuka. Coba lagi saat pemiliknya ada di dalam.",
+    "roomFull": "Ruang penuh ({{n}} dari {{max}}).",
+    "cantJoin": "Kamu memblokir pemain yang ada di ruang ini.",
+    "kicked": "Pemilik ruang mengeluarkanmu dari ruang.",
+    "suspended": "Akunmu ditangguhkan, jadi kamu tidak bisa masuk ruang sekarang.",
+    "roomsBusy": "Sedang ramai. Coba lagi beberapa menit lagi.",
+    "tooManyRequests": "Terlalu banyak percobaan. Coba lagi dalam {{wait}}.",
+    "oldCode": "Kode ini dari versi lama. Minta tautan baru ke pemilik ruang.",
+    "badRequest": "Itu bukan kode ruang. Periksa karakternya.",
+    "network": "Tidak ada koneksi ke server. Periksa internetmu lalu coba lagi.",
+    "notAvailable": "Ini belum tersedia.",
+    "appTooOld": "Aplikasi perlu diperbarui.",
+    "unauthorized": "Silakan masuk lagi.",
+    "notRegistered": "Silakan masuk lagi.",
+    "disabled": "Ruang tidak tersedia di server ini.",
+    "unavailable": "Server sedang tidak tersedia. Coba lagi sebentar lagi.",
+    "internal": "Ada yang salah. Coba lagi sebentar lagi.",
+    "other": "Kamu tidak bisa masuk ruang ini sekarang."
+  },
+  "wait": {
+    "seconds_other": "{{count}} detik",
+    "minutes_other": "{{count}} menit"
+  },
+  "visited": {
+    "title": "Ruang yang kukunjungi",
+    "showAll": "Lihat semua ({{n}})",
+    "sheetFooter_other": "Paling banyak {{count}} ruang. Ruang baru menggeser yang paling lama.",
+    "roomOf": "Ruang {{name}}",
+    "state": {
+      "open": "Terbuka",
+      "playing": "Sedang main",
+      "full": "Penuh",
+      "closed": "Tertutup"
+    },
+    "rowLabel": "Ruang {{name}}, {{state}}, {{n}} dari {{max}}",
+    "rowLabelClosed": "Ruang {{name}}, {{state}}",
+    "enter": "Masuk",
+    "enterHint": "Masuk ke ruang",
+    "more": "Opsi",
+    "remove": "Hapus dari daftar",
+    "removeHint": "Setelah itu kamu hanya bisa kembali dengan kode atau tautan",
+    "removeShort": "Hapus",
+    "removed": "Ruang dihapus dari daftar",
+    "removeFailed": "Gagal menghapus. Coba lagi.",
+    "closedToast": "Ruang ini sedang tidak terbuka.",
+    "fullToast": "Ruang sedang penuh.",
+    "loading": "Memuat ruang yang pernah kamu masuki",
+    "loadError": "Gagal memuat.",
+    "retry": "Coba lagi"
+  },
+  "inRoom": {
+    "switchTitle": "Pindah ke ruang {{name}}?",
+    "switchTitleUnknown": "Pindah ke ruang lain?",
+    "toMineTitle": "Keluar dari ruang {{name}} dan masuk ke ruangmu?",
+    "rankedTitle": "Keluar dari ruang dan cari permainan peringkat?",
+    "guestBody": "Tempatmu di ruang {{name}} akan kosong.",
+    "ownerBody": "Ruangmu akan ditutup.",
+    "queueBody": "Pencarian permainan peringkatmu akan dibatalkan.",
+    "rankedGameTitle": "Kamu sedang di tengah permainan peringkat",
+    "rankedGameBody": "Kamu bisa masuk ruang setelah permainan selesai.",
+    "switch": "Pindah",
+    "toMine": "Ya, ke ruangku",
+    "ranked": "Keluar dan cari",
+    "stay": "Tetap",
+    "ok": "Mengerti"
+  },
+  "closed": {
+    "kicked": "Pemilik ruang mengeluarkanmu dari ruang.",
+    "removed": "Kamu sudah tidak di ruang.",
+    "otherDevice": "Ruang dibuka di perangkat lain.",
+    "ownerLeft": "Pemilik ruang menutup ruang.",
+    "ownerAway": "Ruang ditutup.",
+    "serverRestart": "Server sedang diperbarui. Mengembalikanmu ke ruang…",
+    "closed": "Ruang ditutup."
+  },
+  "entry": {
+    "entering": "Masuk ke ruang…",
+    "failedTitle": "Kamu tidak masuk ke ruang",
+    "retry": "Coba lagi",
+    "joinWithCode": "Gabung dengan kode",
+    "home": "Beranda",
+    "enter": "Ruangku",
+    "enterHint": "Membuka ruangmu",
+    "myRoom": "Ruangku",
+    "myRoomClosed": "Tertutup · ketuk untuk membuka",
+    "myRoomOpen": "Terbuka · {{n}} di dalam",
+    "myRoomTap": "Ketuk untuk masuk"
+  },
+  "results": {
+    "backToRoom": "Kembali ke ruang",
+    "closed": "Ruang ditutup",
+    "kicked": "Pemilik ruang mengeluarkanmu dari ruang.",
+    "myRoom": "Ke ruangku"
+  },
+  "settings": {
+    "bans": {
+      "banned": "Diblokir",
+      "count": "{{n}} dari {{max}}",
+      "empty": "Kamu belum memblokir siapa pun dari ruang",
+      "explain": "Yang masuk ke ruangmu dengan kode bisa kembali dengan sekali ketuk saat ruang terbuka. Blokir ruang mencegahnya.",
+      "full_other": "Sudah {{count}} yang diblokir. Buka satu blokir untuk memblokir yang lain.",
+      "kicked_other": "Dikeluarkan · {{count}} jam lagi",
+      "lift": "Buka",
+      "liftHint": "Membuka blokir {{name}}",
+      "loadError": "Gagal memuat.",
+      "loading": "Memuat yang diblokir",
+      "retry": "Coba lagi",
+      "rowLabel": "{{name}}, {{state}}",
+      "title": "Diblokir"
+    },
+    "left": {
+      "ban": "Blokir dari ruang",
+      "empty": "Belum ada yang keluar sejak ruang dibuka",
+      "title": "Pernah di sini sesi ini"
+    },
+    "lift": {
+      "banBody": "Pemain ini bisa masuk lagi ke ruangmu dengan kode atau tautan.",
+      "banKeep": "Tetap diblokir",
+      "banLift": "Buka blokir",
+      "banTitle": "Buka blokir {{name}}?",
+      "failed": "Gagal membuka. Coba lagi.",
+      "kickKeep": "Biarkan",
+      "kickLift": "Batalkan",
+      "kickTitle": "Batalkan pengeluaran {{name}}?"
+    },
+    "lock": "Kunci ruang",
+    "lockClosed": "Bisa dikunci saat ruang terbuka",
+    "lockHint": "Tak ada yang baru masuk sampai kamu buka atau ruang ditutup",
+    "subtitle": "Ruang {{name}}",
+    "title": "Pengaturan ruang"
+  },
+  "table": {
+    "badge": {
+      "locked": "Terkunci",
+      "private": "Privat",
+      "public": "Publik"
+    },
+    "badgeHint": "Membuka pengaturan ruang",
+    "banner": {
+      "closing": "Pemilik keluar. Ruang tutup setelah permainan.",
+      "gameFailed": "Permainan gagal dimulai. Coba lagi.",
+      "lost": "Koneksi terputus. Menyambung lagi…",
+      "serverUpdating": "Server sedang diperbarui. Mengembalikanmu ke ruang…"
+    },
+    "button": {
+      "invite": "Undang teman",
+      "ready": "Aku siap",
+      "readyNext": "Siap untuk berikutnya",
+      "readyOn": "Siap · ketuk untuk batal",
+      "start": "Mulai permainan",
+      "startCount_other": "Mulai · {{count}} pemain",
+      "starting": "Memulai…",
+      "unlock": "Buka ruang"
+    },
+    "card": {
+      "entering": "Masuk ke ruang…",
+      "hint": "Pilih permainan berikutnya",
+      "label": "Permainan berikutnya: {{type}}",
+      "next": "Permainan berikutnya",
+      "ownerChooses": "Pemilik yang memilih",
+      "running_other": "Sedang main · {{count}} pemain"
+    },
+    "closed": {
+      "closed": "Ruang ditutup.",
+      "home": "Beranda",
+      "kicked": "Pemilik ruang mengeluarkanmu dari ruang.",
+      "myRoom": "Ke ruangku",
+      "otherDevice": "Ruang dibuka di perangkat lain.",
+      "ownerAway": "Pemilik tidak kembali. Ruang ditutup.",
+      "ownerLeft": "Pemilik ruang menutup ruang.",
+      "removed": "Kamu keluar dari ruang.",
+      "visitedLine": "Kamu bisa kembali dari \"Ruang yang pernah kumasuki\" saat dibuka lagi."
+    },
+    "codeA11y": "Kode ruang: {{code}}",
+    "codeHidden": "Kode hanya terlihat oleh yang diundang",
+    "codeLabel": "Kode",
+    "copied": "Kode disalin",
+    "copy": "Salin kode",
+    "game": {
+      "sitOut": "Kali ini aku tidak main",
+      "sitOutHint": "Tetap di ruang dan mulai permainan untuk yang lain",
+      "subtitle": "Semua lawan semua · satu papan · tanpa rating",
+      "title": "Permainan berikutnya"
+    },
+    "hint": {
+      "afterGame": "Permainan berikutnya mulai setelah ini selesai",
+      "allReady": "Semua siap",
+      "closing": "Tunggu permainan selesai atau keluar",
+      "locked": "Ruang terkunci. Tak ada yang baru masuk.",
+      "needPlayers_other": "Perlu minimal {{count}} pemain siap untuk mulai",
+      "othersWait": "Yang belum siap menunggu di ruang",
+      "ownerAway": "Pemilik sedang tidak ada",
+      "seatKept": "Kursimu disimpan",
+      "starting": "Permainan dimulai",
+      "waitOwner": "Menunggu pemilik"
+    },
+    "leave": "Keluar",
+    "leaveQuestion": {
+      "confirm": "Tutup ruang",
+      "stay": "Tetap di sini",
+      "title_other": "Tutup ruang? Ada {{count}} pemain di dalam."
+    },
+    "members": "{{n}} dari {{max}} di ruang",
+    "player": {
+      "afterGame": "Berlaku saat permainan selesai",
+      "ban": "Blokir dari ruang",
+      "banBody": "{{name}} tak bisa masuk ke ruangmu sampai kamu membuka blokir di pengaturan ruang.",
+      "banHint": "Permanen. Dibuka di pengaturan ruang",
+      "banTitle": "Blokir {{name}} dari ruang?",
+      "block": "Blokir di semua tempat",
+      "blockHint": "Kalian tak akan bertemu lagi di ruang mana pun",
+      "cancel": "Batal",
+      "groupOwner": "Pemilik ruang",
+      "groupSafety": "Keamanan",
+      "kick": "Keluarkan dari ruang",
+      "kickBody_other": "Tak bisa kembali ke ruang selama {{count}} jam.",
+      "kickHint_other": "Tak bisa kembali selama {{count}} jam",
+      "kickTitle": "Keluarkan {{name}} dari ruang?",
+      "report": "Laporkan",
+      "reportHint": "Dikirim ke tim, pemain tidak tahu",
+      "viaCode": "Masuk lewat tautan",
+      "viaList": "Masuk dari daftar"
+    },
+    "refused": {
+      "banListFull_other": "Sudah {{count}} yang diblokir. Buka satu blokir untuk memblokir yang lain.",
+      "other": "Tidak berhasil. Coba lagi.",
+      "tooManyRequests": "Terlalu banyak tindakan. Coba lagi sebentar."
+    },
+    "seat": {
+      "actions": "Membuka tindakan",
+      "emptyLabel": "Kursi kosong",
+      "emptyLockedLabel": "Kursi kosong, ruang terkunci",
+      "fromList": "masuk dari daftar",
+      "invite": "Undang",
+      "inviteHint": "Membuka berbagi",
+      "label": "{{name}}, rating {{rating}}, {{status}}",
+      "me": "Aku",
+      "meLabel": "{{name}} (aku), rating {{rating}}, {{status}}",
+      "open": "Terbuka untuk semua",
+      "readyNext": "siap untuk permainan berikutnya",
+      "status": {
+        "away": "Sedang tidak ada",
+        "inGame": "Sedang main",
+        "inResults": "Di hasil",
+        "notReady": "Belum siap",
+        "owner": "Pemilik",
+        "ready": "Siap"
+      }
+    },
+    "settings": "Pengaturan ruang",
+    "share": "Bagikan tautan",
+    "shareFailed": "Gagal membuka berbagi",
+    "shareMessage": "Ayo main Sudoku Fight bareng! Kode ruang: {{code}}\n{{link}}",
+    "title": "Ruang {{name}}"
+  }
+}

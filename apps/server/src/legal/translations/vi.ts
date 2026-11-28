@@ -89,27 +89,42 @@ export const EVENT_DETAILS_VI: Record<TelemetryEventName, [string, string]> = {
     'Phần “Cách chơi” của một loại màn được hiển thị',
     'Loại màn, và bạn có bỏ qua phần đó hay không',
   ],
-  friends_room_open: [
-    'Một phòng để chơi với bạn bè được mở',
-    'Loại trận đấu, và phòng được mở bằng cách nào',
-  ],
-  friends_room_join: [
-    'Một lần thử tham gia phòng của bạn bè',
-    'Bằng cách nào (mã hoặc liên kết), và kết quả ra sao (thành công, hoặc lý do thất bại)',
-  ],
   friends_invite_share: [
     'Liên kết của một phòng được chia sẻ',
     'Người chia sẻ là chủ phòng hay khách (không gồm mã, cũng không gồm người nhận)',
   ],
   friends_link_open: ['Một liên kết phòng mở ứng dụng', 'Bạn có đang đăng nhập hay không'],
-  friends_room_start: [
-    'Một trận đấu với bạn bè bắt đầu',
-    'Số người chơi, và bạn đã chờ trong phòng bao nhiêu giây',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Màn hình yêu cầu cập nhật ứng dụng được hiển thị',
+    'Phiên bản tối thiểu mà máy chủ yêu cầu',
   ],
-  friends_room_close: [
-    'Bạn rời khỏi một phòng trước khi trận đấu của phòng bắt đầu',
-    'Lý do, có bao nhiêu người chơi trong phòng, và bạn đã chờ bao nhiêu giây',
+  room_enter: [
+    'Thử vào một phòng',
+    'Cách vào (phòng của bạn, mã, liên kết, "Phòng tôi đã vào" hoặc quay lại) và kết quả (thành công, hoặc lý do thất bại)',
   ],
+  room_open: ['Phòng của bạn được mở', 'Phòng riêng tư hay công khai'],
+  room_close: [
+    'Bạn rời khỏi một phòng',
+    'Lý do, số giây bạn ở trong phòng, số trận bạn đã chơi ở đó và số người chơi nhiều nhất cùng lúc',
+  ],
+  room_game_start: [
+    'Một trận đấu trong phòng bắt đầu',
+    'Số người chơi, số người ở bàn và số giây bạn đã chờ',
+  ],
+  room_game_back: ['Bạn quay lại phòng sau một trận đấu', 'Bao nhiêu giây sau khi trận đấu kết thúc'],
+  room_kick: [
+    'Chủ phòng mời một người chơi ra khỏi phòng hoặc chặn họ',
+    'Mời ra hay chặn, và thực hiện từ đâu (không phải ai)',
+  ],
+  room_ban_lift: ['Chủ phòng hủy việc mời ra hoặc chặn', 'Mời ra hay chặn (không phải ai)'],
+  room_lock: ['Chủ phòng khóa hoặc mở khóa phòng', 'Đã khóa hay mở'],
+  room_ready: ['Bạn bật hoặc tắt "Sẵn sàng"', 'Bật hay tắt, và lúc đó có trận đấu đang diễn ra không'],
+  rooms_visited: [
+    'Danh sách "Phòng tôi đã vào" được hiển thị',
+    'Có bao nhiêu phòng trong danh sách và bạn có thể vào bao nhiêu phòng ngay bây giờ',
+  ],
+  rooms_visited_remove: ['Một phòng bị xóa khỏi "Phòng tôi đã vào"', '—'],
 };
 
 const eventRows = () =>
@@ -168,7 +183,7 @@ export const PRIVACY_VI: LegalDoc = {
         {
           list: [
             '**Trận đấu xếp hạng** (lưu trên máy chủ): bảng, mọi nước đi kèm thời điểm của nó, các đòn phá rối và biểu cảm bạn đã gửi, điểm, số lỗi, thứ hạng, điểm xếp hạng trước và sau trận của bạn, và trận đấu kết thúc như thế nào. Từ đó tạo nên lịch sử, phần xem lại và thống kê của bạn.',
-            '**Trận đấu với bạn bè** (trong một phòng có mã; được lưu trên máy chủ như trận đấu xếp hạng, nhưng không có điểm xếp hạng): cùng các thông tin đó, trừ điểm xếp hạng. Chúng xuất hiện trong lịch sử và phần xem lại của bạn, và những người chơi đã chơi cùng bạn xuất hiện trong mục “Đối thủ gần đây của bạn”. Mã phòng, ai đang ở trong phòng và ai đã bị đưa ra khỏi phòng chỉ được giữ trong bộ nhớ của máy chủ, cho đến khi phòng đóng.',
+            '**Trận đấu với bạn bè** (trong một phòng có mã; được lưu trên máy chủ như trận đấu xếp hạng, nhưng không có điểm xếp hạng): cùng các thông tin đó, trừ điểm xếp hạng. Chúng xuất hiện trong lịch sử và phần xem lại của bạn, và những người chơi đã chơi cùng bạn xuất hiện trong mục “Đối thủ gần đây của bạn”. Mã và cài đặt phòng của bạn, những người chơi bạn đã đưa ra khỏi phòng hoặc chặn khỏi phòng (cho đến khi bạn hủy) và danh sách “Phòng tôi từng vào” của bạn (tối đa 20 phòng, mỗi phòng kèm thời điểm và cách bạn vào lần gần nhất; bạn có thể xóa một phòng khỏi danh sách) được lưu trên máy chủ cho đến khi bạn xóa tài khoản, còn ai đang ở trong phòng lúc này chỉ được giữ trong bộ nhớ của máy chủ.',
             '**Điểm xếp hạng, XP, cấp độ và thành tích.**',
             '**Bạn đã chơi những câu đố nào, và với ai:** để bạn không gặp lại cùng một câu đố hay cùng một đối thủ hết lần này đến lần khác.',
             '**Nhịp độ của bạn:** khi mỗi trận đấu xếp hạng kết thúc, chúng tôi tính từ các nước đi của bạn thời gian trung bình bạn dùng cho mỗi nước đi (có tính đến độ khó của từng ô), và lưu nó cùng trận đấu, kèm số nước đi đã được dùng để đo. Dựa vào nhịp độ đó, tỷ lệ lỗi của bạn và kết quả của bạn khi đấu với các đối thủ do máy điều khiển, chúng tôi đặt nhịp độ cho một đối thủ do máy điều khiển khi không có người chơi nào sẵn sàng (xem [Điều khoản sử dụng](terms)). Nhịp độ của bạn không được hiển thị cho người chơi khác.',

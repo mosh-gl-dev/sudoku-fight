@@ -13,6 +13,7 @@ import {
 import { authDeps, refreshMe, useAuth } from '../auth/authStore';
 import { accountConfig } from '../config/account';
 import { httpBaseUrl } from '../config/server';
+import { appFetch } from '../net/appFetch';
 import { track } from '../services/analytics';
 
 /**
@@ -55,8 +56,7 @@ export function resetBlocks(): void {
  * The fetch the moderation routes go through. Under Jest (NODE_ENV 'test') there is none unless a test sets one:
  * every call is "no connection", so no test reaches for a real server by accident.
  */
-const defaultFetch = (): AccountFetch | null =>
-  process.env.NODE_ENV === 'test' ? null : (url, init) => fetch(url, init);
+const defaultFetch = (): AccountFetch | null => (process.env.NODE_ENV === 'test' ? null : appFetch);
 
 let moderationFetch: AccountFetch | null = defaultFetch();
 let apiOverride: (() => ModerationApi | null) | null = null;

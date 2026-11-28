@@ -5,6 +5,7 @@ import { LangToggle } from './components/LangToggle';
 import { PageHeader } from './components/ui';
 import { ApiContext, NowContext } from './data';
 import { useI18n } from './i18n';
+import { AppVersionPage } from './pages/AppVersionPage';
 import { AuditPage } from './pages/AuditPage';
 import { GameDetailPage } from './pages/GameDetailPage';
 import { GamesPage } from './pages/GamesPage';
@@ -114,6 +115,8 @@ const NAV: { section: Section; label: StringKey; route: Route }[] = [
   { section: 'rooms', label: 'nav.rooms', route: { name: 'rooms' } },
   // The stealth bot (stealth-bot.md §8): its switch and its personas.
   { section: 'stealth', label: 'nav.stealth', route: { name: 'stealth' } },
+  // "The app is too old" (rooms spec §16.3) [R46]: the minimum app version, per platform.
+  { section: 'appVersion', label: 'nav.appVersion', route: { name: 'appVersion' } },
   { section: 'screens', label: 'nav.screens', route: { name: 'screens' } },
   { section: 'levels', label: 'nav.levels', route: { name: 'levels' } },
   { section: 'reports', label: 'nav.reports', route: { name: 'reports' } },
@@ -221,6 +224,8 @@ function Page({ route }: { route: Route }) {
       return <RoomsPage days={route.days ?? DEFAULT_DAYS} />;
     case 'stealth':
       return <StealthPage search={route.search ?? ''} page={route.page ?? 1} />;
+    case 'appVersion':
+      return <AppVersionPage />;
     case 'screens':
       return <ScreensPage days={route.days ?? DEFAULT_DAYS} />;
     case 'levels':

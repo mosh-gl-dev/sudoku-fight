@@ -27,7 +27,7 @@ function rulesOf(css: string): Map<string, Map<string, string>> {
 
 const SET = { contactEmail: 'privacy@sudoku.example', operatorName: 'Sudoku Fight Ltd.' };
 const ROOM = {
-  code: '123456',
+  code: 'K7M4QX',
   platform: 'android',
   pageUrl: '',
   storeUrls: { android: null, ios: null },

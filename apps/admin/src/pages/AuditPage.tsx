@@ -78,7 +78,8 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 /**
  * resetName: "from X to Y" (gone once the account is deleted; a persona's says it got a new invented name); a
  * closed report: its reason; a suspension the server carried to a new account of a deleted suspended one's
- * sign-in: that account, linked; the stealth bot's switch: on or off.
+ * sign-in: that account, linked; the stealth bot's switch: on or off; the minimum app version: the platform,
+ * and from which version to which (or "no minimum").
  */
 function AuditDetails({ entry }: { entry: AdminAuditEntry }) {
   const { t, label } = useI18n();
@@ -116,6 +117,24 @@ function AuditDetails({ entry }: { entry: AdminAuditEntry }) {
       const on = entry.details.on;
       if (typeof on !== 'boolean') return none;
       return <>{t(on ? 'audit.stealthOn' : 'audit.stealthOff')}</>;
+    }
+    case 'minAppVersion': {
+      const platform = text(entry.details.platform);
+      if (platform === null) return none;
+      const version = (value: unknown): ReactNode => {
+        const v = text(value);
+        return v === null ? t('audit.minAppVersionNone') : <Ltr className="mono">{v}</Ltr>;
+      };
+      return (
+        <Rich
+          k="audit.minAppVersion"
+          nodes={{
+            platform: label('platform', platform),
+            from: version(entry.details.from),
+            to: version(entry.details.to),
+          }}
+        />
+      );
     }
     default:
       return none;

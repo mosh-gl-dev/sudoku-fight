@@ -6,6 +6,8 @@ import {
   type MatchmakingClientMessage,
   type MatchmakingError,
   matchmakingErrorOf,
+  type MatchmakingInRoom,
+  matchmakingInRoomOf,
   type MatchmakingJoinOptions,
   type MatchmakingServerMessage,
   type MatchPlayer,
@@ -65,9 +67,18 @@ export interface MatchmakingRoomLike {
   leave(consented: boolean): Promise<unknown>;
 }
 
+/**
+ * How a search gets into its queue. `leaveRoom` (permanent rooms, A1; rooms spec 9.7) [R18]: the player agreed
+ * to leave the room this account is in ("לצאת מהחדר ולחפש משחק מדורג?"); without it, an account in a room is
+ * refused `inRoom`.
+ */
+export interface MatchmakingJoinChoice {
+  leaveRoom?: boolean;
+}
+
 /** Gets into a queue. Rejects with a MatchmakingFailure. */
 export interface MatchmakingConnector {
-  join(queueKey: QueueKey): Promise<MatchmakingRoomLike>;
+  join(queueKey: QueueKey, choice?: MatchmakingJoinChoice): Promise<MatchmakingRoomLike>;
 }
 
 export type MatchmakingFailureCode =
@@ -110,6 +121,16 @@ export function matchmakingFailureOf(error: unknown): MatchmakingFailure {
   return new MatchmakingFailure(online.code === 'network' ? 'network' : 'unknown', message, online.status);
 }
 
+/**
+ * The search was refused because this account is in a permanent room (rooms spec 9.7): where (its own room,
+ * with how many guests; or a guest), for the question "לצאת מהחדר ולחפש משחק מדורג?". Null for anything else.
+ * A refusal whose text does not say: a guest's.
+ */
+export function inRoomOf(error: MatchmakingFailure | null | undefined): MatchmakingInRoom | null {
+  if (error?.code !== 'inRoom') return null;
+  return matchmakingInRoomOf(error.message) ?? { role: 'guest', guests: 0 };
+}
+
 /** The parts of an SDK Room the connector uses. */
 export interface SdkMatchmakingRoomLike {
   reconnection: { enabled: boolean };
@@ -143,7 +164,7 @@ export function createMatchmakingConnector({
   token,
 }: MatchmakingConnectorOptions): MatchmakingConnector {
   return {
-    async join(queueKey) {
+    async join(queueKey, choice = {}) {
       let bearer: string | null;
       try {
         bearer = await token();
@@ -156,7 +177,11 @@ export function createMatchmakingConnector({
       try {
         // Every interference kind this app can show [D47]: the match allows only what every player's app
         // declared, so an older app (which declares none) never gets a kind it can't draw.
-        const options: MatchmakingJoinOptions = { queueKey, interferenceKinds: [...INTERFERENCE_KINDS] };
+        const options: MatchmakingJoinOptions = {
+          queueKey,
+          interferenceKinds: [...INTERFERENCE_KINDS],
+          ...(choice.leaveRoom && { leaveRoom: true }),
+        };
         room = await sdk.joinOrCreate(MATCHMAKING_ROOM_NAME, options);
       } catch (error) {
         throw matchmakingFailureOf(error);
@@ -328,6 +353,8 @@ export class MatchmakingClient<E extends MatchEntry = MatchEntry> {
   private error: MatchmakingFailure | null = null;
   /** Server time minus phone time, from the latest message that carried the server's clock. */
   private offset: number | null = null;
+  /** How this search's join goes in (leaveRoom once the player agreed). */
+  private choice: MatchmakingJoinChoice = {};
 
   private current: E | null = null;
   private entryUnsub: (() => void) | null = null;
@@ -363,10 +390,14 @@ export class MatchmakingClient<E extends MatchEntry = MatchEntry> {
     return () => this.listeners.delete(listener);
   }
 
-  /** Gets into the queue: a fresh search. Never rejects (a failure is `failed`). */
-  start(): Promise<void> {
+  /**
+   * Gets into the queue: a fresh search. Never rejects (a failure is `failed`). `leaveRoom`: the player agreed
+   * to leave the room this account is in (the answer to an `inRoom` refusal: inRoomOf).
+   */
+  start(choice: MatchmakingJoinChoice = {}): Promise<void> {
     if (this.closed) return Promise.resolve();
     const run = ++this.run;
+    this.choice = choice.leaveRoom ? { leaveRoom: true } : {};
     this.leaveRoom();
     this.dropEntry();
     this.phase = 'connecting';
@@ -379,9 +410,9 @@ export class MatchmakingClient<E extends MatchEntry = MatchEntry> {
     return this.connect(run);
   }
 
-  /** After a failure: the same queue again. */
-  retry(): Promise<void> {
-    return this.start();
+  /** After a failure: the same queue again (`leaveRoom`: after an `inRoom` refusal, the player agreed). */
+  retry(choice: MatchmakingJoinChoice = {}): Promise<void> {
+    return this.start(choice);
   }
 
   /**
@@ -453,7 +484,12 @@ export class MatchmakingClient<E extends MatchEntry = MatchEntry> {
   private async connect(run: number): Promise<void> {
     let room: MatchmakingRoomLike;
     try {
-      room = await this.withTimeout(this.deps.connector.join(this.queueKey), run);
+      room = await this.withTimeout(
+        this.choice.leaveRoom
+          ? this.deps.connector.join(this.queueKey, this.choice)
+          : this.deps.connector.join(this.queueKey),
+        run,
+      );
     } catch (error) {
       if (run !== this.run || this.closed) return;
       const failure = matchmakingFailureOf(error);

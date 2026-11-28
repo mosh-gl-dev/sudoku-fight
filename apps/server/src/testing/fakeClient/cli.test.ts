@@ -157,28 +157,34 @@ describe('parseFakeClientArgs', () => {
     expect(run('--code XVGWGD').options.account).toBeUndefined();
   });
 
-  it('1.0.4: --friends joins a friends room by its 6-digit code, as an account', () => {
-    expect(run('--friends 123-456 --name Ana_Pal').options).toMatchObject({
-      friends: '123456',
+  it('[M14] --room joins a permanent room by its code as typed (phase A1), as an account; --friends is the same', () => {
+    expect(run('--room k7m-4qx --name Ana_Pal').options).toMatchObject({
+      room: 'K7M4QX',
       account: {},
       name: 'Ana_Pal',
     });
-    expect(run('--friends 654321 --token eyJ.abc.def --country us').options).toMatchObject({
-      friends: '654321',
+    expect(run('--room K7M4QX --token eyJ.abc.def --country us').options).toMatchObject({
+      room: 'K7M4QX',
       account: { token: 'eyJ.abc.def', country: 'US' },
     });
-    expect(run('--friends 654321').options.code).toBeUndefined();
-    expect(FAKE_CLIENT_USAGE).toContain('--friends <code>');
+    // The look-alikes as the app reads them (S, B, Z: 5, 8, 2).
+    expect(run('--friends K7MSQX').options.room).toBe('K7M5QX');
+    expect(run('--room K7M4QX').options.code).toBeUndefined();
+    expect(FAKE_CLIENT_USAGE).toContain('--room <code>');
   });
 
   it.each([
-    ['--friends 12345', 'not a friends room code'],
-    ['--friends ABCDEF', 'not a friends room code'],
-    ['--friends 123456 --code XVGWGD', 'not with --code, --create or --queue'],
-    ['--friends 123456 --create', 'not with --code, --create or --queue'],
-    ['--friends 123456 --queue fast-2p', 'not with --code, --create or --queue'],
-    ['--friends 123456 --account', '--friends plays as an account already'],
-  ])('--friends refuses %j', (line, message) => {
+    ['--room 123456', 'a code of 1.0.4 (6 digits)'],
+    ['--friends 123-456', 'a code of 1.0.4 (6 digits)'],
+    ['--room 23456', 'not a room code'],
+    ['--room CDFGHJ', 'not a room code'],
+    ['--room K7M4QX --friends K7M4QX', 'the same: one'],
+    ['--room K7M4QX --code XVGWGD', 'not with --code, --create or --queue'],
+    ['--room K7M4QX --create', 'not with --code, --create or --queue'],
+    ['--room K7M4QX --queue fast-2p', 'not with --code, --create or --queue'],
+    ['--room K7M4QX --account', '--room plays as an account already'],
+    ['--friends K7M4QX --account', '--friends plays as an account already'],
+  ])('--room refuses %j', (line, message) => {
     expect(error(line)).toContain(message);
   });
 

@@ -4,6 +4,7 @@ import { createAccountApi } from '../api/accountApi';
 import { createMeCache } from '../api/me';
 import { accountConfig } from '../config/account';
 import { httpBaseUrl } from '../config/server';
+import { appFetch } from '../net/appFetch';
 import { setNetIdentitySource } from '../net/identity';
 import { crashReporter } from '../services/crashlytics';
 import { type AuthDeps, setDefaultAuthDeps } from './authStore';
@@ -23,7 +24,7 @@ export function defaultAuthDeps(): AuthDeps {
     api: createAccountApi({
       baseUrl: httpBaseUrl(),
       getToken: async (forceRefresh) => (provider.currentUser() ? provider.getIdToken(forceRefresh) : null),
-      fetch: (url, init) => fetch(url, init),
+      fetch: appFetch,
       timeoutMs: accountConfig.requestTimeoutMs,
     }),
     meCache: createMeCache(Storage),

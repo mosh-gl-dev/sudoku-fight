@@ -1,4 +1,4 @@
-import { isFriendCode } from '@sudoku-fight/protocol';
+import { type CurrentRoom, isCurrentRoom, isRoomCode } from '@sudoku-fight/protocol';
 import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
@@ -6,17 +6,19 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { LINKS_UI, type LinksUiSettings } from '../config/links';
 
 /**
- * A room link's way into the app (1.0.4; docs/handoff/2026-10-19/friends-room.md §6.5, §6.6, D88), kept on the
- * phone:
+ * A room link's way into the app (1.0.4; docs/handoff/2026-10-19/friends-room.md §6.5, §6.6, D88; permanent
+ * rooms, docs/05-ROOMS-SPEC.md 3.3, 3.5, 16.3, 16.9), kept on the phone:
  *
- * - The pending invite: the code of a room link the player opened. Signed out, mid-registration, or before a
- *   new name (spec §3.5), it waits here, through an app closed meanwhile, and the sign-in then goes straight
+ * - The pending invite: the code of a room link the player opened (a permanent room's code: 6 characters, a
+ *   letter and a digit; a 6-digit code kept from before A1 is dropped when it is read, 3.5). Signed out,
+ *   mid-registration, or before a new name (spec §3.5), it waits here, through an app closed meanwhile, and the sign-in then goes straight
  *   into the room instead of Home (auth/redirect.ts). Opened mid-game, it waits for the game's end (§6.6).
  *   Used up once a room screen is reached (auth/useAuthGate.ts); forgotten after LINKS_UI.pendingInviteTtlMs.
- * - The current room: the friends room this phone is in, and whose account it is, so the next start goes back
- *   to it, to the same seat, when the app was closed in it (Android closes apps in the background). Kept while
- *   the game store holds the room (auth/InviteLinkPrompt.tsx follows it); out on purpose, put out, or past its
- *   game, it is forgotten.
+ * - The current room: the permanent room this phone is in, as { roomId, back, until, mine } and never its code
+ *   (16.3), and whose account it is, so the next start within `until` goes back to it (state/roomStore.ts
+ *   resume: POST /v1/rooms/back, or mine/enter for my own room). Written by the room store on every change and
+ *   when the app leaves the foreground; out on purpose, put out, or the room closed: forgotten. A room kept
+ *   by an app before A1 (a 6-digit code) is dropped when it is read.
  * - The arrival (not on disk): a link that came while the app was running (app/+native-intent.tsx), until
  *   InviteLinkPrompt goes in or asks first (§6.6).
  *
@@ -32,13 +34,10 @@ export interface PendingInvite {
   at: number;
 }
 
-/** The friends room this phone is in. */
-export interface CurrentRoom {
-  code: string;
+/** The permanent room this phone is in (protocol CurrentRoom: never the code), and the account in it. */
+export interface SavedRoom extends CurrentRoom {
   /** The account (Firebase uid) in it: another account signed in on this phone does not go back to it. */
   owner: string;
-  /** When the phone was last in it (epoch ms). */
-  at: number;
 }
 
 /** A room link that came while the app was running. `seq` tells two links to the same room apart. */
@@ -49,7 +48,7 @@ export interface LinkArrival {
 
 export interface PendingInviteState {
   invite: PendingInvite | null;
-  room: CurrentRoom | null;
+  room: SavedRoom | null;
   arrival: LinkArrival | null;
   /**
    * The auth gate settled this run's start, and went back to the current room if there was one to go back to
@@ -80,23 +79,26 @@ const syncStorage: StateStorage = {
 
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isOwner = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
 
-/** What was saved, kept only when it is what this file writes: a 6-digit code, a time, an account id. */
+/**
+ * What was saved, kept only when it is what this file writes: a room code and a time; a room as the room store
+ * keeps it, with its account. A 1.0.4 room (a 6-digit code, no id) or invite is dropped here (3.5).
+ */
 export function sanitizeSaved(saved: unknown): Partial<Saved> {
   if (!isRecord(saved)) return {};
   const out: Partial<Saved> = {};
   const { invite, room } = saved;
-  if (isRecord(invite) && isFriendCode(invite.code) && isTime(invite.at))
+  if (isRecord(invite) && isRoomCode(invite.code) && isTime(invite.at))
     out.invite = { code: invite.code, at: invite.at };
-  if (
-    isRecord(room) &&
-    isFriendCode(room.code) &&
-    isTime(room.at) &&
-    typeof room.owner === 'string' &&
-    room.owner.length > 0 &&
-    room.owner.length <= 128
-  )
-    out.room = { code: room.code, owner: room.owner, at: room.at };
+  if (isRecord(room) && isCurrentRoom(room) && isOwner(room.owner))
+    out.room = {
+      roomId: room.roomId,
+      back: room.back,
+      until: room.until,
+      mine: room.mine,
+      owner: room.owner,
+    };
   return out;
 }
 
@@ -136,7 +138,7 @@ export function inviteCodeOf(
 
 /** A room link was opened: its code waits until the player can go in (a newer link replaces it). */
 export function rememberInvite(code: string, now: number = Date.now()): void {
-  if (!isFriendCode(code)) return;
+  if (!isRoomCode(code)) return;
   usePendingInvite.setState({ invite: { code, at: now } });
 }
 
@@ -156,30 +158,39 @@ export function forgetInvite(): void {
 // ---------------------------------------------------------------------------------------------------------
 // The current room
 
-/** The phone is in this friends room, signed in as `owner`. */
-export function rememberRoom(code: string, owner: string, now: number = Date.now()): void {
-  if (!isFriendCode(code) || owner === '') return;
-  usePendingInvite.setState({ room: { code, owner, at: now } });
+/** The phone is in this room, signed in as `owner` (state/roomStore.ts, on every change). */
+export function rememberRoom(room: CurrentRoom, owner: string): void {
+  if (!isCurrentRoom(room) || !isOwner(owner)) return;
+  const was = usePendingInvite.getState().room;
+  if (
+    was?.roomId === room.roomId &&
+    was.back === room.back &&
+    was.until === room.until &&
+    was.mine === room.mine &&
+    was.owner === owner
+  )
+    return;
+  usePendingInvite.setState({
+    room: { roomId: room.roomId, back: room.back, until: room.until, mine: room.mine, owner },
+  });
 }
 
-/** The phone is out of its friends room (on purpose, put out, or past its game). */
+/** The phone is out of its room (on purpose, put out, or the room closed). */
 export function forgetRoom(): void {
   if (usePendingInvite.getState().room !== null) usePendingInvite.setState({ room: null });
 }
 
-/** The room to go back to at a start, for this account: in it within LINKS_UI.currentRoomTtlMs. */
+/** The room to go back to at a start, for this account: while the server still holds the place (`until`). */
 export function roomToResumeOf(
-  room: CurrentRoom | null,
+  room: SavedRoom | null,
   owner: string | null,
   now: number,
-  settings: Pick<LinksUiSettings, 'currentRoomTtlMs'> = LINKS_UI,
-): string | null {
-  if (!room || owner === null || room.owner !== owner) return null;
-  const age = now - room.at;
-  return age >= 0 && age < settings.currentRoomTtlMs ? room.code : null;
+): CurrentRoom | null {
+  if (!room || owner === null || room.owner !== owner || now >= room.until) return null;
+  return { roomId: room.roomId, back: room.back, until: room.until, mine: room.mine };
 }
 
-export const roomToResume = (owner: string | null, now: number = Date.now()): string | null =>
+export const roomToResume = (owner: string | null, now: number = Date.now()): CurrentRoom | null =>
   roomToResumeOf(usePendingInvite.getState().room, owner, now);
 
 // ---------------------------------------------------------------------------------------------------------
@@ -187,7 +198,7 @@ export const roomToResume = (owner: string | null, now: number = Date.now()): st
 
 /** A room link came while the app was running: InviteLinkPrompt goes in, or asks first. */
 export function announceLink(code: string): void {
-  if (!isFriendCode(code)) return;
+  if (!isRoomCode(code)) return;
   const seq = (usePendingInvite.getState().arrival?.seq ?? 0) + 1;
   usePendingInvite.setState({ arrival: { code, seq } });
 }
@@ -236,7 +247,8 @@ export type LinkActivity =
   | { kind: 'idle' }
   | { kind: 'practice' }
   | { kind: 'search' }
-  | { kind: 'room'; code: string }
+  /** In a room at its table: `code` when this player may see it (the owner, or in by code), else null. */
+  | { kind: 'room'; code: string | null }
   | { kind: 'game' };
 
 /** The parts of the game store the activity is read from (game/gameStore.ts; plain objects in tests). */
@@ -254,12 +266,30 @@ export interface ActivitySources {
   } | null;
   /** A ranked search. */
   match: object | null;
-  /** The friends room the store holds, still in it (net/friendsDevice.ts currentFriendsRoomCode). */
+  /** The friends room the store holds, still in it (net/friendsDevice.ts currentFriendsRoomCode; 1.0.4). */
   friendsRoom: string | null;
+  /**
+   * The permanent room this phone is at the table of (state/roomStore.ts), with its code when this player may
+   * see it; null outside one. A room's game is `online`, and counts as a game.
+   */
+  room?: { code: string | null } | null;
 }
 
-export function activityOf({ path, session, online, match, friendsRoom }: ActivitySources): LinkActivity {
+export function activityOf({
+  path,
+  session,
+  online,
+  match,
+  friendsRoom,
+  room = null,
+}: ActivitySources): LinkActivity {
   if (path === 'levels/play') return { kind: 'practice' };
+  const gameRuns =
+    online !== null &&
+    (online.hasGame || online.online.startsAt != null) &&
+    !(online.hasGame && online.getView().status === 'over') &&
+    online.online.status !== 'closed';
+  if (room && !gameRuns) return { kind: 'room', code: room.code };
   if (online) {
     // A friends room before its start; once the host started (3… 2… 1…), it is a game.
     if (friendsRoom !== null && !online.hasGame && online.online.startsAt == null)

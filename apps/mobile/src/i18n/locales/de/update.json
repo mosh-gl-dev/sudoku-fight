@@ -1,0 +1,11 @@
+{
+  "title": "Die App braucht ein Update",
+  "body": "Die installierte Version ist zu alt und verbindet sich nicht mehr mit dem Spielserver. Das Update geht schnell.",
+  "versions": "Deine Version {{yours}} · Erforderlich {{required}}",
+  "button": "Im Store aktualisieren",
+  "buttonHint": "Öffnet die Seite der App im Store",
+  "storeFailed": "Der Store ließ sich nicht öffnen. Öffne ihn auf deinem Handy und aktualisiere die App.",
+  "noStore": "Öffne den Store auf deinem Handy und aktualisiere die App.",
+  "practice": "Weiter zum Training",
+  "practiceHint": "Training funktioniert mit dieser Version; online spielen erfordert das Update"
+}

@@ -2,10 +2,14 @@ import { type Href, router, useRootNavigationState, useSegments } from 'expo-rou
 import { useEffect, useRef, useState } from 'react';
 
 import { needsNewName } from '../api/me';
-import { ROOM_PATHS, roomPath } from '../config/links';
+import i18n from '../i18n';
+import { useToast } from '../components/ui/toastStore';
+import { ROOM_PATHS } from '../config/links';
+import { ROOM_TABLE_ROUTE } from '../config/rooms';
 import { startedOffHome } from '../game/flowStack';
 import { followRankedGame, resumeAtStart } from '../game/rankedResume';
 import { initAuth, useAuth } from './authStore';
+import { useRoomStore } from '../state/roomStore';
 import { forgetInvite, markStarted, roomToResume, usePendingInviteCode } from './pendingInvite';
 import { pathOf, redirectFor } from './redirect';
 
@@ -21,8 +25,10 @@ import { pathOf, redirectFor } from './redirect';
  * Room links (1.0.4, friends-room.md §6.5, D88; auth/pendingInvite.ts):
  * - A pending invite (a room link opened before the player could go in) takes the sign-in, the registration's
  *   end and a new name straight into its room (redirect.ts). Reaching a room screen uses it up.
- * - Once per run, at the start: a player who was in a friends room when the app was closed goes back to it, to
- *   the same seat (`/room/<code>?resume=1`), unless a link opened the app somewhere else.
+ * - Once per run, at the start: a player who was in a room when the app was closed goes back to it within the
+ *   place's hold (`until`), unless a link opened the app somewhere else (rooms spec 16.9: state/roomStore.ts
+ *   resume(), POST /v1/rooms/back or mine/enter; never the code). In: the table. Taken out meanwhile: "בעל
+ *   החדר הוציא אותך מהחדר."; the room closed: "החדר נסגר."; no connection: Home, the room kept for later.
  *
  * And back into a game (QA "density-change-orphans-ranked-game", game/rankedResume.ts): once per root, at the
  * start on Home, to what the game store still holds (an activity recreated with the JS alive), else to the
@@ -71,11 +77,27 @@ export function useAuthGate(): { splash: boolean } {
     // activity), is not on Home, whatever its first route info says: nothing is pushed over its screens
     // (game/flowStack.ts).
     const home = status === 'ready' && !nameReset && path === '' && !startedOffHome();
-    const code = home ? roomToResume(owner) : null;
-    if (code) router.push(roomPath(code, { resume: true }) as Href);
+    const room = home ? roomToResume(owner) : null;
+    if (room) void backToRoom();
     else if (home) resumeAtStart(owner);
     markStarted();
   }, [navigationReady, settled, status, nameReset, path, owner]);
 
   return { splash: status === 'loading' || (!settled && target !== null) };
+}
+
+/** The app was closed in a room: back to its table, or a word on why not (the room store forgets it then). */
+async function backToRoom(): Promise<void> {
+  const out = await useRoomStore.getState().resume();
+  if (!out) return;
+  if (out.ok) {
+    router.push(ROOM_TABLE_ROUTE as Href);
+    return;
+  }
+  const said =
+    out.problem.code === 'kicked' ? 'closed.kicked' : out.problem.code === 'notOpen' ? 'closed.closed' : null;
+  if (said) {
+    useRoomStore.getState().ackClosed();
+    useToast.getState().show({ variant: 'info', message: i18n.t(said, { ns: 'rooms' }) });
+  }
 }

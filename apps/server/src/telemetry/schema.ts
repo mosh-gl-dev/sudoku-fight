@@ -1,19 +1,23 @@
-import { BOT_LEVEL_IDS, GAME_TYPES, LEVEL_KINDS, LEVEL_RULES, maxLevel } from '@sudoku-fight/engine';
+import { BOT_LEVEL_IDS, LEVEL_KINDS, LEVEL_RULES, maxLevel } from '@sudoku-fight/engine';
 import {
-  FRIENDS_CLOSE_REASONS,
-  FRIENDS_JOIN_RESULTS,
-  FRIENDS_JOIN_VIAS,
-  FRIENDS_MAX_PLAYERS,
-  FRIENDS_MIN_PLAYERS,
-  FRIENDS_OPEN_VIAS,
+  type AppUpdateRequiredProps,
   FRIENDS_SHARE_BY,
   type FriendsEventProps,
+  isAppVersion,
   isReportReason,
   LEVEL_END_REASONS,
   type LevelEventProps,
   MAX_EVENTS_PER_BATCH,
   MAX_PROPS_BYTES,
   PLATFORMS,
+  ROOM_BAN_KINDS,
+  ROOM_CLOSE_REASONS,
+  ROOM_ENTER_RESULTS,
+  ROOM_ENTER_VIAS,
+  ROOM_KICK_FROM,
+  ROOM_RULES,
+  ROOM_VISIBILITIES,
+  type RoomEventProps,
   TELEMETRY_EVENT_NAMES,
   type TelemetryBatch,
   type TelemetryEventName,
@@ -30,9 +34,11 @@ import { z } from 'zod';
  * the rest of the batch is checked and stored as usual (1.0.2: before, the whole batch was a 400, and with it
  * every older event in it). A name that is not a name at all (not a string of 1–64 characters) is still a 400.
  *
- * Some events have their props checked too (EVENT_PROPS): `report_sent` exactly, the six of staged practice
- * and the six of playing with friends (1.0.4, generation 3) by type and range, with an extra key let through
- * (the next app may add one).
+ * Some events have their props checked too (EVENT_PROPS): `report_sent` exactly, the six of staged practice,
+ * the two of playing with friends (1.0.4, generation 3) and the eleven of the permanent rooms (phase A1,
+ * generation 4) by type and range, with an extra key let through (the next app may add one); `app_update_required`
+ * (1.2.0, generation 4) the same way. The four room events of 1.0.4 (protocol ROOM_CLOSED_TELEMETRY_EVENTS) are no
+ * names of this server any more: an old app's are skipped, alone, and counted in `ignored` (S29).
  */
 
 /** Events from before this are refused: the app did not exist, so the phone's clock is wrong. */
@@ -125,29 +131,60 @@ const LEVEL_EVENT_PROPS: { [N in keyof LevelEventProps]: z.ZodType<LevelEventPro
 const oneOf = <const T extends readonly [string, ...string[]]>(list: T) =>
   z.enum(list, { error: `one of ${list.join(', ')}` });
 
-/** Whole seconds a player waited in a room: from 0 to a week (a room has no time limit [D84a]; junk out). */
-const waitedSec = int(0, 7 * 24 * 3600);
+/** Whole seconds in a room: from 0 to a week (an owner's place is held 6 hours; the bound only keeps junk out). */
+const roomSec = int(0, 7 * 24 * 3600);
 
 /**
- * Playing with friends' events (1.0.4, generation 3; the protocol's FriendsEventProps, friends-room.md §7.4):
- * counts, choices and outcomes only, never a code or an id. Each value is checked against the protocol's lists
- * (an app sends nothing else: friendsJoinResultOf() turns any other join outcome into `other`); another key
- * passes, so a later app may add one without its batches being refused. `game_start` and `game_end` carry
- * `friends: true` for a game in a friends room; their props are not checked (generation 1).
+ * Playing with friends' events that stay (1.0.4, generation 3; the protocol's FriendsEventProps): sharing a room's
+ * link and opening the app by one. Never a code or an id; another key passes.
  */
-const FRIENDS_EVENT_PROPS: { [N in keyof FriendsEventProps]: z.ZodType<FriendsEventProps[N]> } = {
-  friends_room_open: z.looseObject({ gameType: oneOf(GAME_TYPES), via: oneOf(FRIENDS_OPEN_VIAS) }),
-  friends_room_join: z.looseObject({ via: oneOf(FRIENDS_JOIN_VIAS), result: oneOf(FRIENDS_JOIN_RESULTS) }),
+const FRIENDS_EVENT_PROPS: {
+  [N in 'friends_invite_share' | 'friends_link_open']: z.ZodType<FriendsEventProps[N]>;
+} = {
   friends_invite_share: z.looseObject({ by: oneOf(FRIENDS_SHARE_BY) }),
   friends_link_open: z.looseObject({ signedIn: z.boolean() }),
-  friends_room_start: z.looseObject({ players: int(FRIENDS_MIN_PLAYERS, FRIENDS_MAX_PLAYERS), waitedSec }),
-  // The seats when this player was out: 1 (alone) to 4, this player's included.
-  friends_room_close: z.looseObject({
-    reason: oneOf(FRIENDS_CLOSE_REASONS),
-    players: int(1, FRIENDS_MAX_PLAYERS),
-    waitedSec,
-  }),
 };
+
+/** Members at a table: 1 to ROOM_RULES.maxMembers; players of a game: ROOM_RULES.minPlayers to it. */
+const members = int(1, ROOM_RULES.maxMembers);
+const players = int(ROOM_RULES.minPlayers, ROOM_RULES.maxMembers);
+
+/**
+ * The permanent rooms' events (phase A1, generation 4; the protocol's RoomEventProps; rooms spec §18.1) [S29]:
+ * counts, choices and outcomes only, never a code, an id or a name. Each value against the protocol's lists
+ * (roomEnterResultOf turns any other outcome into `other`); another key passes.
+ */
+const ROOM_EVENT_PROPS: { [N in keyof RoomEventProps]: z.ZodType<RoomEventProps[N]> } = {
+  room_enter: z.looseObject({ via: oneOf(ROOM_ENTER_VIAS), result: oneOf(ROOM_ENTER_RESULTS) }),
+  room_open: z.looseObject({ visibility: oneOf(ROOM_VISIBILITIES) }),
+  room_close: z.looseObject({
+    reason: oneOf(ROOM_CLOSE_REASONS),
+    sec: roomSec,
+    games: count,
+    peakMembers: members,
+  }),
+  room_game_start: z.looseObject({
+    players,
+    members: int(ROOM_RULES.minPlayers, ROOM_RULES.maxMembers),
+    waitedSec: roomSec,
+  }),
+  room_game_back: z.looseObject({ sec: roomSec }),
+  room_kick: z.looseObject({ kind: oneOf(ROOM_BAN_KINDS), from: oneOf(ROOM_KICK_FROM) }),
+  room_ban_lift: z.looseObject({ kind: oneOf(ROOM_BAN_KINDS) }),
+  room_lock: z.looseObject({ on: z.boolean() }),
+  room_ready: z.looseObject({ on: z.boolean(), waiting: z.boolean() }),
+  rooms_visited: z.looseObject({ shown: int(0, ROOM_RULES.maxVisited), open: int(0, ROOM_RULES.maxVisited) }),
+  rooms_visited_remove: z.looseObject({}) as unknown as z.ZodType<Record<string, never>>,
+};
+
+/**
+ * "Update required" (1.2.0, generation 4; the protocol's AppUpdateRequiredProps; rooms spec §18.1) [R46]: the
+ * screen was shown, and the minimum the server asked for (three numbers). Another key passes.
+ */
+const APP_UPDATE_REQUIRED_PROPS: z.ZodType<AppUpdateRequiredProps> = z.looseObject({
+  shown: z.boolean(),
+  min: z.string().refine(isAppVersion, { error: 'a version of three numbers, e.g. 1.2.0' }),
+});
 
 /**
  * The events whose props are checked, beyond the flat values every event has. `report_sent` (spec §3.5)
@@ -165,6 +202,8 @@ export const EVENT_PROPS: Partial<Record<TelemetryEventName, z.ZodType>> = {
   ),
   ...LEVEL_EVENT_PROPS,
   ...FRIENDS_EVENT_PROPS,
+  app_update_required: APP_UPDATE_REQUIRED_PROPS,
+  ...ROOM_EVENT_PROPS,
 };
 
 export const telemetryEventSchema = z

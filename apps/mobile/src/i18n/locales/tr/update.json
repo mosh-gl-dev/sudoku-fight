@@ -1,0 +1,11 @@
+{
+  "title": "Uygulamanın güncellenmesi gerekiyor",
+  "body": "Yüklü sürüm çok eski ve artık oyun sunucusuna bağlanmıyor. Güncelleme kısa sürer.",
+  "versions": "Sürümün {{yours}} · Gereken {{required}}",
+  "button": "Mağazada güncelle",
+  "buttonHint": "Uygulamanın mağaza sayfasını açar",
+  "storeFailed": "Mağaza açılamadı. Telefonundan mağazayı açıp uygulamayı güncelle.",
+  "noStore": "Telefonundan mağazayı açıp uygulamayı güncelle.",
+  "practice": "Antrenmana devam et",
+  "practiceHint": "Antrenman bu sürümde çalışır; çevrim içi oyun için güncelleme gerekir"
+}

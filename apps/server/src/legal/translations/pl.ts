@@ -82,21 +82,39 @@ export const EVENT_DETAILS_PL: Record<TelemetryEventName, [string, string]> = {
     'Rozdział za bramą, gwiazdki w rozdziale i to, czy brama się otworzyła',
   ],
   level_tutorial: ['Wyświetla się „Jak grać” dla danego rodzaju etapu', 'Rodzaj i to, czy został pominięty'],
-  friends_room_open: ['Otwiera się pokój do gry ze znajomymi', 'Typ partii i sposób otwarcia pokoju'],
-  friends_room_join: [
-    'Próba dołączenia do pokoju znajomych',
-    'Sposób (kod lub link) i jak się zakończyła (powodzenie albo przyczyna niepowodzenia)',
-  ],
   friends_invite_share: [
     'Link do pokoju zostaje udostępniony',
     'Czy udostępnił go gospodarz, czy gość (bez kodu i bez informacji, komu)',
   ],
   friends_link_open: ['Link do pokoju otwiera aplikację', 'Czy w aplikacji było zalogowane konto'],
-  friends_room_start: ['Zaczyna się partia ze znajomymi', 'Liczba graczy i ile sekund czekano w pokoju'],
-  friends_room_close: [
-    'Wyjście z pokoju przed rozpoczęciem jego partii',
-    'Powód, ilu graczy było w pokoju i ile sekund czekano',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Wyświetla się ekran z prośbą o aktualizację aplikacji',
+    'Minimalna wersja, której wymaga serwer',
   ],
+  room_enter: [
+    'Próba wejścia do pokoju',
+    'Jak (twój pokój, kod, link, „Pokoje, w których byłem” lub powrót) i jak się skończyła (sukces albo powód niepowodzenia)',
+  ],
+  room_open: ['Twój pokój się otwiera', 'Czy jest prywatny, czy publiczny'],
+  room_close: [
+    'Nie jesteś już w pokoju',
+    'Powód, ile sekund w nim byłeś, ile partii w nim rozegrałeś i największa liczba graczy naraz',
+  ],
+  room_game_start: [
+    'W pokoju zaczyna się partia',
+    'Liczba graczy, ile osób było przy stole i ile sekund czekałeś',
+  ],
+  room_game_back: ['Wracasz do pokoju po partii', 'Ile sekund po końcu partii'],
+  room_kick: ['Właściciel pokoju wyprasza gracza lub go blokuje', 'Wyproszenie czy blokada i skąd (nie kto)'],
+  room_ban_lift: ['Właściciel pokoju cofa wyproszenie lub blokadę', 'Wyproszenie czy blokada (nie kto)'],
+  room_lock: ['Właściciel zamyka lub otwiera pokój', 'Zamknięty czy otwarty'],
+  room_ready: ['Zaznaczasz, że jesteś gotowy, albo to cofasz', 'Włączone czy nie i czy trwała wtedy partia'],
+  rooms_visited: [
+    'Wyświetla się lista „Pokoje, w których byłem”',
+    'Ile pokoi na niej jest i do ilu możesz teraz wejść',
+  ],
+  rooms_visited_remove: ['Pokój zostaje usunięty z listy „Pokoje, w których byłem”', '—'],
 };
 
 const eventRows = () =>
@@ -155,7 +173,7 @@ export const PRIVACY_PL: LegalDoc = {
         {
           list: [
             '**Partie rankingowe** (przechowywane na serwerze): plansza, każdy ruch z jego czasem, wysłane przez ciebie zakłócenia i reakcje, twoje punkty, błędy, miejsce, ranking przed partią i po niej oraz sposób zakończenia partii. Z nich powstają twoja historia, powtórki i statystyki.',
-            '**Partie ze znajomymi** (w pokoju z kodem; przechowywane na serwerze tak jak partia rankingowa, ale bez rankingu): te same dane, z wyjątkiem rankingu. Pojawiają się w twojej historii i powtórkach, a gracze z tych partii pojawiają się na liście „Twoi ostatni przeciwnicy”. Kod pokoju oraz informacje, kto jest w pokoju i kogo z niego usunięto, są przechowywane tylko w pamięci serwera, do zamknięcia pokoju.',
+            '**Partie ze znajomymi** (w pokoju z kodem; przechowywane na serwerze tak jak partia rankingowa, ale bez rankingu): te same dane, z wyjątkiem rankingu. Pojawiają się w twojej historii i powtórkach, a gracze z tych partii pojawiają się na liście „Twoi ostatni przeciwnicy”. Kod i ustawienia twojego pokoju, gracze, których usunąłeś ze swojego pokoju lub w nim zablokowałeś (dopóki tego nie cofniesz), oraz twoja lista „Pokoje, w których byłem” (do 20 pokoi, każdy z informacją, kiedy i jak ostatnio do niego wszedłeś; możesz usunąć z niej pokój) są przechowywane na serwerze do usunięcia konta, a to, kto jest teraz w pokoju, jest przechowywane tylko w pamięci serwera.',
             '**Rankingi, XP, poziom i osiągnięcia.**',
             '**Jakie plansze były rozgrywane i z kim:** żeby nie trafiała ci się raz za razem ta sama plansza ani ten sam przeciwnik.',
             '**Twoje tempo:** na koniec każdej partii rankingowej obliczamy na podstawie twoich ruchów twój średni czas na ruch (z uwzględnieniem tego, jak trudne było każde pole) i przechowujemy go razem z partią, wraz z liczbą ruchów, na podstawie której go zmierzono. Na jego podstawie, a także na podstawie twojego odsetka błędów i twoich wyników z przeciwnikami sterowanymi przez komputer, ustalamy tempo przeciwnika sterowanego przez komputer, gdy nie ma dostępnych graczy (zobacz [Warunki korzystania](terms)). Twoje tempo nie jest pokazywane innym graczom.',

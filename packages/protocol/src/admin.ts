@@ -1,6 +1,7 @@
 import { LEVEL_KINDS, type LevelKind } from '@sudoku-fight/engine';
 
 import type { AvatarId, NO_AVATAR_ID } from './account';
+import type { AppPlatform } from './appVersion';
 import type { ReportReason, ReportStatus } from './moderation';
 import type { TelemetryEventName, TelemetryProps } from './telemetry';
 
@@ -40,6 +41,13 @@ import type { TelemetryEventName, TelemetryProps } from './telemetry';
  *   POST /admin/api/stealth/switch  AdminStealthSwitchRequest → AdminStealthSwitchResult · 409 stealthDisabled
  *        (STEALTH_BOT_ENABLED is off on this server: there is no switch) · 403 googleRequired. Like the
  *        moderation actions: a JSON body (`{"on": true}`), confirmed on the site, written to the audit log.
+ *
+ * "The app is too old" (rooms spec §3.5, §16.3) [R46; appVersion.ts]: the lowest app version this server takes.
+ *   GET  /admin/api/app-version      → AdminAppVersion
+ *   POST /admin/api/app-version/min  AdminAppVersionRequest → AdminAppVersionResult · 400 badRequest (not a
+ *        platform, or not a version of three numbers) · 403 googleRequired. Like the moderation actions: a JSON
+ *        body (`{"platform": "android", "version": "1.2.0"}`, or `"version": null` for no minimum), confirmed on
+ *        the site, written to the audit log. In effect at once, with no restart.
  *
  * Moderation (spec §3.5; AdminActionError for the codes):
  *   GET  /admin/api/reports?status=open&page=1&pageSize=50 → AdminPage<AdminReportedPlayer>
@@ -361,6 +369,175 @@ export interface AdminStealthOverview {
    * bot, and might have met each other. Often: lengthen the wait (STEALTH_BOT_AFTER_MS).
    */
   closeCalls: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// "The app is too old" (rooms spec §3.5, §16.3, §19) [R46, R54]: the minimum app version, per platform
+
+/** GET /admin/api/app-version and its change, under ADMIN_API_PREFIX. */
+export const ADMIN_APP_VERSION_PATH = '/app-version';
+export const ADMIN_APP_VERSION_MIN_PATH = '/app-version/min';
+
+/** `installs` of AdminAppVersion counts the installs seen in this many days. */
+export const ADMIN_APP_VERSION_ACTIVE_DAYS = 7;
+
+/** A version per platform; null: none. */
+export type AdminAppVersions = Record<AppPlatform, string | null>;
+
+/** Installs seen lately on one platform with one version (as their usage reports say: installs.app_version). */
+export interface AdminAppVersionInstalls {
+  /** 'android', 'ios', or whatever else the reports said ('web'). */
+  platform: string;
+  version: string;
+  count: number;
+}
+
+/**
+ * The lowest app version this server takes (appVersion.ts): an app that says it is older gets `appTooOld` and
+ * shows "update required" in place of everything, practice included [R54]. Kept in the database
+ * (server_settings), so a change needs no restart and no deploy; staging and production each have their own.
+ */
+export interface AdminAppVersion {
+  /** What the admin site set; null (the default): no minimum. */
+  min: AdminAppVersions;
+  /** MIN_APP_VERSION_ANDROID / MIN_APP_VERSION_IOS of the server's settings (a deploy changes them); null: unset. */
+  floor: AdminAppVersions;
+  /** What the server enforces: the higher of the two; null: nobody is refused on that platform. */
+  effective: AdminAppVersions;
+  /** The store page a refused app is sent to (STORE_URL_ANDROID / STORE_URL_IOS); null: the app's own fallback. */
+  storeUrls: AdminAppVersions;
+  /** When `min` was last changed, and by whom (an admin's address, or `password`); null when never. */
+  changedAt: number | null;
+  changedBy: string | null;
+  /**
+   * FIRST_GATED_APP_VERSION: apps below it send no version, so no minimum reaches them (they never see the
+   * screen, and are never refused).
+   */
+  firstGatedVersion: string;
+  /** ADMIN_APP_VERSION_ACTIVE_DAYS. */
+  activeDays: number;
+  /** The installs seen in the last `activeDays` days, by platform and version; the most installs first. */
+  installs: AdminAppVersionInstalls[];
+}
+
+/** POST /admin/api/app-version/min: one platform's minimum; `version` null clears it. */
+export interface AdminAppVersionRequest {
+  platform: AppPlatform;
+  /** Three numbers ("1.2.0"), or null for no minimum. */
+  version: string | null;
+}
+
+/** What the change answers: the state now, and the audit entry (null when it was so already). */
+export interface AdminAppVersionResult {
+  appVersion: AdminAppVersion;
+  audit: AdminAuditEntry | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Permanent rooms (rooms spec §16.8, §16.7; phase A1): the read-only "חדרים" page. Never a room code.
+//   GET /admin/api/rooms?days=30            → AdminRooms (replaces AdminFriendRooms on the same path when A1's
+//                                             server lands; friends.ts ADMIN_FRIEND_ROOMS_PATH goes with it)
+//   GET /admin/api/rooms/owner/:playerId    → AdminRoomDetail · 404 notFound (that player has no room yet)
+// Actions ("סגור את החדר", "הפוך לפרטי", "חסימת חדרים ציבוריים") come in A2 / B, each in admin_audit.
+
+export const ADMIN_ROOMS_PATH = '/rooms';
+/** A player's room, by its owner (the admin's "search a room by player"), under ADMIN_API_PREFIX. */
+export const adminRoomOfOwnerPath = (playerId: string): string =>
+  `/rooms/owner/${encodeURIComponent(playerId)}`;
+/** AdminRoomDetail.sessions: the latest this many sessions. */
+export const ADMIN_ROOM_SESSIONS_MAX = 20;
+
+/** A live session of a room. */
+export interface AdminRoomSessionRow {
+  /** rooms.id (not the code, not the Colyseus id). */
+  roomId: string;
+  /** room_sessions.id. */
+  sessionId: string;
+  ownerId: string;
+  ownerName: string;
+  /** A1: always 'private'. */
+  visibility: 'private' | 'public';
+  phase: 'waiting' | 'starting' | 'playing';
+  locked: boolean;
+  /** "נסגר בסוף המשחק". */
+  closing: boolean;
+  /** Seats taken, away included. */
+  members: number;
+  /** Of them, "לא בחדר כרגע" (the owner too). */
+  away: number;
+  maxMembers: number;
+  /** Members connected to voice (C1); null before voice. */
+  inVoice: number | null;
+  /** Games started in this session. */
+  games: number;
+  openedAt: number;
+  /** When the running game started (GO); null when none runs. */
+  gameStartedAt: number | null;
+}
+
+export interface AdminRoomCounts {
+  /** Live sessions. */
+  open: number;
+  waiting: number;
+  /** Starting (the countdown) or playing. */
+  playing: number;
+  /** People in rooms now (members, away included). */
+  members: number;
+  /** Rooms ever created (rows of `rooms`). */
+  rooms: number;
+}
+
+/** The rooms' connection budget (16.7) [R45]: each member counts as ROOM_RULES.connectionsPerMember. */
+export interface AdminRoomConnections {
+  used: number;
+  /** ROOM_RULES.maxRoomConnections. */
+  budget: number;
+}
+
+export interface AdminRooms {
+  counts: AdminRoomCounts;
+  connections: AdminRoomConnections;
+  /** The live sessions, the oldest open first. */
+  sessions: AdminRoomSessionRow[];
+  days: number;
+  /** Games in rooms that started that day (games.room_id not null), in the admin time zone. */
+  gamesPerDay: AdminDayCount[];
+  /** Sessions opened that day (room_sessions.opened_at). */
+  sessionsPerDay: AdminDayCount[];
+}
+
+/** A session in a room's history (room_sessions; no names in it). */
+export interface AdminRoomSessionHistoryRow {
+  sessionId: string;
+  openedAt: number;
+  /** null: open now. */
+  closedAt: number | null;
+  /** The RoomClosedReason that closed it for everyone (rooms.ts), or null while open. */
+  closeReason: string | null;
+  wasPublic: boolean;
+  peakMembers: number;
+  games: number;
+}
+
+/** One room, by its owner: what it is, its bans and kicks (counts only), and its latest sessions. */
+export interface AdminRoomDetail {
+  roomId: string;
+  ownerId: string;
+  ownerName: string;
+  gameType: 'fast' | 'normal' | 'hard';
+  visibility: 'private' | 'public';
+  createdAt: number;
+  lastOpenedAt: number | null;
+  /** room_bans of kind 'ban'. */
+  bans: number;
+  /** room_bans of kind 'kick' still in force. */
+  kicks: number;
+  /** room_visits of this room (how many accounts keep it in "חדרים שהייתי בהם"). */
+  visits: number;
+  /** Newest first, at most ADMIN_ROOM_SESSIONS_MAX. */
+  sessions: AdminRoomSessionHistoryRow[];
+  /** The live session, if one is open. */
+  live: AdminRoomSessionRow | null;
 }
 
 export interface AdminInstallRow {
@@ -708,6 +885,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   'resolveReport',
   'dismissReport',
   'stealthSwitch',
+  'minAppVersion',
 ] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
@@ -718,7 +896,8 @@ export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
  * - suspend, unsuspend: `{}`; a suspend by `system` (a new account of the sign-in of a suspended account that
  *   was deleted starts suspended): `{ previousUserId }`, the deleted account;
  * - resolveReport, dismissReport: `{ reportId, reason }`;
- * - stealthSwitch: `{ on }`, the stealth bot's switch turned on or off; no player (`targetUserId` null).
+ * - stealthSwitch: `{ on }`, the stealth bot's switch turned on or off; no player (`targetUserId` null);
+ * - minAppVersion: `{ platform, from, to }`, the lowest app version of a platform changed (null: none); no player.
  */
 export interface AdminAuditEntry {
   id: string;

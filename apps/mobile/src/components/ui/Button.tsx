@@ -13,6 +13,7 @@ import {
 
 import type { FeedbackCue } from '../../services/feedback';
 import { color, radius, size, space, text, tokens } from '../../theme';
+import { ROOM_SIZE } from '../../theme/rooms';
 import { Icon, type IconName } from '../Icon';
 import { Spinner } from './Spinner';
 import { TactileSurface } from './tactile';
@@ -24,10 +25,11 @@ import { Text } from './Text';
  */
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 /**
- * Heights: hero 96 · lg 60 · md 52 · modal 48 · sm 40 (`size.ctaHero`, `buttonLg`, `buttonMd`, `buttonModal`,
- * `buttonSm`; sm reaches the 44 touch target with its hit slop). Ghost is always 44.
+ * Heights: hero 96 · lg 60 · room 56 · md 52 · modal 48 · sm 40 (`size.ctaHero`, `buttonLg`, the room's
+ * `buttonRoom` (rooms spec 17.5 [R70]), `buttonMd`, `buttonModal`, `buttonSm`; sm reaches the 44 touch target with
+ * its hit slop). Ghost is always 44.
  */
-export type ButtonSize = 'hero' | 'lg' | 'md' | 'modal' | 'sm';
+export type ButtonSize = 'hero' | 'lg' | 'room' | 'md' | 'modal' | 'sm';
 
 export interface ButtonProps {
   label: string;
@@ -71,6 +73,7 @@ export interface ButtonProps {
 const HEIGHT: Record<ButtonSize, number> = {
   hero: size.ctaHero,
   lg: size.buttonLg,
+  room: ROOM_SIZE.buttonRoom,
   md: size.buttonMd,
   modal: size.buttonModal,
   sm: size.buttonSm,
@@ -86,6 +89,7 @@ export const LARGE_TEXT_SCALE = 1.15;
 const PRIMARY_LABEL: Record<ButtonSize, TextStyle> = {
   hero: text('ctaHero'),
   lg: text('screenTitle'),
+  room: text('h1'),
   md: text('h1'),
   modal: text('sheetTitle'),
   sm: text('h2'),
@@ -94,6 +98,7 @@ const PRIMARY_LABEL: Record<ButtonSize, TextStyle> = {
 const ICON_SIZE: Record<ButtonSize, number> = {
   hero: size.icon.nav,
   lg: size.icon.header,
+  room: size.icon.card,
   md: size.icon.card,
   modal: size.icon.inline,
   sm: size.icon.inline,

@@ -1,4 +1,4 @@
-import { Client, type EndpointSettings } from '@colyseus/sdk';
+import type { EndpointSettings } from '@colyseus/sdk';
 import { type GameType, INTERFERENCE_KINDS } from '@sudoku-fight/engine';
 import {
   type ClientMessage,
@@ -10,12 +10,13 @@ import {
   type GameRoomCreateOptions,
   type GameRoomRuleOverrides,
   type MatchSeatReservation,
-  normalizeRoomCode,
+  normalizeDevRoomCode,
   type ServerMessage,
   type ServerMessageType,
 } from '@sudoku-fight/protocol';
 
 import { OnlineError, onlineErrorOf } from './errors';
+import { createSdkClient } from './sdkClient';
 
 /**
  * The way into the game server (stage 7): create a private room, join one by its code, come back with a
@@ -134,7 +135,7 @@ export function roomOf(room: SdkRoomLike): RoomLike {
 }
 
 export function createOnlineClient({ endpoint, sdk, identity }: OnlineClientOptions): OnlineClient {
-  const client: SdkClientLike = sdk ?? new Client(endpoint ?? 'ws://localhost:2567');
+  const client: SdkClientLike = sdk ?? createSdkClient(endpoint ?? 'ws://localhost:2567');
 
   /**
    * Who is joining: the dev identity goes into the options; a token into the SDK's Authorization header. And
@@ -171,7 +172,7 @@ export function createOnlineClient({ endpoint, sdk, identity }: OnlineClientOpti
       }),
 
     join: async (typed) => {
-      const code = normalizeRoomCode(typed);
+      const code = normalizeDevRoomCode(typed);
       if (code === null) throw new OnlineError('badCode', `"${typed}" is not a room code`);
       return call(async () => client.joinById(code, await whoAmI()));
     },

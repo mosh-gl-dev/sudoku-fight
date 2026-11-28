@@ -1,9 +1,11 @@
 import {
   ADMIN_ACTION_ERRORS,
   ADMIN_API_PREFIX,
+  ADMIN_APP_VERSION_MIN_PATH,
+  ADMIN_APP_VERSION_PATH,
   ADMIN_AUTH_METHODS_PATH,
   ADMIN_DEFAULT_PAGE_SIZE,
-  ADMIN_FRIEND_ROOMS_PATH,
+  ADMIN_ROOMS_PATH,
   ADMIN_GOOGLE_LOGIN_PATH,
   ADMIN_LOGIN_PATH,
   ADMIN_QA_CATALOG_PATH,
@@ -11,10 +13,13 @@ import {
   ADMIN_STEALTH_PATH,
   ADMIN_STEALTH_SWITCH_PATH,
   type AdminActionErrorCode,
+  type AdminAppVersion,
+  type AdminAppVersionRequest,
+  type AdminAppVersionResult,
   type AdminAuditEntry,
   type AdminAuthMethods,
   type AdminError,
-  type AdminFriendRooms,
+  type AdminRooms,
   type AdminGameDetail,
   type AdminGameRow,
   type AdminGoogleLoginErrorCode,
@@ -44,6 +49,7 @@ import {
   type AdminUserRow,
   adminQaItemPath,
   adminQaRunPath,
+  type AppPlatform,
   isAdminGoogleLoginErrorCode,
   type QaCatalog,
 } from '@sudoku-fight/protocol';
@@ -56,8 +62,8 @@ import {
  * `onUnauthorized`, so the site goes back to the login screen wherever it was.
  *
  * The moderation actions (spec §3.5) are the site's writes, each a POST with the JSON body `{}` (the server
- * refuses anything else); and the stealth bot's switch (stealth-bot.md §8), a POST of `{"on": …}`. The page
- * asks for a confirmation first. The QA module (qa-module/plan.md) writes too: opening and closing a run, and
+ * refuses anything else); the stealth bot's switch (stealth-bot.md §8), a POST of `{"on": …}`; and the minimum
+ * app version (rooms spec §16.3), a POST of `{"platform": …, "version": …}`. The page asks for a confirmation first. The QA module (qa-module/plan.md) writes too: opening and closing a run, and
  * a task's mark.
  */
 
@@ -165,8 +171,8 @@ export interface AdminApi {
    * rev together with `allRevs` (1.0.3).
    */
   levels(days: number, allRevs?: boolean): Promise<AdminLevels>;
-  /** Friends rooms (1.0.4): the ones open now (no codes), and the games with friends per day. */
-  friendRooms(days: number): Promise<AdminFriendRooms>;
+  /** The permanent rooms (A1): the live sessions (no codes), the budget, games and sessions per day. */
+  rooms(days: number): Promise<AdminRooms>;
   /** Reported players, the most reported first (spec §3.5). */
   reports(query: ReportListQuery): Promise<AdminPage<AdminReportedPlayer>>;
   resolveReport(reportId: string): Promise<AdminReport>;
@@ -180,6 +186,10 @@ export interface AdminApi {
   stealthSwitch(): Promise<AdminStealthSwitch>;
   /** Turns the stealth bot on or off (confirmed on the page first). */
   setStealth(on: boolean): Promise<AdminStealthSwitchResult>;
+  /** "The app is too old" (rooms spec §16.3) [R46]: the lowest app version this server takes, per platform. */
+  appVersion(): Promise<AdminAppVersion>;
+  /** Sets a platform's minimum app version, or removes it with null (confirmed on the page first). */
+  setMinAppVersion(platform: AppPlatform, version: string | null): Promise<AdminAppVersionResult>;
   /** The QA module: the fixed set of tasks, by category (to choose a new run's categories). */
   qaCatalog(): Promise<QaCatalog>;
   /** The QA runs, newest first. */
@@ -324,8 +334,7 @@ export function createApi(options: ApiOptions = {}): AdminApi {
     screens: (days) => request<AdminScreens>('GET', `/screens${queryString({ days })}`),
     levels: (days, allRevs = false) =>
       request<AdminLevels>('GET', `/levels${queryString({ days, allRevs: allRevs ? 1 : undefined })}`),
-    friendRooms: (days) =>
-      request<AdminFriendRooms>('GET', `${ADMIN_FRIEND_ROOMS_PATH}${queryString({ days })}`),
+    rooms: (days) => request<AdminRooms>('GET', `${ADMIN_ROOMS_PATH}${queryString({ days })}`),
     reports: (q) =>
       request<AdminPage<AdminReportedPlayer>>(
         'GET',
@@ -346,6 +355,11 @@ export function createApi(options: ApiOptions = {}): AdminApi {
     setStealth: (on) =>
       request<AdminStealthSwitchResult>('POST', ADMIN_STEALTH_SWITCH_PATH, {
         body: { on } satisfies AdminStealthSwitchRequest,
+      }),
+    appVersion: () => request<AdminAppVersion>('GET', ADMIN_APP_VERSION_PATH),
+    setMinAppVersion: (platform, version) =>
+      request<AdminAppVersionResult>('POST', ADMIN_APP_VERSION_MIN_PATH, {
+        body: { platform, version } satisfies AdminAppVersionRequest,
       }),
     qaCatalog: () => request<QaCatalog>('GET', ADMIN_QA_CATALOG_PATH),
     qaRuns: (q) => request<AdminPage<AdminQaRun>>('GET', `${ADMIN_QA_RUNS_PATH}${queryString(page(q))}`),

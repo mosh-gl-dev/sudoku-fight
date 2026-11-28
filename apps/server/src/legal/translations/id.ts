@@ -89,27 +89,48 @@ export const EVENT_DETAILS_ID: Record<TelemetryEventName, [string, string]> = {
     '“Cara bermain” untuk satu jenis tahap ditampilkan',
     'Jenisnya, dan apakah kamu melewatkannya',
   ],
-  friends_room_open: [
-    'Room untuk bermain dengan teman dibuka',
-    'Jenis permainan, dan bagaimana room itu dibuka',
-  ],
-  friends_room_join: [
-    'Percobaan bergabung ke room teman',
-    'Caranya (kode atau tautan), dan bagaimana hasilnya (berhasil, atau alasan gagalnya)',
-  ],
   friends_invite_share: [
     'Tautan sebuah room dibagikan',
     'Apakah host atau tamu yang membagikannya (bukan kodenya, juga bukan kepada siapa)',
   ],
   friends_link_open: ['Tautan room membuka aplikasi', 'Apakah kamu sedang masuk ke akunmu'],
-  friends_room_start: [
-    'Pertandingan dengan teman dimulai',
-    'Jumlah pemain, dan berapa detik kamu menunggu di room',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Layar yang meminta aplikasi diperbarui ditampilkan',
+    'Versi minimum yang diminta server',
   ],
-  friends_room_close: [
-    'Kamu keluar dari room sebelum pertandingannya dimulai',
-    'Alasannya, berapa pemain yang ada di room, dan berapa detik kamu menunggu',
+  room_enter: [
+    'Upaya masuk ke room',
+    'Caranya (room kamu, kode, tautan, "Room yang pernah kumasuki", atau kembali) dan bagaimana akhirnya (berhasil, atau alasan gagal)',
   ],
+  room_open: ['Room kamu dibuka', 'Apakah room itu privat atau publik'],
+  room_close: [
+    'Kamu keluar dari room',
+    'Alasannya, berapa detik kamu di room itu, berapa pertandingan yang kamu mainkan di sana, dan jumlah pemain terbanyak sekaligus',
+  ],
+  room_game_start: [
+    'Pertandingan di room dimulai',
+    'Jumlah pemain, berapa orang di meja, dan berapa detik kamu menunggu',
+  ],
+  room_game_back: ['Kamu kembali ke room setelah pertandingan', 'Berapa detik setelah pertandingan berakhir'],
+  room_kick: [
+    'Pemilik room mengeluarkan pemain dari room atau memblokirnya',
+    'Dikeluarkan atau diblokir, dan dari mana (bukan siapa)',
+  ],
+  room_ban_lift: [
+    'Pemilik room membatalkan pengeluaran atau blokir',
+    'Pengeluaran atau blokir (bukan siapa)',
+  ],
+  room_lock: ['Pemilik room mengunci atau membuka kunci room', 'Terkunci atau terbuka'],
+  room_ready: [
+    'Kamu menyalakan atau mematikan "Siap"',
+    'Nyala atau mati, dan apakah saat itu ada pertandingan berjalan',
+  ],
+  rooms_visited: [
+    'Daftar "Room yang pernah kumasuki" ditampilkan',
+    'Berapa room di dalamnya, dan berapa yang bisa kamu masuki sekarang',
+  ],
+  rooms_visited_remove: ['Sebuah room dihapus dari "Room yang pernah kumasuki"', '—'],
 };
 
 const eventRows = () =>
@@ -168,7 +189,7 @@ export const PRIVACY_ID: LegalDoc = {
         {
           list: [
             '**Pertandingan ranked** (disimpan di server): papan, setiap langkah beserta waktunya, gangguan dan reaksi yang kamu kirim, skormu, kesalahanmu, posisimu, ratingmu sebelum dan sesudahnya, dan bagaimana pertandingan itu berakhir. Semua ini membentuk riwayat, replay, dan statistikmu.',
-            '**Pertandingan dengan teman** (di room dengan kode; disimpan di server seperti pertandingan ranked, tetapi tanpa rating): detail yang sama, kecuali rating. Pertandingan ini muncul di riwayat dan replay kamu, dan pemain yang pernah bermain denganmu muncul di “Lawan terakhirmu”. Kode room, siapa yang ada di room, dan siapa yang dikeluarkan darinya hanya disimpan di memori server, sampai room itu ditutup.',
+            '**Pertandingan dengan teman** (di room dengan kode; disimpan di server seperti pertandingan ranked, tetapi tanpa rating): detail yang sama, kecuali rating. Pertandingan ini muncul di riwayat dan replay kamu, dan pemain yang pernah bermain denganmu muncul di “Lawan terakhirmu”. Kode dan pengaturan room-mu, pemain yang kamu keluarkan dari room-mu atau kamu blokir darinya (sampai kamu membatalkannya), dan daftar “Ruang yang kukunjungi” milikmu (hingga 20 room, masing-masing dengan kapan dan bagaimana kamu terakhir masuk; kamu bisa menghapus room dari daftar itu) disimpan di server sampai kamu menghapus akunmu, dan siapa yang sedang ada di sebuah room hanya disimpan di memori server.',
             '**Rating, XP, level, dan pencapaian.**',
             '**Teka-teki mana yang kamu mainkan, dan melawan siapa:** agar kamu tidak mendapat teka-teki atau lawan yang sama berulang kali.',
             '**Tempo bermainmu:** di akhir setiap pertandingan ranked, kami menghitung dari langkah-langkahmu rata-rata waktumu per langkah (dengan memperhitungkan tingkat kesulitan setiap sel), lalu menyimpannya bersama pertandingan itu, beserta jumlah langkah yang menjadi dasar pengukurannya. Dari tempo itu, tingkat kesalahanmu, dan hasilmu melawan lawan yang dikendalikan komputer, kami mengatur tempo lawan yang dikendalikan komputer saat tidak ada pemain yang tersedia (lihat [ketentuan penggunaan](terms)). Tempo bermainmu tidak ditampilkan kepada pemain lain.',

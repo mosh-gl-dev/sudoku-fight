@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
 
-import { GAME_TYPES, LEVEL_KINDS } from '@sudoku-fight/engine';
+import { LEVEL_KINDS } from '@sudoku-fight/engine';
 import {
-  FRIENDS_CLOSE_REASONS,
-  FRIENDS_JOIN_RESULTS,
-  FRIENDS_JOIN_VIAS,
-  FRIENDS_OPEN_VIAS,
   FRIENDS_SHARE_BY,
   type FriendsEventProps,
   type LevelEventProps,
   MAX_EVENTS_PER_BATCH,
+  ROOM_BAN_KINDS,
+  ROOM_CLOSE_REASONS,
+  ROOM_CLOSED_TELEMETRY_EVENTS,
+  ROOM_ENTER_RESULTS,
+  ROOM_ENTER_VIAS,
+  ROOM_EVENT_NAMES,
+  ROOM_EVENTS_GENERATION,
+  ROOM_KICK_FROM,
+  type RoomEventProps,
   TELEMETRY_EVENT_GENERATION,
   TELEMETRY_EVENT_NAMES,
   type TelemetryBatch,
@@ -22,8 +27,8 @@ import { parseBatch } from './schema';
 /**
  * The level events' props after 1.0.3 (levels-content.md §7, §11) [D73]: the three new kinds and `rev` are
  * taken, and the change is additive: a 1.0.2 app's batch (the old kinds, no `rev`) is still taken as it was.
- * And the friends events (1.0.4, generation 3). parseBatch alone, no database (events.test.ts covers the
- * route).
+ * And the friends events (1.0.4, generation 3) and the permanent rooms' (A1, generation 4). parseBatch alone, no
+ * database (events.test.ts covers the route).
  */
 
 const NOW = Date.UTC(2026, 9, 20, 12);
@@ -116,58 +121,25 @@ describe('level events after 1.0.3 (additive: old apps still valid)', () => {
 });
 
 /**
- * Playing with friends' six events (1.0.4, generation 3; friends-room.md §7.4): every value checked against the
- * protocol's lists and ranges, an extra key let through, never a code or an id among the props the app sends.
+ * Playing with friends (1.0.4, generation 3): the two events that stay (sharing a room's link, opening the app by
+ * one), every value checked against the protocol's lists, an extra key let through. The four room events of 1.0.4
+ * are closed by phase A1 (§18.1) [S29]: no names of this server, so an old app's are skipped, alone.
  */
 describe('friends events (1.0.4, generation 3)', () => {
-  const VALID: FriendsEventProps = {
-    friends_room_open: { gameType: 'fast', via: 'create' },
-    friends_room_join: { via: 'link', result: 'ok' },
+  const VALID: Pick<FriendsEventProps, 'friends_invite_share' | 'friends_link_open'> = {
     friends_invite_share: { by: 'guest' },
     friends_link_open: { signedIn: false },
-    friends_room_start: { players: 2, waitedSec: 95 },
-    friends_room_close: { reason: 'left', players: 1, waitedSec: 0 },
   };
-  const friendsEvent = (name: keyof FriendsEventProps, props: TelemetryProps = {}) =>
+  const friendsEvent = (name: keyof typeof VALID, props: TelemetryProps = {}) =>
     event(name, { ...(VALID[name] as unknown as TelemetryProps), ...props });
-  const NAMES = Object.keys(VALID) as (keyof FriendsEventProps)[];
+  const NAMES = Object.keys(VALID) as (keyof typeof VALID)[];
 
   it('are the generation-3 names, and each with valid props is taken as sent', () => {
     expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 3)).toEqual(NAMES);
-    const events = NAMES.map((name) => friendsEvent(name));
-    expect(parseBatch(batch(events, '1.0.4'), NOW)).toEqual({
-      ok: true,
-      batch: batch(events, '1.0.4'),
-      ignored: 0,
-    });
-  });
-
-  it('every value on the lists: game types, vias, join results, sharers, close reasons; 2–4 players at a start', () => {
     const events = [
-      ...GAME_TYPES.flatMap((gameType) =>
-        FRIENDS_OPEN_VIAS.map((via) => friendsEvent('friends_room_open', { gameType, via })),
-      ),
-      ...FRIENDS_JOIN_VIAS.flatMap((via) =>
-        FRIENDS_JOIN_RESULTS.map((result) => friendsEvent('friends_room_join', { via, result })),
-      ),
+      ...NAMES.map((name) => friendsEvent(name)),
       ...FRIENDS_SHARE_BY.map((by) => friendsEvent('friends_invite_share', { by })),
       friendsEvent('friends_link_open', { signedIn: true }),
-      ...[2, 3, 4].map((players) => friendsEvent('friends_room_start', { players, waitedSec: 21_600 })),
-      ...FRIENDS_CLOSE_REASONS.map((reason) =>
-        friendsEvent('friends_room_close', { reason, players: 4, waitedSec: 3 }),
-      ),
-    ];
-    expect(events.length).toBeLessThanOrEqual(MAX_EVENTS_PER_BATCH);
-    const parsed = parseBatch(batch(events, '1.0.4'), NOW);
-    expect(parsed).toMatchObject({ ok: true, ignored: 0 });
-    expect(parsed.ok && parsed.batch.events).toHaveLength(events.length);
-  });
-
-  it('an extra key passes (the next app may add one); game_start and game_end may carry friends: true', () => {
-    const events = [
-      friendsEvent('friends_room_start', { gameType: 'hard' }),
-      event('game_start', { mode: 'ranked', gameType: 'fast', players: 3, friends: true }),
-      event('game_end', { mode: 'ranked', gameType: 'fast', place: 1, friends: true }),
     ];
     expect(parseBatch(batch(events, '1.0.4'), NOW)).toEqual({
       ok: true,
@@ -176,34 +148,180 @@ describe('friends events (1.0.4, generation 3)', () => {
     });
   });
 
-  it('an older app’s batch (generations 1 and 2) is taken exactly as before', () => {
-    const events = [event('app_open', {}), levelEvent('level_start'), levelEvent('level_end')];
-    expect(parseBatch(batch(events, '1.0.3'), NOW)).toEqual({
-      ok: true,
-      batch: batch(events, '1.0.3'),
-      ignored: 0,
-    });
+  it('[S29] the four room events of 1.0.4 are closed: skipped as unknown names, the rest of the batch stored', () => {
+    expect(ROOM_CLOSED_TELEMETRY_EVENTS).toEqual([
+      'friends_room_open',
+      'friends_room_join',
+      'friends_room_start',
+      'friends_room_close',
+    ]);
+    for (const name of ROOM_CLOSED_TELEMETRY_EVENTS)
+      expect((TELEMETRY_EVENT_NAMES as readonly string[]).includes(name)).toBe(false);
+    const old = [
+      { gameType: 'fast', via: 'create' },
+      { via: 'code', result: 'ok' },
+      { players: 2, waitedSec: 9 },
+      { reason: 'left', players: 1, waitedSec: 0 },
+    ].map((props, i) => ({
+      id: randomUUID(),
+      name: ROOM_CLOSED_TELEMETRY_EVENTS[i],
+      props,
+      t: NOW - 60_000,
+    }));
+    const kept = [
+      friendsEvent('friends_invite_share'),
+      event('game_start', { mode: 'ranked', friends: true }),
+    ];
+    const parsed = parseBatch({ ...batch(kept, '1.0.4'), events: [...old, ...kept] }, NOW);
+    expect(parsed).toEqual({ ok: true, batch: batch(kept, '1.0.4'), ignored: 4 });
   });
 
   const bad: [string, TelemetryEvent][] = [
-    ['an unknown game type', friendsEvent('friends_room_open', { gameType: 'easy' })],
-    ['an unknown way to open', friendsEvent('friends_room_open', { via: 'invite' })],
-    ['no via', event('friends_room_join', { result: 'ok' })],
-    ['a join result that is none', friendsEvent('friends_room_join', { result: 'notHost' })],
-    ['a code as the result', friendsEvent('friends_room_join', { result: '123456' })],
     ['a sharer that is none', friendsEvent('friends_invite_share', { by: 'everyone' })],
     ['signedIn as text', friendsEvent('friends_link_open', { signedIn: 'yes' })],
-    ['a start with 1 player', friendsEvent('friends_room_start', { players: 1 })],
-    ['a start with 5 players', friendsEvent('friends_room_start', { players: 5 })],
-    ['a negative wait', friendsEvent('friends_room_start', { waitedSec: -1 })],
-    ['a fractional wait', friendsEvent('friends_room_close', { waitedSec: 1.5 })],
-    ['a wait over a week', friendsEvent('friends_room_close', { waitedSec: 7 * 24 * 3600 + 1 })],
-    ['a close with 0 players', friendsEvent('friends_room_close', { players: 0 })],
-    ['a close reason that is none', friendsEvent('friends_room_close', { reason: 'blocked' })],
   ];
 
   it.each(bad)('%s: refused, saying which prop', (_name, e) => {
     const parsed = parseBatch(batch([e, event('app_open', {})], '1.0.4'), NOW);
     expect(parsed).toEqual({ ok: false, message: expect.stringMatching(/^events\.0\.props\.\w+: /) });
+  });
+});
+
+/**
+ * [S29] The permanent rooms' eleven events (phase A1, generation 4; rooms spec §18.1): every value checked against
+ * the protocol's lists and ranges, an extra key let through, never a code, an id or a name among the props.
+ */
+describe('room events (phase A1, generation 4) [S29]', () => {
+  const VALID: RoomEventProps = {
+    room_enter: { via: 'code', result: 'ok' },
+    room_open: { visibility: 'private' },
+    room_close: { reason: 'left', sec: 600, games: 2, peakMembers: 3 },
+    room_game_start: { players: 2, members: 3, waitedSec: 40 },
+    room_game_back: { sec: 4 },
+    room_kick: { kind: 'kick', from: 'seat' },
+    room_ban_lift: { kind: 'ban' },
+    room_lock: { on: true },
+    room_ready: { on: true, waiting: false },
+    rooms_visited: { shown: 3, open: 1 },
+    rooms_visited_remove: {},
+  };
+  const roomEvent = (name: keyof RoomEventProps, props: TelemetryProps = {}) =>
+    event(name, { ...(VALID[name] as unknown as TelemetryProps), ...props });
+
+  it('are generation-4 names, next to app_update_required, and each with valid props is taken as sent', () => {
+    expect(ROOM_EVENT_NAMES.every((n) => TELEMETRY_EVENT_GENERATION[n] === ROOM_EVENTS_GENERATION)).toBe(
+      true,
+    );
+    expect(Object.keys(VALID)).toEqual([...ROOM_EVENT_NAMES]);
+    const events = ROOM_EVENT_NAMES.map((name) => roomEvent(name));
+    expect(parseBatch(batch(events, '1.2.0'), NOW)).toEqual({
+      ok: true,
+      batch: batch(events, '1.2.0'),
+      ignored: 0,
+    });
+  });
+
+  it('every value on the lists: vias, results, close reasons, kick kinds and places', () => {
+    const events = [
+      ...ROOM_ENTER_VIAS.flatMap((via) =>
+        ROOM_ENTER_RESULTS.map((result) => roomEvent('room_enter', { via, result })),
+      ),
+      ...ROOM_CLOSE_REASONS.map((reason) => roomEvent('room_close', { reason })),
+      ...ROOM_BAN_KINDS.flatMap((kind) =>
+        ROOM_KICK_FROM.map((from) => roomEvent('room_kick', { kind, from })),
+      ),
+      roomEvent('room_open', { visibility: 'public' }),
+      roomEvent('room_game_start', { players: 4, members: 4 }),
+      roomEvent('rooms_visited', { shown: 20, open: 0 }),
+      roomEvent('room_ready', { on: false, waiting: true }),
+    ];
+    for (let i = 0; i < events.length; i += MAX_EVENTS_PER_BATCH) {
+      const part = events.slice(i, i + MAX_EVENTS_PER_BATCH);
+      const parsed = parseBatch(batch(part, '1.2.0'), NOW);
+      expect(parsed).toMatchObject({ ok: true, ignored: 0 });
+      expect(parsed.ok && parsed.batch.events).toHaveLength(part.length);
+    }
+  });
+
+  it('an extra key passes (the next app may add one)', () => {
+    expect(parseBatch(batch([roomEvent('room_lock', { from: 'settings' })], '1.2.0'), NOW)).toMatchObject({
+      ok: true,
+      ignored: 0,
+    });
+  });
+
+  const bad: [string, TelemetryEvent][] = [
+    ['an entry way that is none', roomEvent('room_enter', { via: 'qr' })],
+    ['a code as the result', roomEvent('room_enter', { result: 'K7M4QX' })],
+    ['a visibility that is none', roomEvent('room_open', { visibility: 'friends' })],
+    ['a close reason that is none', roomEvent('room_close', { reason: 'blocked' })],
+    ['a negative time in the room', roomEvent('room_close', { sec: -1 })],
+    ['a time over a week', roomEvent('room_close', { sec: 7 * 24 * 3600 + 1 })],
+    ['5 members at once', roomEvent('room_close', { peakMembers: 5 })],
+    ['a game of 1 player', roomEvent('room_game_start', { players: 1 })],
+    ['a game of 5 players', roomEvent('room_game_start', { players: 5 })],
+    ['a fractional wait', roomEvent('room_game_start', { waitedSec: 1.5 })],
+    ['a kick kind that is none', roomEvent('room_kick', { kind: 'mute' })],
+    ['a kick place that is none', roomEvent('room_kick', { from: 'list' })],
+    ['a lift kind that is none', roomEvent('room_ban_lift', { kind: 'both' })],
+    ['a lock as text', roomEvent('room_lock', { on: 'yes' })],
+    ['a lamp without waiting', event('room_ready', { on: true })],
+    ['more rows than the list keeps', roomEvent('rooms_visited', { shown: 21 })],
+  ];
+
+  it.each(bad)('%s: refused, saying which prop', (_name, e) => {
+    const parsed = parseBatch(batch([e, event('app_open', {})], '1.2.0'), NOW);
+    expect(parsed).toEqual({ ok: false, message: expect.stringMatching(/^events\.0\.props\.\w+: /) });
+  });
+});
+
+/**
+ * "Update required" (1.2.0, generation 4; rooms spec §18.1) [R46]: one event, `{ shown, min }`, sent by an app the
+ * server asked to update (POST /v1/events is never answered `appTooOld`, so it arrives).
+ */
+describe('app_update_required (1.2.0, generation 4)', () => {
+  const shown = (props: TelemetryProps = { shown: true, min: '1.3.0' }) =>
+    event('app_update_required', props);
+
+  it('is a generation-4 name (with the eleven of the rooms), and with valid props is taken as sent', () => {
+    expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 4)).toEqual([
+      'app_update_required',
+      ...ROOM_EVENT_NAMES,
+    ]);
+    const events = [shown(), shown({ shown: false, min: '10.0.12' })];
+    expect(parseBatch(batch(events, '1.2.0'), NOW)).toEqual({
+      ok: true,
+      batch: batch(events, '1.2.0'),
+      ignored: 0,
+    });
+  });
+
+  it('an extra key passes (the next app may add one)', () => {
+    const events = [shown({ shown: true, min: '1.3.0', deferred: true })];
+    expect(parseBatch(batch(events, '1.2.0'), NOW)).toMatchObject({ ok: true, ignored: 0 });
+  });
+
+  it.each([
+    ['no props', {}],
+    ['no minimum', { shown: true }],
+    ['no shown', { min: '1.3.0' }],
+    ['shown as text', { shown: 'true', min: '1.3.0' }],
+    ['a minimum of two numbers', { shown: true, min: '1.3' }],
+    ['a minimum that is a number', { shown: true, min: 130 }],
+    ['a minimum with a suffix', { shown: true, min: '1.3.0-beta' }],
+    ['a null minimum', { shown: true, min: null }],
+  ])('%s is refused, and says which prop', (_what, props) => {
+    const parsed = parseBatch(batch([shown(props)], '1.2.0'), NOW);
+    expect(parsed.ok).toBe(false);
+    expect(!parsed.ok && parsed.message).toMatch(/^events\.0\.props\.(shown|min): /);
+  });
+
+  it('an older app’s batch is taken exactly as before', () => {
+    const events = [event('app_open', {}), levelEvent('level_start')];
+    expect(parseBatch(batch(events, '1.1.0'), NOW)).toEqual({
+      ok: true,
+      batch: batch(events, '1.1.0'),
+      ignored: 0,
+    });
   });
 });

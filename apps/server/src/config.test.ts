@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { DEFAULT_ROOMS_LIMITS } from './roomsPermanent/rules';
+
 import {
   canonicalSha256,
   ConfigError,
@@ -7,6 +9,7 @@ import {
   DEFAULT_PGLITE_DIR,
   DEFAULT_TRACES_SAMPLE_RATE,
   describeAdmin,
+  describeAppVersion,
   describeQa,
   DEV_ADMIN_PASSWORD,
   loadConfig,
@@ -77,6 +80,10 @@ describe('loadConfig', () => {
       },
       // The QA module: off, no agent key.
       qa: { enabled: false, agentToken: null, open: false },
+      // "The app is too old": no floor, so nobody is refused unless the admin site sets a minimum [R46].
+      appVersion: { floor: { android: null, ios: null } },
+      // The permanent rooms (A1): the limits of §8.7, a budget of 400 connections, a random ticket key.
+      rooms: { backSecret: 'random-secret', limits: DEFAULT_ROOMS_LIMITS, maxConnections: 400 },
     });
     expect(DEFAULT_PGLITE_DIR).toBe(path.resolve(__dirname, '..', '.data', 'pglite'));
     // The dev password comes with a loud warning.
@@ -866,5 +873,90 @@ describe('the QA module (QA_ENABLED, QA_AGENT_TOKEN; docs/handoff/2026-10-23/qa-
     expect(describeQa({ enabled: true, agentToken: null, open: true })).toBe(
       'QA module on (open: no sign-in needed)',
     );
+  });
+});
+
+describe('"the app is too old" (MIN_APP_VERSION_ANDROID, MIN_APP_VERSION_IOS; rooms spec §16.3) [R46]', () => {
+  it('no floor by default, in every environment', () => {
+    for (const env of [
+      {},
+      { NODE_ENV: 'test' },
+      { NODE_ENV: 'production', DATABASE_URL: 'postgres://u@h/d' },
+    ])
+      expect(load(env).config.appVersion).toEqual({ floor: { android: null, ios: null } });
+  });
+
+  it('reads a floor per platform (three numbers, trimmed); blank is unset', () => {
+    expect(
+      load({ MIN_APP_VERSION_ANDROID: ' 1.2.0 ', MIN_APP_VERSION_IOS: '1.10.3' }).config.appVersion,
+    ).toEqual({ floor: { android: '1.2.0', ios: '1.10.3' } });
+    expect(load({ MIN_APP_VERSION_ANDROID: '1.3.0' }).config.appVersion).toEqual({
+      floor: { android: '1.3.0', ios: null },
+    });
+    expect(load({ MIN_APP_VERSION_ANDROID: '', MIN_APP_VERSION_IOS: '  ' }).config.appVersion).toEqual({
+      floor: { android: null, ios: null },
+    });
+  });
+
+  it('anything that is not three numbers fails open: no floor, a loud warning, and the server still starts', () => {
+    for (const bad of ['1.2', '1.2.0-beta', 'v1.2.0', 'latest', '1.2.0.4', '01.2.0', '1,2,0']) {
+      const { config, warnings } = load({ MIN_APP_VERSION_ANDROID: bad, MIN_APP_VERSION_IOS: '1.4.0' });
+      expect(config.appVersion).toEqual({ floor: { android: null, ios: '1.4.0' } });
+      expect(warnings.filter((w) => w.includes('MIN_APP_VERSION_ANDROID'))).toEqual([
+        expect.stringMatching(/three numbers.*IGNORED/),
+      ]);
+    }
+    const ios = load({ MIN_APP_VERSION_IOS: 'true' });
+    expect(ios.config.appVersion).toEqual({ floor: { android: null, ios: null } });
+    expect(ios.warnings.some((w) => w.startsWith('[config] MIN_APP_VERSION_IOS='))).toBe(true);
+    // In production too: a typo in `fly secrets set` must not keep the game server down.
+    const prod = load({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://u@h/d',
+      MIN_APP_VERSION_ANDROID: '1.2',
+    });
+    expect(prod.config.appVersion).toEqual({ floor: { android: null, ios: null } });
+  });
+
+  it('a good floor is never warned about', () => {
+    const { warnings } = load({ MIN_APP_VERSION_ANDROID: '1.2.0', MIN_APP_VERSION_IOS: '2.0.1' });
+    expect(warnings.filter((w) => w.includes('MIN_APP_VERSION'))).toEqual([]);
+  });
+
+  it('the start-up line says the floor, or that there is none', () => {
+    expect(describeAppVersion(undefined)).toMatch(/no floor/);
+    expect(describeAppVersion({ floor: { android: null, ios: null } })).toMatch(/no floor/);
+    expect(describeAppVersion({ floor: { android: '1.3.0', ios: null } })).toMatch(
+      /floor android 1\.3\.0, ios none/,
+    );
+  });
+});
+
+describe('the permanent rooms (A1; rooms spec 8.7, 15, 16.7)', () => {
+  it('the limits and the budget from the settings; the joins share FRIENDS_JOINS_*', () => {
+    const { config } = load({
+      ROOMS_ENTERS_PER_HOUR: '5',
+      ROOMS_CODE_MISSES_PER_HOUR: '7',
+      ROOMS_MAX_CONNECTIONS: '40',
+      FRIENDS_JOINS_PER_10_MIN: '3',
+      FRIENDS_JOINS_PER_10_MIN_PER_IP: '9',
+    });
+    expect(config.rooms?.limits).toEqual({
+      ...DEFAULT_ROOMS_LIMITS,
+      enterMine: { ...DEFAULT_ROOMS_LIMITS.enterMine, limit: 5 },
+      codeMissesPerIp: { ...DEFAULT_ROOMS_LIMITS.codeMissesPerIp, limit: 7 },
+      joinPerAccount: { ...DEFAULT_ROOMS_LIMITS.joinPerAccount, limit: 3 },
+      joinPerIp: { ...DEFAULT_ROOMS_LIMITS.joinPerIp, limit: 9 },
+    });
+    expect(config.rooms?.maxConnections).toBe(40);
+  });
+
+  it('the return tickets key: ROOMS_BACK_SECRET, else ADMIN_SESSION_SECRET, else random; 32+ characters', () => {
+    expect(load({ ROOMS_BACK_SECRET: SECRET }).config.rooms?.backSecret).toBe(SECRET);
+    const admin = 'a'.repeat(40);
+    expect(load({ ADMIN_SESSION_SECRET: admin }).config.rooms?.backSecret).toBe(admin);
+    expect(load({}).config.rooms?.backSecret).toBe('random-secret');
+    expect(issuesOf({ ROOMS_BACK_SECRET: 'short' }).join('\n')).toMatch(/ROOMS_BACK_SECRET/);
+    expect(issuesOf({ ROOMS_MAX_CONNECTIONS: '1' }).join('\n')).toMatch(/ROOMS_MAX_CONNECTIONS/);
   });
 });

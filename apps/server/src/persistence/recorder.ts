@@ -5,6 +5,7 @@ import type { Db } from '../db';
 import {
   appendGameEvents,
   type EndOutcome,
+  type GameRoomLink,
   type GameSeat,
   type GameStartRecord,
   recordGameEnd,
@@ -62,6 +63,8 @@ export interface GameRecorderOptions extends Partial<RecorderTuning> {
    * daily practice cap (`xpDailyCap`). ./records.
    */
   friends?: boolean;
+  /** A permanent room's game (rooms spec §16.5): games.room_id and games.room_public. Absent: none. */
+  room?: GameRoomLink;
   /** The daily practice cap a friends game's XP shares (default DEFAULT_PRACTICE_XP_DAILY_CAP). */
   xpDailyCap?: number;
   cheat: CheatThresholds;
@@ -95,6 +98,7 @@ export class GameRecorder {
   private readonly seats: readonly GameSeat[];
   private readonly ratingKey: string | null;
   private readonly friends: boolean;
+  private readonly room: GameRoomLink | undefined;
   private readonly xpDailyCap: number | undefined;
   private readonly cheat: CheatThresholds;
   private readonly scheduler: Scheduler;
@@ -125,6 +129,7 @@ export class GameRecorder {
     this.seats = options.seats ?? seatsOf(options.config);
     this.ratingKey = options.friends ? null : options.ratingKey;
     this.friends = options.friends ?? false;
+    this.room = options.room;
     this.xpDailyCap = options.xpDailyCap;
     this.cheat = options.cheat;
     this.scheduler = options.scheduler ?? nodeScheduler;
@@ -147,6 +152,8 @@ export class GameRecorder {
         seats: this.seats,
         ratingKey: this.ratingKey,
         ...(this.friends ? { friends: true } : null),
+        ...(this.room ? { room: this.room } : null),
+        ...(this.room ? { room: this.room } : null),
       };
       const start = this.start;
       this.enqueue('start', async () => {
@@ -192,6 +199,7 @@ export class GameRecorder {
       seats: this.seats,
       ratingKey: this.ratingKey,
       ...(this.friends ? { friends: true } : null),
+      ...(this.room ? { room: this.room } : null),
     };
     let outcome: RecordOutcome | null = null;
     this.enqueue('end', async () => {

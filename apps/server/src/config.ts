@@ -4,16 +4,20 @@ import path from 'node:path';
 import type { RatingOption } from '@sudoku-fight/engine';
 import {
   type AdminGoogleWebConfig,
+  type AppPlatform,
+  isAppVersion,
   parseQueueKey,
   type QueueKey,
   queueKey,
   RECENT_SIGN_IN_MS,
+  ROOM_RULES,
 } from '@sudoku-fight/protocol';
 import { z } from 'zod';
 
 import serverPackage from '../package.json';
 import type { RateLimitRule } from './http/rateLimiter';
 import type { LegalSettings } from './legal/types';
+import { DEFAULT_ROOMS_LIMITS, type RoomsLimits } from './roomsPermanent/rules';
 
 /**
  * The server's settings, read once from the environment (apps/server/.env.example documents each one).
@@ -285,6 +289,9 @@ export const DEFAULT_STEALTH_BOT: Omit<StealthBotSettings, 'secret'> = {
   readyAfterMs: { min: 300, max: 1500 },
 };
 
+/** ROOMS_BACK_SECRET: at least this many characters. */
+export const MIN_ROOMS_BACK_SECRET_LENGTH = 32;
+
 export const MIN_STEALTH_BOT_SECRET_LENGTH = 32;
 
 /**
@@ -307,6 +314,33 @@ export interface QaSettings {
 }
 
 export const MIN_QA_AGENT_TOKEN_LENGTH = 32;
+
+/**
+ * "The app is too old" (rooms spec §3.5, §16.3; src/appVersion/gate.ts) [R46]. Off by default.
+ * - `floor` (MIN_APP_VERSION_ANDROID, MIN_APP_VERSION_IOS; three numbers, e.g. 1.2.0; unset by default): a minimum
+ *   app version per platform that a deploy sets. The admin site's own value (server_settings) is the usual way;
+ *   the server enforces the higher of the two. This one is for when the admin site cannot be used. Null: none.
+ */
+export interface AppVersionSettings {
+  floor: Record<AppPlatform, string | null>;
+}
+
+/**
+ * The permanent rooms (phase A1; rooms spec §8.7, §15, §16.7; src/roomsPermanent):
+ * - `backSecret` (ROOMS_BACK_SECRET, else ADMIN_SESSION_SECRET, else random per start): the key of the return
+ *   tickets ("אישור חזרה"). A random one makes a restart forget every ticket, so the seats kept after an update are
+ *   kept for nobody.
+ * - `limits`: the rate limits of §8.7. ROOMS_ENTERS_PER_HOUR (default 30, "כנס לחדר" per account);
+ *   FRIENDS_JOINS_PER_10_MIN and FRIENDS_JOINS_PER_10_MIN_PER_IP (20 and 60: code, link, visited and back);
+ *   ROOMS_CODE_MISSES_PER_HOUR (default 30 codes that did not open, per IP; then an hour with no code joins).
+ * - `maxConnections` (ROOMS_MAX_CONNECTIONS, default ROOM_RULES.maxRoomConnections, 400): the rooms' connection
+ *   budget (each member counts as two); past it a new entry gets `roomsBusy`, ranked play never.
+ */
+export interface RoomsSettings {
+  backSecret: string;
+  limits: RoomsLimits;
+  maxConnections: number;
+}
 
 export interface ServerConfig {
   nodeEnv: NodeEnv;
@@ -360,6 +394,13 @@ export interface ServerConfig {
   stealth?: StealthBotSettings;
   /** QA_ENABLED and QA_AGENT_TOKEN: loadConfig always sets it, off by default; absent (as in tests): off. */
   qa?: QaSettings;
+  /**
+   * MIN_APP_VERSION_ANDROID and MIN_APP_VERSION_IOS: loadConfig always sets it, both null by default; absent (as
+   * in tests): no floor.
+   */
+  appVersion?: AppVersionSettings;
+  /** The permanent rooms: loadConfig always sets it; absent (as in tests): the defaults, a random secret. */
+  rooms?: RoomsSettings;
 }
 
 export class ConfigError extends Error {
@@ -674,7 +715,60 @@ const envSchema = z.object({
       .min(MIN_QA_AGENT_TOKEN_LENGTH, `must be at least ${MIN_QA_AGENT_TOKEN_LENGTH} characters`)
       .optional(),
   ),
+  // "The app is too old" (src/appVersion/gate.ts): no floor unless these say otherwise.
+  MIN_APP_VERSION_ANDROID: appVersionSetting(),
+  MIN_APP_VERSION_IOS: appVersionSetting(),
+  // The permanent rooms (src/roomsPermanent). Not trimmed, like a password: only an empty value counts as unset.
+  ROOMS_BACK_SECRET: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .min(MIN_ROOMS_BACK_SECRET_LENGTH, `must be at least ${MIN_ROOMS_BACK_SECRET_LENGTH} characters`)
+      .optional(),
+  ),
+  ROOMS_ENTERS_PER_HOUR: z.preprocess(
+    unsetIfBlank,
+    z.coerce.number().int().min(1).max(1000).default(DEFAULT_ROOMS_LIMITS.enterMine.limit),
+  ),
+  ROOMS_CODE_MISSES_PER_HOUR: z.preprocess(
+    unsetIfBlank,
+    z.coerce.number().int().min(1).max(100_000).default(DEFAULT_ROOMS_LIMITS.codeMissesPerIp.limit),
+  ),
+  ROOMS_MAX_CONNECTIONS: z.preprocess(
+    unsetIfBlank,
+    z.coerce.number().int().min(2).max(100_000).default(ROOM_RULES.maxRoomConnections),
+  ),
 });
+
+/**
+ * An app version floor, trimmed; unset or blank → undefined. Read as text: a value that is not three numbers
+ * does not stop the start (loadConfig warns and drops it, appVersionFloorOf). The floor is the way to raise the
+ * minimum when the admin site can't be used; a typo there must not take every app offline.
+ */
+function appVersionSetting() {
+  return z.preprocess(
+    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : v.trim()) : v),
+    z.string().optional(),
+  );
+}
+
+/**
+ * MIN_APP_VERSION_* as the gate takes it: three numbers ("1.2.0"), or null. Anything else fails open, like every
+ * other part of the gate (appVersion/gate.ts): no floor, with a loud warning at start.
+ */
+export function appVersionFloorOf(
+  name: string,
+  value: string | undefined,
+  warn: (message: string) => void,
+): string | null {
+  if (value === undefined) return null;
+  if (isAppVersion(value)) return value;
+  warn(
+    `[config] ${name}=${JSON.stringify(String(value).slice(0, 40))} is not an app version of three numbers ` +
+      '(e.g. 1.2.0): IGNORED, no floor for that platform',
+  );
+  return null;
+}
 
 /** A true/false setting: true, false, 1 or 0 (any case); unset or blank → `fallback`. */
 function booleanSetting(fallback: boolean) {
@@ -944,6 +1038,32 @@ export function loadConfig(
       secret: e.STEALTH_BOT_SECRET ?? randomSecret(),
     },
     qa: { enabled: e.QA_ENABLED, agentToken: e.QA_AGENT_TOKEN ?? null, open: e.QA_OPEN },
+    appVersion: {
+      floor: {
+        android: appVersionFloorOf('MIN_APP_VERSION_ANDROID', e.MIN_APP_VERSION_ANDROID, warn),
+        ios: appVersionFloorOf('MIN_APP_VERSION_IOS', e.MIN_APP_VERSION_IOS, warn),
+      },
+    },
+    rooms: roomsSettings(e, { randomSecret }),
+  };
+}
+
+/**
+ * The permanent rooms' settings. The return tickets' key: ROOMS_BACK_SECRET, else ADMIN_SESSION_SECRET (a secret
+ * that outlives a restart already; the signer derives its own key from it, apart from the admin's), else a random
+ * one per start (a restart then forgets every ticket).
+ */
+function roomsSettings(e: Env, { randomSecret }: { randomSecret: () => string }): RoomsSettings {
+  return {
+    backSecret: e.ROOMS_BACK_SECRET ?? e.ADMIN_SESSION_SECRET ?? randomSecret(),
+    limits: {
+      ...DEFAULT_ROOMS_LIMITS,
+      enterMine: { ...DEFAULT_ROOMS_LIMITS.enterMine, limit: e.ROOMS_ENTERS_PER_HOUR },
+      joinPerAccount: { ...DEFAULT_ROOMS_LIMITS.joinPerAccount, limit: e.FRIENDS_JOINS_PER_10_MIN },
+      joinPerIp: { ...DEFAULT_ROOMS_LIMITS.joinPerIp, limit: e.FRIENDS_JOINS_PER_10_MIN_PER_IP },
+      codeMissesPerIp: { ...DEFAULT_ROOMS_LIMITS.codeMissesPerIp, limit: e.ROOMS_CODE_MISSES_PER_HOUR },
+    },
+    maxConnections: e.ROOMS_MAX_CONNECTIONS,
   };
 }
 
@@ -952,6 +1072,17 @@ export function describeQa(qa: QaSettings | undefined): string {
   if (qa === undefined || !qa.enabled) return 'QA module off (QA_ENABLED=false)';
   if (qa.open === true) return 'QA module on (open: no sign-in needed)';
   return `QA module on (${qa.agentToken === null ? 'no agent key: admin sign-in only' : 'agent key set'})`;
+}
+
+/** "The app is too old" in the start-up line: the floor a deploy set, or that there is none. */
+export function describeAppVersion(settings: AppVersionSettings | undefined): string {
+  const floor = settings?.floor ?? { android: null, ios: null };
+  if (floor.android === null && floor.ios === null)
+    return 'minimum app version: no floor (MIN_APP_VERSION_* unset); the admin site may set one';
+  return (
+    `minimum app version: floor android ${floor.android ?? 'none'}, ios ${floor.ios ?? 'none'} ` +
+    '(MIN_APP_VERSION_*); the admin site may set a higher one'
+  );
 }
 
 /**

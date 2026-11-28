@@ -27,7 +27,10 @@ export type Platform = (typeof PLATFORMS)[number];
 
 /**
  * The events the app reports: spec §22's analytics list, plus `screen_view` (§27.1), plus staged practice's
- * six (1.0.2, spec §5.3, §22), plus the six of playing with friends (1.0.4, generation 3).
+ * six (1.0.2, spec §5.3, §22), plus two of playing with friends (1.0.4, generation 3: sharing a room's link and
+ * opening the app by one), plus `app_update_required` (1.2.0, generation 4) and the eleven of the permanent
+ * rooms (phase A1, generation 4: ROOM_EVENT_NAMES). The four room events of 1.0.4
+ * (ROOM_CLOSED_TELEMETRY_EVENTS) are closed: the app sends them no more, and the server skips them as unknown.
  * The server stores no other name, so a typo can't fill the table with junk: since 1.0.2 it skips an event
  * whose name it does not know and stores the rest of the batch (`ignored` in the answer). A server before
  * that refuses the whole batch with a 400, which is why the app never mixes generations in one batch
@@ -64,23 +67,29 @@ export const TELEMETRY_EVENT_NAMES = [
   'chapter_gate',
   /** The "איך משחקים" card of a kind was shown: LevelTutorialProps. */
   'level_tutorial',
-  /** Friends (1.0.4), never an id or a code: a room was opened (FriendsRoomOpenProps). */
-  'friends_room_open',
-  /** An attempt to join a room, and how it ended: FriendsRoomJoinProps. */
-  'friends_room_join',
-  /** "שתף קישור" was used: FriendsInviteShareProps. */
+  /** Friends (1.0.4), never an id or a code: "שתף קישור" was used (FriendsInviteShareProps). */
   'friends_invite_share',
   /** The app was opened by a room link: FriendsLinkOpenProps. */
   'friends_link_open',
-  /** A room's game started (the host's "התחל"): FriendsRoomStartProps. */
-  'friends_room_start',
-  /** This player was out of a room before its game: FriendsRoomCloseProps. */
-  'friends_room_close',
+  /** The "update required" screen was shown (1.2.0; rooms spec §18.1) [R46]: AppUpdateRequiredProps. */
+  'app_update_required',
+  // The permanent rooms (phase A1; rooms spec §18.1): ROOM_EVENT_NAMES below, with their props (RoomEventProps).
+  'room_enter',
+  'room_open',
+  'room_close',
+  'room_game_start',
+  'room_game_back',
+  'room_kick',
+  'room_ban_lift',
+  'room_lock',
+  'room_ready',
+  'rooms_visited',
+  'rooms_visited_remove',
 ] as const;
 export type TelemetryEventName = (typeof TELEMETRY_EVENT_NAMES)[number];
 
-/** 1: before 1.0.2; 2: staged practice (1.0.2); 3: friends (1.0.4). */
-export type TelemetryEventGeneration = 1 | 2 | 3;
+/** 1: before 1.0.2; 2: staged practice (1.0.2); 3: friends (1.0.4); 4: "update required" (1.2.0), the rooms (A1). */
+export type TelemetryEventGeneration = 1 | 2 | 3 | 4;
 
 /**
  * When each event came. The app sends one generation per batch, so a server that does not know the newer
@@ -108,12 +117,20 @@ export const TELEMETRY_EVENT_GENERATION: Readonly<Record<TelemetryEventName, Tel
   level_quit: 2,
   chapter_gate: 2,
   level_tutorial: 2,
-  friends_room_open: 3,
-  friends_room_join: 3,
   friends_invite_share: 3,
   friends_link_open: 3,
-  friends_room_start: 3,
-  friends_room_close: 3,
+  app_update_required: 4,
+  room_enter: 4,
+  room_open: 4,
+  room_close: 4,
+  room_game_start: 4,
+  room_game_back: 4,
+  room_kick: 4,
+  room_ban_lift: 4,
+  room_lock: 4,
+  room_ready: 4,
+  rooms_visited: 4,
+  rooms_visited_remove: 4,
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -339,6 +356,204 @@ export interface FriendsEventProps {
   friends_link_open: FriendsLinkOpenProps;
   friends_room_start: FriendsRoomStartProps;
   friends_room_close: FriendsRoomCloseProps;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// "Update required" (1.2.0; rooms spec §18.1, appVersion.ts) [R46]: generation 4
+
+/**
+ * app_update_required: the "update required" screen took the app's place, once per run of the app. It reaches
+ * the server although the app is too old: POST /v1/events is never answered `appTooOld`. The server checks both
+ * props (a bad one refuses the batch); an extra key passes.
+ */
+export interface AppUpdateRequiredProps {
+  /** Always true: the screen was shown. */
+  shown: boolean;
+  /** The minimum the server asked for, as three numbers ("1.3.0"). */
+  min: string;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Permanent rooms, phase A1 (rooms spec §18.1): generation 4, like app_update_required
+
+/**
+ * The room events of phase A1 (rooms.ts), in TELEMETRY_EVENT_NAMES at generation 4 (ROOM_EVENTS_GENERATION), with
+ * their props checked by the server (telemetry/schema.ts) and a line each in the privacy policy. Never a code, a
+ * room id, a player id or a name: counts, choices and outcomes only. The later phases add theirs (room_settings,
+ * rooms_list, rooms_search, rooms_join_refused in B; voice_* and age_gate in C1).
+ */
+export const ROOM_EVENT_NAMES = [
+  /** An attempt to enter a room, and how it ended: RoomEnterProps. */
+  'room_enter',
+  /** A session of my room opened (I am its owner): RoomOpenProps. */
+  'room_open',
+  /** This player was out of the room: RoomCloseProps. */
+  'room_close',
+  /** A game of the room started (sent by every player in it): RoomGameStartProps. */
+  'room_game_start',
+  /** Back at the table after a room's game ("חזרה לחדר"): RoomGameBackProps. */
+  'room_game_back',
+  /** The owner took a player out or banned them: RoomKickProps. */
+  'room_kick',
+  /** The owner lifted a kick or a ban: RoomBanLiftProps. */
+  'room_ban_lift',
+  /** The owner locked or unlocked the room: RoomLockProps. */
+  'room_lock',
+  /** "אני מוכן" on or off: RoomReadyProps. */
+  'room_ready',
+  /** "חדרים שהייתי בהם" shown, once per opening of the screen: RoomsVisitedProps. */
+  'rooms_visited',
+  /** A room removed from "חדרים שהייתי בהם": no props. */
+  'rooms_visited_remove',
+] as const satisfies readonly TelemetryEventName[];
+export type RoomEventName = (typeof ROOM_EVENT_NAMES)[number];
+
+export const ROOM_EVENTS_GENERATION = 4 satisfies TelemetryEventGeneration;
+
+/**
+ * Generation 3's room events, closed by A1 (§18.1): out of TELEMETRY_EVENT_NAMES, so the app sends them no more,
+ * and the server skips them as names it does not know (S29). friends_invite_share and friends_link_open stay:
+ * sharing the room's link and opening the app by a link go on, and no generation-4 event replaces them.
+ */
+export const ROOM_CLOSED_TELEMETRY_EVENTS = [
+  'friends_room_open',
+  'friends_room_join',
+  'friends_room_start',
+  'friends_room_close',
+] as const;
+
+/** How an entry began: my room, a typed or pasted code, a link, a visited row, the list (B), or a return. */
+export const ROOM_ENTER_VIAS = ['mine', 'code', 'link', 'visited', 'list', 'back'] as const;
+export type RoomEnterVia = (typeof ROOM_ENTER_VIAS)[number];
+
+/**
+ * How an entry ended: `ok`, a refusal a player can meet (rooms.ts ROOMS_ERROR_CODES), the app's own `network`,
+ * `notAvailable` or `appTooOld`, or `other` for anything else (roomEnterResultOf).
+ */
+export const ROOM_ENTER_RESULTS = [
+  'ok',
+  'notOpen',
+  'oldCode',
+  'roomFull',
+  'cantJoin',
+  'kicked',
+  'inRoom',
+  'suspended',
+  'roomsBusy',
+  'tooManyRequests',
+  'badRequest',
+  'gateRefused',
+  'emailNotVerified',
+  'levelTooLow',
+  'accountTooNew',
+  'publicRoomsBlocked',
+  'network',
+  'notAvailable',
+  'appTooOld',
+  'other',
+] as const;
+export type RoomEnterResult = (typeof ROOM_ENTER_RESULTS)[number];
+
+export const roomEnterResultOf = (code: string): RoomEnterResult =>
+  (ROOM_ENTER_RESULTS as readonly string[]).includes(code) ? (code as RoomEnterResult) : 'other';
+
+/**
+ * Why this player was out of the room: `left` (a guest left, or the owner closed it), or rooms.ts
+ * ROOM_CLOSED_REASONS as the server said it.
+ */
+export const ROOM_CLOSE_REASONS = [
+  'left',
+  'kicked',
+  'removed',
+  'otherDevice',
+  'ownerLeft',
+  'ownerAway',
+  'serverRestart',
+  'closed',
+] as const;
+export type RoomCloseReason = (typeof ROOM_CLOSE_REASONS)[number];
+
+/** Where the owner took a player out from: their seat (or the player sheet), or "היו כאן במפגש הזה". */
+export const ROOM_KICK_FROM = ['seat', 'left'] as const;
+export type RoomKickFrom = (typeof ROOM_KICK_FROM)[number];
+
+/** room_enter: one per attempt (not a reconnection of the same connection), however it ended. */
+export interface RoomEnterProps {
+  via: RoomEnterVia;
+  result: RoomEnterResult;
+}
+
+/** room_open: my room's session opened. */
+export interface RoomOpenProps {
+  visibility: 'private' | 'public';
+}
+
+/** room_close: this player was out of the room (left, taken out, or the room closed). */
+export interface RoomCloseProps {
+  reason: RoomCloseReason;
+  /** Whole seconds this player was in the room. */
+  sec: number;
+  /** Games this player played in it. */
+  games: number;
+  /** The most members this player saw at once: 1–4. */
+  peakMembers: number;
+}
+
+/** room_game_start: the countdown began (sent by every player in the game). */
+export interface RoomGameStartProps {
+  /** Players in the game: 2–4. */
+  players: number;
+  /** Members at the table: 2–4. */
+  members: number;
+  /** Whole seconds from this player's entry (or the last game's end) to the start. */
+  waitedSec: number;
+}
+
+/** room_game_back: back at the table after a game. */
+export interface RoomGameBackProps {
+  /** Whole seconds from gameOver to the table. */
+  sec: number;
+}
+
+export interface RoomKickProps {
+  kind: 'kick' | 'ban';
+  from: RoomKickFrom;
+}
+
+export interface RoomBanLiftProps {
+  kind: 'kick' | 'ban';
+}
+
+export interface RoomLockProps {
+  on: boolean;
+}
+
+export interface RoomReadyProps {
+  on: boolean;
+  /** Marked while a game runs (9.5). */
+  waiting: boolean;
+}
+
+export interface RoomsVisitedProps {
+  /** Rows in the list. */
+  shown: number;
+  /** Rows that can be entered now ("פתוח", "במשחק"). */
+  open: number;
+}
+
+/** The props of each room event, by name. */
+export interface RoomEventProps {
+  room_enter: RoomEnterProps;
+  room_open: RoomOpenProps;
+  room_close: RoomCloseProps;
+  room_game_start: RoomGameStartProps;
+  room_game_back: RoomGameBackProps;
+  room_kick: RoomKickProps;
+  room_ban_lift: RoomBanLiftProps;
+  room_lock: RoomLockProps;
+  room_ready: RoomReadyProps;
+  rooms_visited: RoomsVisitedProps;
+  rooms_visited_remove: Record<string, never>;
 }
 
 /** Flat values only; keys up to 64 characters, at most MAX_PROPS_BYTES of JSON in all. */

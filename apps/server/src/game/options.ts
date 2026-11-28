@@ -3,7 +3,7 @@ import {
   type GameRoomRuleOverrides,
   MAX_DECLARED_INTERFERENCE_KINDS,
   MAX_INTERFERENCE_KIND_LENGTH,
-  normalizeRoomCode,
+  normalizeDevRoomCode,
 } from '@sudoku-fight/protocol';
 import { z } from 'zod';
 
@@ -78,7 +78,7 @@ export function parseCreateOptions(options: unknown, nodeEnv: NodeEnv): GameRoom
   const o = parsed.data;
   let code: string | null = null;
   if (o.code !== undefined) {
-    code = normalizeRoomCode(o.code);
+    code = normalizeDevRoomCode(o.code);
     if (code === null) throw new RoomOptionsError('code: 6 characters from the room code alphabet');
   }
   return { code, gameType: o.gameType, playerCount: o.playerCount, rules: o.rules ?? {}, rated: o.rated };

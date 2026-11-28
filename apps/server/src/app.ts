@@ -5,23 +5,24 @@ import { createEndpoint, createRouter, defineRoom, defineServer } from '@colyseu
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ENGINE_VERSION, type Scheduler } from '@sudoku-fight/engine';
 import {
-  FRIENDS_ROOM_NAME,
+  COUNTDOWN_MS,
   type GameRoomRuleOverrides,
   MATCHMAKING_ROOM_NAME,
   PROTOCOL_VERSION,
+  ROOM_GAME_NAME,
+  ROOM_LOBBY_NAME,
 } from '@sudoku-fight/protocol';
 
 import { roomIdentityVerifier } from './accounts/identity';
+import { AppVersionGate, appVersionVerdict, dbMinAppVersionStore, judgeAppVersion } from './appVersion/gate';
 import { defaultIdentityVerifier } from './auth';
 import { type TokenVerifier, tokenVerifierFor } from './auth/firebaseToken';
 import { DEFAULT_PORT, loadConfig, type ServerConfig } from './config';
 import { createDb, type Database, type Db } from './db';
-import type { FriendsRules } from './friends/options';
-import { FriendRoomsService } from './friends/service';
-import { dbFriendsStore } from './friends/store';
 import { bankPuzzleSource } from './game/puzzles';
 import { configureHttp, type HttpDeps } from './http';
 import { guardHttpServer } from './http/guard';
+import type { RateLimitRule } from './http/rateLimiter';
 import { roomBlocks } from './moderation/store';
 import { BlockWatch } from './moderation/watch';
 import {
@@ -37,7 +38,6 @@ import {
 import { endInterruptedGames, rankedGames } from './persistence';
 import { dbPuzzleSource, rankedPoolSizes } from './puzzles';
 import { EchoRoom } from './rooms/EchoRoom';
-import { colyseusFriendsRooms, createFriendsRoom, friendsGameMaker } from './rooms/FriendsRoom';
 import {
   consoleGameLog,
   createGameRoom,
@@ -46,6 +46,11 @@ import {
   type GameRoomLog,
   systemScheduler,
 } from './rooms/GameRoom';
+import { createRoomGame } from './rooms/RoomGame';
+import { colyseusRooms, createRoomLobby } from './rooms/RoomLobby';
+import { closeOrphanSessions } from './roomsPermanent/liveStore';
+import type { RoomSessionRules, RoomsLimits } from './roomsPermanent/rules';
+import { RoomsService } from './roomsPermanent/service';
 import { serverStealthMatcher, type StealthMatcher } from './stealth/match';
 import type { StealthSeatDeps } from './stealth/seat';
 import { dbStealthSwitchStore, StealthSwitch } from './stealth/switch';
@@ -55,13 +60,17 @@ import { dbStealthSwitchStore, StealthSwitch } from './stealth/switch';
  * - Colyseus: the WebSocket transport, the `game` room (rooms/GameRoom, stage 7), the `echo` room for the
  *   round-trip check, GET /health, and outside production GET /dev/metrics (action handling times); the
  *   `matchmaking` room (stage 9: src/matchmaking), whose matches open rated `game` rooms.
- * - The `friends` room (1.0.4, rooms/FriendsRoom): playing with friends, opened by the friends service
- *   (src/friends/service: codes, tickets, blocks) for POST /v1/rooms and entered with its tickets; the service
- *   goes to the HTTP routes too (src/friends/router), and on a shutdown it tells every waiting room first.
+ * - The permanent rooms (phase A1; src/roomsPermanent, rooms spec §16): one RoomsService for the process, shared by
+ *   the HTTP routes (roomsPermanent/router), the `room` waiting rooms (rooms/RoomLobby: one per live session) and
+ *   the `roomGame` game rooms (rooms/RoomGame: one per game, unrated), matchmaking (one place per account), the
+ *   account deletion and the admin site. On a shutdown every session is told `serverRestart` first.
  * - The stealth bot (src/stealth; stealth-bot.md §7, §8) [D90]: OFF unless STEALTH_BOT_ENABLED, and then off
  *   until an admin turns its switch on (serverStealth). One switch for the process: matchmaking reads it on every
  *   round, the admin API turns it, with no restart.
  * - Express (src/http): POST /v1/events (stage 7א), and the admin site next.
+ * - "The app is too old" (src/appVersion/gate.ts; rooms spec §16.3) [R46]: OFF unless a minimum app version is
+ *   set (the admin site's, in server_settings, or MIN_APP_VERSION_*). One gate for the process: the HTTP guard
+ *   asks it about every request that says its version, the admin API sets it, with no restart.
  * - The database (src/db): opened and migrated before the server listens, closed on shutdown. Ranked games
  *   left running by the previous process are ended then (persistence endInterruptedGames: 'serverRestart').
  *
@@ -119,13 +128,19 @@ export interface AppServerOptions {
    */
   matchmaking?: { config?: Partial<MatchmakingConfig>; now?: () => number; scheduler?: Scheduler };
   /**
-   * Playing with friends (1.0.4): rules to override (tests: a few codes, a short hold), rule overrides for its
-   * games (tests: a short grace), and the codes' RNG (default crypto.randomInt).
+   * The permanent rooms (phase A1): settings to override (tests: a short countdown, a small budget, short holds),
+   * rule overrides for its games (tests: a short grace), and the codes' RNG (default crypto.randomInt).
    */
-  friends?: {
-    rules?: Partial<FriendsRules>;
+  rooms?: {
+    countdownMs?: number;
+    gameJoinMs?: number;
     gameRules?: GameRoomRuleOverrides;
     random?: (n: number) => number;
+    budget?: number;
+    rules?: Partial<RoomSessionRules>;
+    limits?: RoomsLimits;
+    /** The per-IP flood limit of the /v1/rooms routes (tests: a large one). */
+    floodLimit?: RateLimitRule;
   };
 }
 
@@ -236,7 +251,7 @@ export function createAppServer({
   game,
   tokens = tokenVerifierFor(config, now),
   matchmaking: matchmakingOptions = {},
-  friends: friendsOptions = {},
+  rooms: roomsOptions = {},
 }: AppServerOptions = {}) {
   let database = injected;
   const openDb = (): Db => {
@@ -259,6 +274,14 @@ export function createAppServer({
     config: { ...DEFAULT_MATCHMAKING, ...matchmakingOptions.config },
     stealth: stealth.matcher,
   });
+  // "The app is too old" [R46]: no minimum unless the admin site or MIN_APP_VERSION_* set one.
+  const appVersionGate = new AppVersionGate({
+    floor: config.appVersion?.floor,
+    store: dbMinAppVersionStore(openDb),
+    now,
+    log,
+  });
+  const storeUrls = config.friends?.links.storeUrls;
   // Blocks and unblocks (spec §3.5): told by the HTTP routes, heard by the game rooms.
   const blockWatch = new BlockWatch();
   const gameDeps = gameDepsFor(
@@ -266,27 +289,42 @@ export function createAppServer({
     { matches: matchmaking, ...(stealth.seats && { stealth: stealth.seats }), ...game },
     { tokens, db: openDb, blockWatch },
   );
-  // Playing with friends (1.0.4): one service for the process, shared by the HTTP routes and the rooms. Its
-  // games are stored through the ranked games' persistence (unrated, games.mode 'friends').
+  // The permanent rooms (phase A1): one service for the process, shared by the HTTP routes, the rooms,
+  // matchmaking and the admin site. Its games are stored through the ranked games' persistence (unrated,
+  // games.mode 'friends', with games.room_id).
   const ranked = gameDeps.ranked;
-  const friendRooms =
+  const rooms =
     ranked === undefined
       ? undefined
-      : new FriendRoomsService({
-          store: dbFriendsStore(openDb, config.ratingOption),
-          opener: colyseusFriendsRooms(),
+      : new RoomsService({
+          db: openDb,
           now: gameDeps.now,
-          random: friendsOptions.random ?? randomInt,
+          random: roomsOptions.random ?? randomInt,
           newId: randomUUID,
           log: gameDeps.log,
-          rules: friendsOptions.rules,
-          gameRules: friendsOptions.gameRules,
+          ratingOption: config.ratingOption,
+          colyseus: colyseusRooms(),
+          backSecret: config.rooms?.backSecret ?? randomUUID() + randomUUID(),
+          queue: matchmaking,
+          budget: roomsOptions.budget ?? config.rooms?.maxConnections,
+          rules: roomsOptions.rules,
+          limits: roomsOptions.limits ?? config.rooms?.limits,
+          gameRules: roomsOptions.gameRules,
+          countdownMs: roomsOptions.countdownMs ?? COUNTDOWN_MS,
+          gameJoinMs: roomsOptions.gameJoinMs,
         });
   const server = defineServer({
     greet: false,
     gracefullyShutdown,
-    // Our own HTTP server, guarded: a malformed Host or X-Forwarded-Proto must not reach Colyseus (http/guard).
-    transport: new WebSocketTransport({ server: guardHttpServer(createServer()), ...HEARTBEAT }),
+    // Our own HTTP server, guarded: a malformed Host or X-Forwarded-Proto must not reach Colyseus (http/guard);
+    // and an app below the minimum version is answered there, on Colyseus's routes and Express's alike.
+    transport: new WebSocketTransport({
+      server: guardHttpServer(createServer(), {
+        appTooOld: (req) => appVersionVerdict(req, appVersionGate, storeUrls),
+        onError: (message, error) => log.error(message, error),
+      }),
+      ...HEARTBEAT,
+    }),
     rooms: {
       game: defineRoom(createGameRoom(gameDeps)),
       [MATCHMAKING_ROOM_NAME]: defineRoom(
@@ -294,15 +332,23 @@ export function createAppServer({
           service: matchmaking,
           identity: matchmakingIdentityVerifier({ config, tokens, db: openDb }),
           log: gameDeps.log,
+          ...(rooms === undefined ? null : { rooms }),
           ...MATCHMAKING_ROOM_DEFAULTS,
         }),
       ),
-      ...(friendRooms === undefined || ranked === undefined
+      ...(rooms === undefined || ranked === undefined
         ? {}
         : {
-            [FRIENDS_ROOM_NAME]: defineRoom(
-              createFriendsRoom(gameDeps, { claims: friendRooms, games: friendsGameMaker(ranked) }),
+            [ROOM_LOBBY_NAME]: defineRoom(
+              createRoomLobby({
+                service: rooms,
+                now: gameDeps.now,
+                scheduler: gameDeps.scheduler,
+                log: gameDeps.log,
+                blocks: gameDeps.blocks,
+              }),
             ),
+            [ROOM_GAME_NAME]: defineRoom(createRoomGame(gameDeps, { service: rooms, ranked })),
           }),
       echo: defineRoom(EchoRoom),
     },
@@ -311,7 +357,7 @@ export function createAppServer({
       // Cheap numbers for the debug screen and load checks; not in production.
       devMetrics: createEndpoint('/dev/metrics', { method: 'GET' }, async (ctx) => {
         if (config.nodeEnv === 'production') throw ctx.error('NOT_FOUND');
-        return Promise.resolve({ ...gameDeps.metrics.report(), friends: friendRooms?.report() ?? null });
+        return Promise.resolve({ ...gameDeps.metrics.report(), rooms: rooms?.report() ?? null });
       }),
     }),
     // Colyseus runs these in order inside listen(): beforeListen, then express.
@@ -324,6 +370,13 @@ export function createAppServer({
           `[server] ${interrupted.length} ranked game(s) cut short by the restart: ended as serverRestart, ` +
             `no rating change (${interrupted.join(', ')})`,
         );
+      // Room sessions a crash left open are closed as an update's: their guests' seats wait 90 s (§15).
+      await closeOrphanSessions(database.db, now()).catch((error: unknown) =>
+        log.error('[rooms] the open sessions of the last run could not be closed', error),
+      );
+      // The minimum app version, read once before the first request (it never throws: a failed read is logged,
+      // and nobody is refused until one succeeds).
+      await appVersionGate.state().catch(() => undefined);
       if (config.nodeEnv !== 'test') {
         const sizes = await rankedPoolSizes(database.db);
         const empty = Object.entries(sizes).filter(([, n]) => n === 0);
@@ -343,14 +396,17 @@ export function createAppServer({
         telemetryLimits,
         tokens,
         blockWatch,
-        friendRooms,
+        rooms,
+        ...(roomsOptions.floodLimit === undefined ? null : { roomsFloodLimit: roomsOptions.floodLimit }),
         stealthSwitch: stealth.switch,
+        appVersionGate,
+        appTooOld: (req) => judgeAppVersion(req, appVersionGate, storeUrls),
       });
     },
   });
-  // An update: every friends room still waiting is told "roomClosed" (serverRestart) before the rooms go.
+  // An update: every room session is told "roomClosed" (serverRestart) before the rooms go (§15).
   server.onBeforeShutdown(async () => {
-    await friendRooms?.shutdown();
+    await rooms?.shutdown();
   });
   server.onShutdown(async () => {
     matchmaking.close();

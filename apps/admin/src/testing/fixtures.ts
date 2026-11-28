@@ -1,6 +1,7 @@
 import type {
+  AdminAppVersion,
   AdminAuditEntry,
-  AdminFriendRooms,
+  AdminRooms,
   AdminGameDetail,
   AdminGameRow,
   AdminInstallDetail,
@@ -432,38 +433,55 @@ export function moderationResult(
   return { user: userRow(user, now), audit: audit === null ? null : auditEntry(audit, now) };
 }
 
-/** GET /rooms (1.0.4): two open rooms (one waiting, one playing), and games with friends on two days. */
-export function friendRoomsFixture(now = Date.now()): AdminFriendRooms {
+/** GET /rooms (A1): two live sessions (one waiting, one playing), games in rooms and rooms opened on two days. */
+export function roomsFixture(now = Date.now()): AdminRooms {
   return {
-    counts: { lobby: 2, playing: 1 },
-    rooms: [
+    counts: { open: 2, waiting: 1, playing: 1, members: 5, rooms: 9 },
+    connections: { used: 10, budget: 400 },
+    sessions: [
       {
-        roomId: 'kQ3fZ9xLm',
-        state: 'lobby',
-        gameType: 'fast',
-        players: 3,
-        maxPlayers: 4,
-        hostId: USER_A,
-        hostName: 'Moshe',
+        roomId: '0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01',
+        sessionId: 's-1',
+        ownerId: USER_A,
+        ownerName: 'Moshe',
+        visibility: 'private',
+        phase: 'waiting',
+        locked: true,
+        closing: false,
+        members: 3,
+        away: 1,
+        maxMembers: 4,
+        inVoice: null,
+        games: 2,
         openedAt: now - 90 * 60_000,
-        startedAt: null,
+        gameStartedAt: null,
       },
       {
-        roomId: 'Bv7pW2nHc',
-        state: 'playing',
-        gameType: 'hard',
-        players: 2,
-        maxPlayers: 4,
-        hostId: USER_B,
-        hostName: 'Dana',
+        roomId: '0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a02',
+        sessionId: 's-2',
+        ownerId: USER_B,
+        ownerName: 'Dana',
+        visibility: 'private',
+        phase: 'playing',
+        locked: false,
+        closing: true,
+        members: 2,
+        away: 0,
+        maxMembers: 4,
+        inVoice: null,
+        games: 1,
         openedAt: now - 3 * HOUR,
-        startedAt: now - 2 * HOUR,
+        gameStartedAt: now - 2 * HOUR,
       },
     ],
     days: 7,
     gamesPerDay: [
       { day: daysAgo(2, now), count: 4 },
       { day: daysAgo(0, now), count: 1 },
+    ],
+    sessionsPerDay: [
+      { day: daysAgo(1, now), count: 3 },
+      { day: daysAgo(0, now), count: 2 },
     ],
   };
 }
@@ -496,6 +514,32 @@ export function stealthOverview(now = Date.now()): AdminStealthOverview {
 /** GET /stealth: the switch on a server with the stealth bot. */
 export function stealthSwitchFixture(over: Partial<AdminStealthSwitch> = {}): AdminStealthSwitch {
   return { enabled: true, on: false, changedAt: null, changedBy: null, ...over };
+}
+
+// ---- "the app is too old" (rooms spec §16.3) [R46] ---------------------------------------------------------------
+
+/**
+ * GET /app-version: nothing set (the default), a Play link, and the installs seen lately: Android 4 on 1.1.0
+ * (before the first gated version), 5 on 1.2.0, 2 on 1.3.0; iOS 1 on 1.2.0.
+ */
+export function appVersionFixture(over: Partial<AdminAppVersion> = {}): AdminAppVersion {
+  return {
+    min: { android: null, ios: null },
+    floor: { android: null, ios: null },
+    effective: { android: null, ios: null },
+    storeUrls: { android: 'https://play.google.com/store/apps/details?id=com.mosheg.sudokufight', ios: null },
+    changedAt: null,
+    changedBy: null,
+    firstGatedVersion: '1.2.0',
+    activeDays: 7,
+    installs: [
+      { platform: 'android', version: '1.2.0', count: 5 },
+      { platform: 'android', version: '1.1.0', count: 4 },
+      { platform: 'android', version: '1.3.0', count: 2 },
+      { platform: 'ios', version: '1.2.0', count: 1 },
+    ],
+    ...over,
+  };
 }
 
 /** A persona as the users list shows it (kind=persona). */

@@ -15,13 +15,13 @@ import {
   asGameHost,
   CLIENT_MESSAGE_TYPES,
   type ClientMessage,
+  DEV_ROOM_CODE_ALPHABET,
+  DEV_ROOM_CODE_LENGTH,
   FRIENDS_LOBBY_COMMAND_TYPES,
   GAME_ROOM_NAME,
   type GameHost,
-  normalizeRoomCode,
+  normalizeDevRoomCode,
   PROTOCOL_VERSION,
-  ROOM_CODE_ALPHABET,
-  ROOM_CODE_LENGTH,
   SERVER_MESSAGE_TYPES,
   type ServerMessage,
 } from './index';
@@ -225,17 +225,17 @@ describe('the game room (stage 7)', () => {
   });
 
   it('codes are 6 characters from an alphabet without look-alikes (0/O, 1/I/L)', () => {
-    expect(ROOM_CODE_LENGTH).toBe(6);
-    for (const ch of '01OIL') expect(ROOM_CODE_ALPHABET).not.toContain(ch);
-    expect(new Set(ROOM_CODE_ALPHABET).size).toBe(ROOM_CODE_ALPHABET.length);
+    expect(DEV_ROOM_CODE_LENGTH).toBe(6);
+    for (const ch of '01OIL') expect(DEV_ROOM_CODE_ALPHABET).not.toContain(ch);
+    expect(new Set(DEV_ROOM_CODE_ALPHABET).size).toBe(DEV_ROOM_CODE_ALPHABET.length);
   });
 
   it('normalises a typed code: case, spaces and dashes', () => {
-    expect(normalizeRoomCode('abc234')).toBe('ABC234');
-    expect(normalizeRoomCode(' ab-c 2-34 ')).toBe('ABC234');
-    expect(normalizeRoomCode('ABC23')).toBeNull(); // too short
-    expect(normalizeRoomCode('ABC2345')).toBeNull(); // too long
-    expect(normalizeRoomCode('ABC230')).toBeNull(); // 0 is not in the alphabet
-    expect(normalizeRoomCode('ABCDÉF')).toBeNull();
+    expect(normalizeDevRoomCode('abc234')).toBe('ABC234');
+    expect(normalizeDevRoomCode(' ab-c 2-34 ')).toBe('ABC234');
+    expect(normalizeDevRoomCode('ABC23')).toBeNull(); // too short
+    expect(normalizeDevRoomCode('ABC2345')).toBeNull(); // too long
+    expect(normalizeDevRoomCode('ABC230')).toBeNull(); // 0 is not in the alphabet
+    expect(normalizeDevRoomCode('ABCDÉF')).toBeNull();
   });
 });

@@ -200,6 +200,8 @@ const ICONS = {
   ),
   /** A picker that opens a list (the country). */
   chevronDown: <Path d="M6 9l6 6 6-6" />,
+  /** "צריך לעדכן את האפליקציה" (rooms mockups, App · Update required): an arrow up. */
+  arrowUp: <Path d="M12 19V5M5 12l7-7 7 7" />,
   /** "הזמן חברים" (the leaderboard's friends tab, D27). */
   share: (
     <>
@@ -294,6 +296,58 @@ const ICONS = {
       <Path d="M13 19l6-6M16 16l4 4M19 21l2-2" />
       <Path d="M14.5 6.5L18 3h3v3l-3.5 3.5" />
       <Path d="M5 14l4 4M7 17l-3 3M3 19l2 2" />
+    </>
+  ),
+  /** The code keypad's delete key (rooms spec 3.2): a key cap pointing left, always (the keypad is LTR). */
+  backspace: (
+    <>
+      <Path d="M8 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8l-6-7z" />
+      <Path d="M11 9l6 6M17 9l-6 6" />
+    </>
+  ),
+  /** "מלא" in "חדרים שהייתי בהם" (rooms spec 8.8): two people. */
+  users: (
+    <>
+      <Circle cx="9" cy="8" r="3.5" />
+      <Path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <Path d="M15.5 4.7a3.5 3.5 0 0 1 0 6.6M17.5 14.2A6.5 6.5 0 0 1 21.5 20" />
+    </>
+  ),
+  /** A row's more actions ("הסר מהרשימה", rooms spec 8.8): three dots. */
+  dots: (
+    <>
+      <Circle cx="5" cy="12" r="1.2" />
+      <Circle cx="12" cy="12" r="1.2" />
+      <Circle cx="19" cy="12" r="1.2" />
+    </>
+  ),
+  /** "כנס לחדר", "החדר שלי" (rooms spec 17.3): an open door in its frame. */
+  door: (
+    <>
+      <Path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" />
+      <Path d="M6 3l7 2v16" />
+      <Circle cx="11" cy="13" r="0.8" />
+    </>
+  ),
+  /** A locked room (rooms spec 5.1, 17.5): the door shut, unlike the padlock of "פרטי". */
+  doorClosed: (
+    <>
+      <Path d="M4 21h16M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17" />
+      <Path d="M14 12h1" />
+    </>
+  ),
+  /** A public room, or a guest in from the list (rooms spec 17.1): a globe. */
+  globe: (
+    <>
+      <Circle cx="12" cy="12" r="9" />
+      <Path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>
+  ),
+  /** "העתק" (the room's code, rooms spec 17.5): two sheets. */
+  copy: (
+    <>
+      <Rect x="9" y="9" width="12" height="12" rx="2" />
+      <Path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
     </>
   ),
   /** An open gate ("פרק 5 פתוח"): the lock with its shackle up. */

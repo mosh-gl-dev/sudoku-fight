@@ -1,4 +1,4 @@
-import { roomAppLink, roomLink } from '@sudoku-fight/protocol';
+import { roomCodeAppLink as roomAppLink, roomCodeLink as roomLink } from '@sudoku-fight/protocol';
 
 import { redirectSystemPath } from '../../../app/+native-intent';
 import { useToast } from '../../components/ui/toastStore';
@@ -37,26 +37,26 @@ beforeEach(async () => {
 });
 
 describe('a room link at the start', () => {
-  it("https://<this app's server>/r/123456 and sudokufight://room/123456: into /room/123456", () => {
-    expect(redirectSystemPath({ path: roomLink(STAGING, '123456'), initial: true })).toBe('/room/123456');
-    expect(pendingInviteCode()).toBe('123456');
-    expect(redirectSystemPath({ path: roomAppLink('654321'), initial: true })).toBe('/room/654321');
-    expect(pendingInviteCode()).toBe('654321');
+  it("https://<this app's server>/r/K7M4QX and sudokufight://room/k7m4qx: into /room/K7M4QX", () => {
+    expect(redirectSystemPath({ path: roomLink(STAGING, 'K7M4QX'), initial: true })).toBe('/room/K7M4QX');
+    expect(pendingInviteCode()).toBe('K7M4QX');
+    expect(redirectSystemPath({ path: roomAppLink('C5D8G2'), initial: true })).toBe('/room/C5D8G2');
+    expect(pendingInviteCode()).toBe('C5D8G2');
     // Nothing to ask at a start: the room's route goes in (through the sign-in first, when there is one).
     expect(usePendingInvite.getState().arrival).toBeNull();
   });
 
   it('friends_link_open {signedIn}, never the code', () => {
-    redirectSystemPath({ path: roomLink(STAGING, '123456'), initial: true });
+    redirectSystemPath({ path: roomLink(STAGING, 'K7M4QX'), initial: true });
     expect(linkOpens()).toEqual([['friends_link_open', { signedIn: true }]]);
     useAuth.setState({ status: 'signedOut' });
-    redirectSystemPath({ path: roomLink(STAGING, '123456'), initial: true });
+    redirectSystemPath({ path: roomLink(STAGING, 'K7M4QX'), initial: true });
     expect(linkOpens()[1]).toEqual(['friends_link_open', { signedIn: false }]);
   });
 
   it('while the sign-in still loads, friends_link_open waits for it', () => {
     useAuth.setState({ status: 'loading' });
-    redirectSystemPath({ path: roomAppLink('123456'), initial: true });
+    redirectSystemPath({ path: roomAppLink('K7M4QX'), initial: true });
     expect(linkOpens()).toEqual([]);
     useAuth.setState({ status: 'loading' });
     expect(linkOpens()).toEqual([]);
@@ -67,8 +67,8 @@ describe('a room link at the start', () => {
   });
 
   it('another server\'s link, or a bad code: Home, and "הקישור לא תקין"', () => {
-    expect(redirectSystemPath({ path: 'https://evil.example/r/123456', initial: true })).toBe('/');
-    expect(redirectSystemPath({ path: `https://${STAGING}/r/12345`, initial: true })).toBe('/');
+    expect(redirectSystemPath({ path: 'https://evil.example/r/K7M4QX', initial: true })).toBe('/');
+    expect(redirectSystemPath({ path: `https://${STAGING}/r/K7M4Q`, initial: true })).toBe('/');
     expect(redirectSystemPath({ path: 'sudokufight://room/abc', initial: true })).toBe('/');
     expect(toasts()).toEqual(['הקישור לא תקין', 'הקישור לא תקין', 'הקישור לא תקין']);
     expect(pendingInviteCode()).toBeNull();
@@ -76,16 +76,33 @@ describe('a room link at the start', () => {
   });
 });
 
+describe('M11: a link of before the permanent room (six digits, rooms spec 3.5)', () => {
+  it('"הצטרף עם קוד" with its own line, no invite kept, no call; while running too', () => {
+    expect(redirectSystemPath({ path: `https://${STAGING}/r/123456`, initial: true })).toBe(
+      '/friends/join?old=1',
+    );
+    // While the app runs, each with its own `n`: a "הצטרף עם קוד" already shown starts over with the line.
+    const first = redirectSystemPath({ path: 'sudokufight://room/654321', initial: false });
+    const second = redirectSystemPath({ path: `https://${STAGING}/r/123456`, initial: false });
+    expect(first).toMatch(/^\/friends\/join\?old=1&n=\d+$/);
+    expect(second).toMatch(/^\/friends\/join\?old=1&n=\d+$/);
+    expect(second).not.toBe(first);
+    expect(pendingInviteCode()).toBeNull();
+    expect(usePendingInvite.getState().arrival).toBeNull();
+    expect(toasts()).toEqual([]);
+  });
+});
+
 describe('a room link while the app runs', () => {
   it('stays where it is; InviteLinkPrompt goes in, or asks first', () => {
-    expect(redirectSystemPath({ path: roomLink(STAGING, '123456'), initial: false })).toBeNull();
-    expect(pendingInviteCode()).toBe('123456');
-    expect(usePendingInvite.getState().arrival).toMatchObject({ code: '123456' });
+    expect(redirectSystemPath({ path: roomLink(STAGING, 'K7M4QX'), initial: false })).toBeNull();
+    expect(pendingInviteCode()).toBe('K7M4QX');
+    expect(usePendingInvite.getState().arrival).toMatchObject({ code: 'K7M4QX' });
     expect(linkOpens()).toHaveLength(1);
   });
 
   it('a bad one never ends what is on screen (a game): "הקישור לא תקין" only', () => {
-    expect(redirectSystemPath({ path: 'https://evil.example/r/123456', initial: false })).toBeNull();
+    expect(redirectSystemPath({ path: 'https://evil.example/r/K7M4QX', initial: false })).toBeNull();
     expect(toasts()).toEqual(['הקישור לא תקין']);
     expect(usePendingInvite.getState().arrival).toBeNull();
   });
@@ -120,10 +137,10 @@ describe('a new root while a game runs (Android recreated the activity: density-
   it('starts on the game: from the launcher, and from the room link the activity was first opened with', () => {
     useGameStore.setState({ online: live } as unknown as Partial<GameStoreState>);
     expect(redirectSystemPath({ path: 'sudokufight:///', initial: true })).toBe('/game');
-    expect(redirectSystemPath({ path: roomAppLink('123456'), initial: true })).toBe('/game');
+    expect(redirectSystemPath({ path: roomAppLink('K7M4QX'), initial: true })).toBe('/game');
     expect(pendingInviteCode()).toBeNull();
     // A link that comes while the app runs is still a link (InviteLinkPrompt asks: "אתה באמצע משחק").
-    expect(redirectSystemPath({ path: roomAppLink('123456'), initial: false })).toBeNull();
-    expect(usePendingInvite.getState().arrival?.code).toBe('123456');
+    expect(redirectSystemPath({ path: roomAppLink('K7M4QX'), initial: false })).toBeNull();
+    expect(usePendingInvite.getState().arrival?.code).toBe('K7M4QX');
   });
 });

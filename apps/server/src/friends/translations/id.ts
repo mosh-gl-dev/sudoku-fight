@@ -32,5 +32,8 @@ export const ROOM_PAGE_TEXTS_ID: PageTexts = {
   badTitle: 'Tautan rusak · Sudoku Fight',
   badHeading: 'Tautan ini tidak lengkap',
   badText:
-    'Tautan ini tidak berisi kode room yang valid. Minta kode room (6 angka) ke teman yang mengirimnya, lalu di aplikasi: {path}.',
+    'Tautan ini tidak berisi kode room yang valid. Minta kode room (6 karakter) ke teman yang mengirimnya, lalu di aplikasi: {path}.',
+  oldTitle: 'Tautan lama · Sudoku Fight',
+  oldHeading: 'Tautan ini dari versi sebelumnya',
+  oldText: 'Tautan ini dari versi game sebelumnya. Minta tautan baru.',
 };

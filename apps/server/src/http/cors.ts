@@ -22,7 +22,7 @@ export const SAME_ORIGIN_PREFIXES = ['/admin', '/v1'] as const;
 export const SAME_ORIGIN_ALLOW = 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS';
 
 /** The path of a request target: origin-form (/a/b?x) or absolute-form (http://host/a/b), lower case. */
-function pathnameOf(url: string): string {
+export function pathnameOf(url: string): string {
   const path = url.startsWith('/') ? url : (URL.parse(url)?.pathname ?? url);
   return (path.split(/[?#]/, 1)[0] ?? '').toLowerCase();
 }

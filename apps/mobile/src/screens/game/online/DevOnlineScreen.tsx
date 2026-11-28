@@ -1,5 +1,5 @@
 import { GAME_TYPES, type GameType } from '@sudoku-fight/engine';
-import { normalizeRoomCode } from '@sudoku-fight/protocol';
+import { normalizeDevRoomCode } from '@sudoku-fight/protocol';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -19,7 +19,7 @@ export interface DevOnlineScreenProps {
   identity: () => Promise<NetIdentity>;
   /** "צור חדר": a private room of this game type for 2–4 players; the game screen shows its code. */
   onCreate: (gameType: GameType, playerCount: DevRoomPlayers) => void;
-  /** "הצטרף", with the code normalized (protocol normalizeRoomCode). */
+  /** "הצטרף", with the code normalized (protocol normalizeDevRoomCode). */
   onJoin: (code: string) => void;
   /** The online game already open, if any: its line and "חזרה למשחק". */
   current?: OnlineInfo | null;
@@ -78,7 +78,7 @@ export function DevOnlineScreen({
   }, [identity]);
 
   const join = () => {
-    const code = normalizeRoomCode(typed);
+    const code = normalizeDevRoomCode(typed);
     if (code === null) {
       setBadCode(true);
       return;

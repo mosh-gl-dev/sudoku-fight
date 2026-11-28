@@ -22,7 +22,10 @@ import { LOCALE_LOADERS, type LocaleBundle, NAMESPACES, type Namespace } from '.
  * expressions and motions, generated from packages/avatars by scripts/gen-avatar-strings.ts), moderation
  * (spec §3.5: reporting and blocking players, the blocked list, a name an admin reset, a suspended account),
  * levels (1.0.2, staged practice: the map, a stage and its result; English says "Stage", never "Level", for a
- * stage) and friends (1.0.4: the friends room, joining with a code, a room link and a pending invitation).
+ * stage), friends (1.0.4: the friends room, joining with a code, a room link and a pending invitation) and
+ * update (rooms spec §16.9: the "update required" screen of an app too old for the game server) and rooms
+ * (docs/05-ROOMS-SPEC.md, phase A1: the permanent room, joining with a code, "חדרים שהייתי בהם", the question
+ * of one place per account; Hebrew and English first, the other languages before a store build).
  *
  * Localization (docs/handoff/2026-10-23/localization/plan.md, stage 0):
  * - The languages are languages.ts (19, of which this build offers ENABLED_LANGUAGES); a missing string, and a

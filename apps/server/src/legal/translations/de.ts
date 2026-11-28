@@ -91,27 +91,48 @@ export const EVENT_DETAILS_DE: Record<TelemetryEventName, [string, string]> = {
     'Das „So wird gespielt“ einer Etappenart wird angezeigt',
     'Die Art und ob du es übersprungen hast',
   ],
-  friends_room_open: [
-    'Ein Raum zum Spielen mit Freunden wird geöffnet',
-    'Der Spieltyp und wie der Raum geöffnet wurde',
-  ],
-  friends_room_join: [
-    'Ein Versuch, dem Raum von Freunden beizutreten',
-    'Wie (mit einem Code oder einem Link) und wie es endete (Erfolg oder warum es fehlschlug)',
-  ],
   friends_invite_share: [
     'Der Link eines Raums wird geteilt',
     'Ob der Gastgeber oder ein Gast ihn geteilt hat (nicht der Code und nicht, mit wem)',
   ],
   friends_link_open: ['Ein Raumlink öffnet die App', 'Ob du angemeldet warst'],
-  friends_room_start: [
-    'Ein Spiel mit Freunden beginnt',
-    'Die Anzahl der Spieler und wie viele Sekunden du im Raum gewartet hast',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Der Bildschirm, der zum Aktualisieren der App auffordert, wird angezeigt',
+    'Die Mindestversion, die der Server verlangt',
   ],
-  friends_room_close: [
-    'Du scheidest aus einem Raum aus, bevor dessen Spiel beginnt',
-    'Der Grund, wie viele Spieler im Raum waren und wie viele Sekunden du gewartet hast',
+  room_enter: [
+    'Ein Versuch, einen Raum zu betreten',
+    'Wie (dein Raum, ein Code, ein Link, „Räume, in denen ich war“ oder die Rückkehr) und wie es endete (Erfolg oder warum es fehlschlug)',
   ],
+  room_open: ['Dein Raum öffnet sich', 'Ob er privat oder öffentlich ist'],
+  room_close: [
+    'Du bist nicht mehr in einem Raum',
+    'Der Grund, wie viele Sekunden du darin warst, wie viele Spiele du darin gespielt hast und die meisten Spieler gleichzeitig',
+  ],
+  room_game_start: [
+    'Ein Spiel in einem Raum beginnt',
+    'Die Anzahl der Spieler, wie viele am Tisch saßen und wie viele Sekunden du gewartet hast',
+  ],
+  room_game_back: [
+    'Du kehrst nach einem Spiel in den Raum zurück',
+    'Wie viele Sekunden nach dem Ende des Spiels',
+  ],
+  room_kick: [
+    'Der Raumbesitzer entfernt einen Spieler aus dem Raum oder sperrt ihn',
+    'Ob entfernt oder gesperrt, und von wo aus (nicht wer)',
+  ],
+  room_ban_lift: [
+    'Der Raumbesitzer hebt ein Entfernen oder eine Sperre auf',
+    'Ob Entfernen oder Sperre (nicht wer)',
+  ],
+  room_lock: ['Der Raumbesitzer schließt den Raum ab oder öffnet ihn', 'Abgeschlossen oder offen'],
+  room_ready: ['Du meldest dich bereit oder nicht mehr', 'An oder aus, und ob gerade ein Spiel lief'],
+  rooms_visited: [
+    'Die Liste „Räume, in denen ich war“ wird angezeigt',
+    'Wie viele Räume darauf stehen und wie viele du gerade betreten kannst',
+  ],
+  rooms_visited_remove: ['Ein Raum wird aus „Räume, in denen ich war“ entfernt', '—'],
 };
 
 const eventRows = () =>
@@ -170,7 +191,7 @@ export const PRIVACY_DE: LegalDoc = {
         {
           list: [
             '**Ranglistenspiele** (auf dem Server gespeichert): das Spielfeld, jeder Zug mit seinem Zeitpunkt, die Störungen und Reaktionen, die du gesendet hast, deine Punkte, Fehler, Platzierung, Wertung vorher und nachher und wie das Spiel endete. Daraus entstehen dein Verlauf, deine Wiederholungen und deine Statistiken.',
-            '**Spiele mit Freunden** (in einem Raum mit Code; auf dem Server gespeichert wie ein Ranglistenspiel, aber ohne Wertung): dieselben Angaben, mit Ausnahme der Wertung. Sie erscheinen in deinem Verlauf und deinen Wiederholungen, und die Spieler, mit denen du gespielt hast, erscheinen unter „Deine letzten Gegner“. Der Code des Raums, wer im Raum ist und wer daraus entfernt wurde, werden nur im Arbeitsspeicher des Servers gespeichert, bis der Raum geschlossen wird.',
+            '**Spiele mit Freunden** (in einem Raum mit Code; auf dem Server gespeichert wie ein Ranglistenspiel, aber ohne Wertung): dieselben Angaben, mit Ausnahme der Wertung. Sie erscheinen in deinem Verlauf und deinen Wiederholungen, und die Spieler, mit denen du gespielt hast, erscheinen unter „Deine letzten Gegner“. Der Code und die Einstellungen deines Raums, die Spieler, die du aus deinem Raum entfernt oder daraus gesperrt hast (bis du das aufhebst), und deine Liste „Räume, in denen ich war“ (bis zu 20 Räume, jeweils mit dem Zeitpunkt und der Art deines letzten Betretens; du kannst einen Raum daraus entfernen) werden auf dem Server gespeichert, bis du dein Konto löschst, und wer gerade in einem Raum ist, wird nur im Arbeitsspeicher des Servers gespeichert.',
             '**Wertungen, XP, Level und Erfolge.**',
             '**Welche Rätsel du gespielt hast und gegen wen:** damit du nicht immer wieder dasselbe Rätsel oder denselben Gegner bekommst.',
             '**Dein Tempo:** Am Ende jedes Ranglistenspiels ermitteln wir aus deinen Zügen deine durchschnittliche Zeit pro Zug (unter Berücksichtigung dessen, wie schwierig jedes Feld war) und speichern sie mit dem Spiel, zusammen mit der Anzahl der Züge, anhand derer sie gemessen wurde. Daraus, aus deiner Fehlerquote und aus deinen Ergebnissen gegen computergesteuerte Gegner legen wir das Tempo eines computergesteuerten Gegners fest, wenn keine Spieler verfügbar sind (siehe die [Nutzungsbedingungen](terms)). Dein Tempo wird anderen Spielern nicht angezeigt.',

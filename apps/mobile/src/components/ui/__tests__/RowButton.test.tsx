@@ -2,8 +2,8 @@ import { fireEvent, render, screen, userEvent } from '@testing-library/react-nat
 import { I18nManager, StyleSheet, type ViewStyle } from 'react-native';
 
 import i18n from '../../../i18n';
-import { color, radius, size } from '../../../theme';
-import { RowButton } from '../RowButton';
+import { color, radius, size, space } from '../../../theme';
+import { COMPACT_SUBTITLE_LINES, ROW_TITLE_LINES, RowButton } from '../RowButton';
 import { CARD_BASE } from '../tactile';
 import { directionProblems, hostStyles } from '../testing/layout';
 
@@ -106,5 +106,35 @@ describe('RowButton', () => {
     expect(screen.getByTestId('icon-chevronForward', { includeHiddenElements: true })).toHaveStyle({
       transform: [{ scaleX: -1 }],
     });
+  });
+
+  it('compact, half of a row (T10): the icon over the words, no chevron, a smaller inset, two lines each', async () => {
+    const onPress = jest.fn();
+    await render(<RowButton {...again} compact onPress={onPress} />);
+    const button = screen.getByRole('button', { name: 'עוד סיבוב, מדורג · 2 שחקנים · רגיל' });
+    expect(styleOf(button)).toMatchObject({
+      flexDirection: 'column',
+      paddingHorizontal: space[6],
+      minHeight: size.listRow,
+    });
+    expect(
+      screen.queryByTestId('icon-chevronForward', { includeHiddenElements: true }),
+    ).not.toBeOnTheScreen();
+    expect(screen.getByTestId('icon-refresh', { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByText('עוד סיבוב')).toHaveProp('numberOfLines', ROW_TITLE_LINES);
+    expect(screen.getByText('מדורג · 2 שחקנים · רגיל')).toHaveProp('numberOfLines', COMPACT_SUBTITLE_LINES);
+    expect(COMPACT_SUBTITLE_LINES).toBe(2);
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('compact and loading: the spinner beside the icon, busy', async () => {
+    await render(<RowButton {...again} compact loading />);
+    expect(screen.getByRole('button')).toBeBusy();
+  });
+
+  it('a full row keeps its one-line subtitle', async () => {
+    await render(<RowButton {...again} />);
+    expect(screen.getByText('מדורג · 2 שחקנים · רגיל')).toHaveProp('numberOfLines', 1);
   });
 });

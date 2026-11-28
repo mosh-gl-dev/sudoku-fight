@@ -1,0 +1,11 @@
+{
+  "title": "Aplikacja wymaga aktualizacji",
+  "body": "Zainstalowana wersja jest zbyt stara i nie łączy się już z serwerem gry. Aktualizacja potrwa chwilę.",
+  "versions": "Twoja wersja {{yours}} · Wymagana {{required}}",
+  "button": "Zaktualizuj w sklepie",
+  "buttonHint": "Otwiera stronę aplikacji w sklepie",
+  "storeFailed": "Nie udało się otworzyć sklepu. Otwórz go w telefonie i zaktualizuj aplikację.",
+  "noStore": "Otwórz sklep w telefonie i zaktualizuj aplikację.",
+  "practice": "Przejdź do treningu",
+  "practiceHint": "Trening działa w tej wersji; gra online wymaga aktualizacji"
+}

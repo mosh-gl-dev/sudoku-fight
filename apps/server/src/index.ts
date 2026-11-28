@@ -4,7 +4,7 @@ import path from 'node:path';
 import { cellName, ENGINE_VERSION } from '@sudoku-fight/engine';
 
 import { createAppServer } from './app';
-import { describeAdmin, describeQa, loadConfig } from './config';
+import { describeAdmin, describeAppVersion, describeQa, loadConfig } from './config';
 import { DataDirLockedError } from './db';
 import { flushReports, installProcessHandlers, reportError, setMonitor, startSentry } from './monitoring';
 
@@ -40,6 +40,8 @@ async function main(): Promise<void> {
   );
   // The QA module: whether Claude's key is set, never the key.
   console.log(`[server] ${describeQa(config.qa)}`);
+  // "The app is too old" [R46]: off unless a minimum is set (the floor here, or the admin site's own).
+  console.log(`[server] ${describeAppVersion(config.appVersion)}`);
   console.log(`[server] listening on http://localhost:${config.port} (WebSocket on the same port)`);
 }
 

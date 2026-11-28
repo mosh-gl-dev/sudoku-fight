@@ -32,5 +32,8 @@ export const ROOM_PAGE_TEXTS_PL: PageTexts = {
   badTitle: 'Nieprawidłowy link · Sudoku Fight',
   badHeading: 'Ten link jest niekompletny',
   badText:
-    'Ten link nie zawiera prawidłowego kodu pokoju. Poproś osobę, która go wysłała, o kod pokoju (6 cyfr), a potem w aplikacji: {path}.',
+    'Ten link nie zawiera prawidłowego kodu pokoju. Poproś osobę, która go wysłała, o kod pokoju (6 znaków), a potem w aplikacji: {path}.',
+  oldTitle: 'Stary link · Sudoku Fight',
+  oldHeading: 'Ten link pochodzi z wcześniejszej wersji',
+  oldText: 'Ten link pochodzi z wcześniejszej wersji gry. Poproś o nowy link.',
 };

@@ -1,9 +1,8 @@
 /**
- * Playing with friends (1.0.4; docs/handoff/2026-10-19/friends-room.md §3): the waiting room, joining with a
- * code, and their pure model. The routes (app/friends/room.tsx, app/friends/join.tsx, app/room/[code].tsx)
- * render them with net/friends.ts (friendsRooms, useFriendsRoom); the screens never touch the network.
+ * Playing with friends (1.0.4; docs/handoff/2026-10-19/friends-room.md §3): the waiting room and its pure model
+ * (app/friends/room.tsx, with net/friends.ts). LEGACY: the permanent room replaces it (docs/05-ROOMS-SPEC.md,
+ * phase A1); joining with a code moved to screens/rooms/ (step 8), and the table replaces the rest (step 9).
  */
-export { CodeInput, type CodeInputProps } from './CodeInput';
 export { FriendsCountdown, type FriendsCountdownProps } from './FriendsCountdown';
 export {
   type FriendsRoomPhase,
@@ -36,6 +35,5 @@ export {
   startModelOf,
   waitText,
 } from './friendsModel';
-export { type JoinCodeScreenProps, type JoinOutcome, JoinCodeScreen } from './JoinCodeScreen';
 export { entryFailure, type FriendsEntryState, lobbyOfView, roomScreenPhase } from './roomPhase';
 export { RoomSeatRow, type RoomSeatRowProps } from './RoomSeatRow';

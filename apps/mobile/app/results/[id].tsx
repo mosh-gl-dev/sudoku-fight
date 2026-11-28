@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { NavigationContext, NavigationRouteContext } from 'expo-router/react-navigation';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { BackHandler } from 'react-native';
@@ -11,11 +11,13 @@ import { useGameStore } from '../../src/game/gameStore';
 import i18n from '../../src/i18n';
 import { friendsRoomOfSession } from '../../src/net/friends';
 import { startAndOpen, startRankedAndOpen } from '../../src/screens/home';
-import { newGameTarget, type PlayAgain, ResultsScreen } from '../../src/screens/results';
+import { MY_ROOM_ROUTE, ROOM_TABLE_ROUTE } from '../../src/config/rooms';
+import { newGameTarget, type PlayAgain, type ResultsRoom, ResultsScreen } from '../../src/screens/results';
 import { dropWhenCovered } from '../../src/screens/results/dropWhenCovered';
 import { clearHandedResults, handedResults, loadResultsNow } from '../../src/screens/results/resultsHandoff';
 import { useStackEntered } from '../../src/screens/results/useStackEntered';
 import { crashReporter } from '../../src/services/crashlytics';
+import { roomResultsOf, useRoomStore } from '../../src/state/roomStore';
 
 /**
  * The frames the results wait (their loading state shown) before they are drawn, when they read for themselves
@@ -67,6 +69,13 @@ const goHome = () => {
  */
 const newGame = async (again: PlayAgain): Promise<boolean> => {
   const online = useGameStore.getState().online;
+  // A permanent room's game (rooms spec 9.6): "משחק חדש" is the New Game screen; the room stays until a choice
+  // there takes me out of it (9.7).
+  if (online?.roomId) {
+    leave();
+    router.replace('/modes');
+    return false;
+  }
   const target = newGameTarget(
     again,
     online ? { queueKey: online.queueKey, friendsHost: friendsRoomOfSession(online)?.isHost === true } : null,
@@ -96,8 +105,39 @@ const newGame = async (again: PlayAgain): Promise<boolean> => {
  * restart too; or of the online game that just ended. Every way back is "לבית" (UX-2): Android's back while
  * the results are the screen shown, and no iOS swipe back into the flow behind them.
  */
+/**
+ * A room game's results (rooms spec 9.6 [R17]): "חזרה לחדר" while the room is on, else why not ("החדר נסגר", "בעל
+ * החדר הוציא אותך מהחדר.") over "לחדר שלי". Null for any other game. The room's id is the game's, taken as the
+ * screen opens (the store lets go of the game later).
+ */
+function useRoomResults(id: string): ResultsRoom | null {
+  const [roomId] = useState(() => {
+    const online = useGameStore.getState().online;
+    return online?.id === id ? online.roomId : null;
+  });
+  const out = roomResultsOf(useRoomStore(), roomId);
+  if (!out) return null;
+  if (out.kind === 'closed') return { kind: 'closed', kicked: out.reason === 'kicked' };
+  return out;
+}
+
+/**
+ * "חזרה לחדר" (the table), or "לחדר שלי" (my own room, entered as the table opens). The closed note ("החדר נסגר")
+ * is acknowledged by the table as it opens, once these results are gone: never on the screen that goes, in the
+ * moment it goes (components/ui/afterExit.ts).
+ */
+const toRoom = (room: ResultsRoom) => {
+  leave();
+  if (room.kind === 'backToRoom') {
+    router.replace(ROOM_TABLE_ROUTE as Href);
+    return;
+  }
+  router.replace(MY_ROOM_ROUTE as unknown as Href);
+};
+
 export default function ResultsRoute() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
+  const room = useRoomResults(id);
   // Just played here (the store still holds it): a full board, or a win, gets its fanfare.
   const [celebrate] = useState(() => {
     const { session, online } = useGameStore.getState();
@@ -153,6 +193,8 @@ export default function ResultsRoute() {
       celebrate={celebrate}
       onNewGame={onNewGame}
       onHome={goHome}
+      room={room}
+      onRoom={room ? () => toRoom(room) : undefined}
     />
   );
 }

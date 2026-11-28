@@ -1,0 +1,11 @@
+{
+  "title": "Aplikasi perlu diperbarui",
+  "body": "Versi yang terpasang di ponselmu sudah terlalu lama dan tidak bisa lagi terhubung ke server permainan. Pembaruannya cepat.",
+  "versions": "Versimu {{yours}} · Diperlukan {{required}}",
+  "button": "Perbarui aplikasi",
+  "buttonHint": "Membuka halaman aplikasi di toko aplikasi",
+  "storeFailed": "Toko aplikasi tidak bisa dibuka. Buka sendiri di ponselmu, lalu perbarui aplikasinya.",
+  "noStore": "Buka toko aplikasi di ponselmu, lalu perbarui aplikasinya.",
+  "practice": "Lanjut berlatih",
+  "practiceHint": "Latihan tetap bisa di versi ini; bermain online memerlukan pembaruan"
+}

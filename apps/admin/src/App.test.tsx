@@ -168,6 +168,7 @@ describe('language', () => {
       ['Games', '#/games'],
       ['Rooms', '#/rooms'],
       ['Stealth bot', '#/stealth'],
+      ['Minimum version', '#/app-version'],
       ['Screens', '#/screens'],
       ['Stages', '#/levels'],
       ['Reports', '#/reports'],

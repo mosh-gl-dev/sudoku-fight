@@ -66,8 +66,8 @@ describe('createRoom: "צור חדר"', () => {
     await entry.session.ready;
     await elapse(tables[0]!, 50);
     expect(rooms.room()).toMatchObject({ phase: 'lobby', code: FCODE, isHost: true });
-    // Never a code or an id in the analytics.
-    expect(tracked).toEqual([{ name: 'friends_room_open', props: { gameType: 'normal', via: 'create' } }]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(tracked).toEqual([]);
   });
 
   it('the default game type is "רגיל"; a double tap opens one room', async () => {
@@ -118,7 +118,7 @@ describe('createRoom: "צור חדר"', () => {
 });
 
 describe('joinByCode: "הצטרף עם קוד" and a link', () => {
-  it('takes a seat by the code as typed; friends_room_join once the seat is taken', async () => {
+  it('takes a seat by the code as typed; no friends_room_join (closed by A1)', async () => {
     const table = new FakeFriendsTable({ host: false });
     const { rooms, api, tracked } = setup({ tables: [table] });
     const entry = await rooms.joinByCode('123 456');
@@ -128,7 +128,8 @@ describe('joinByCode: "הצטרף עם קוד" and a link', () => {
     ]);
     if (!entry.ok) return;
     await entry.session.ready;
-    expect(tracked).toEqual([{ name: 'friends_room_join', props: { via: 'code', result: 'ok' } }]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(tracked).toEqual([]);
     await elapse(table, 50);
     expect(rooms.room()).toMatchObject({ phase: 'lobby', isHost: false, hostId: DANA });
   });
@@ -144,18 +145,15 @@ describe('joinByCode: "הצטרף עם קוד" and a link', () => {
     expect(tracked).toEqual([]);
   });
 
-  it('a refusal: its code, and friends_room_join says it (a link’s too)', async () => {
+  it('a refusal: its code (a link’s too); no friends_room_join (closed by A1)', async () => {
     const { rooms, api, tracked } = setup();
     expect(await rooms.joinByCode('654321', 'link')).toMatchObject({ ok: false, problem: 'notFound' });
     api.refuse = new RoomsApiError('cantJoin', 403);
     expect(await rooms.joinByCode('123456')).toMatchObject({ ok: false, problem: 'cantJoin' });
     api.refuse = new RoomsApiError('notAvailable', 404);
     expect(await rooms.joinByCode('123456')).toMatchObject({ ok: false, problem: 'notAvailable' });
-    expect(tracked).toEqual([
-      { name: 'friends_room_join', props: { via: 'link', result: 'notFound' } },
-      { name: 'friends_room_join', props: { via: 'code', result: 'cantJoin' } },
-      { name: 'friends_room_join', props: { via: 'code', result: 'notAvailable' } },
-    ]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(tracked).toEqual([]);
   });
 
   it('a ticket refused at the door (removed meanwhile): the join counts what the room said', async () => {
@@ -165,7 +163,8 @@ describe('joinByCode: "הצטרף עם קוד" and a link', () => {
     const entry = await rooms.joinByCode(FCODE);
     if (!entry.ok) throw new Error('the route gave a ticket');
     await entry.session.ready;
-    expect(tracked).toEqual([{ name: 'friends_room_join', props: { via: 'code', result: 'kicked' } }]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(tracked).toEqual([]);
     expect(rooms.room()?.closed).toMatchObject({ closeReason: 'refused', problem: 'kicked' });
   });
 
@@ -288,7 +287,7 @@ describe('the host’s commands, leaving, sharing', () => {
     ]);
   });
 
-  it('"יציאה מהחדר": the seat is freed (a goodbye), the store holds nothing, friends_room_close says left', async () => {
+  it('"יציאה מהחדר": the seat is freed (a goodbye), the store holds nothing; no friends_room_close (A1)', async () => {
     const table = new FakeFriendsTable();
     const { rooms, useStore, sessionTracked } = setup({ tables: [table] });
     const entry = await rooms.createRoom();
@@ -299,9 +298,8 @@ describe('the host’s commands, leaving, sharing', () => {
     expect(table.room.left).toBe(true);
     expect(useStore.getState().online).toBeNull();
     expect(rooms.current()).toBeNull();
-    expect(sessionTracked).toEqual([
-      { name: 'friends_room_close', props: { reason: 'left', players: 1, waitedSec: 0 } },
-    ]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(sessionTracked).toEqual([]);
     rooms.leave(); // nothing more
   });
 
@@ -314,7 +312,8 @@ describe('the host’s commands, leaving, sharing', () => {
     await entry.session.ready;
     await elapse(host, 50);
     a.rooms.shared();
-    expect(a.tracked.slice(1)).toEqual([{ name: 'friends_invite_share', props: { by: 'host' } }]);
+    // (No friends_room_open before it: closed by A1, rooms spec §18.1.)
+    expect(a.tracked).toEqual([{ name: 'friends_invite_share', props: { by: 'host' } }]);
 
     const guest = new FakeFriendsTable({ host: false });
     const b = setup({ tables: [guest] });

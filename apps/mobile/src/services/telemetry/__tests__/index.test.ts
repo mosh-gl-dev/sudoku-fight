@@ -18,6 +18,13 @@ jest.mock('../client', () => ({
 }));
 jest.mock('../ids', () => ({ getInstallId: async () => INSTALL_ID, uuidV4: () => 'an-id' }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '0.1.0' } } }));
+// The installed app's version (config/appVersion.ts reads it first): a test says what it is, null for none.
+const mockNative: { version: string | null } = { version: null };
+jest.mock('expo-application', () => ({
+  get nativeApplicationVersion() {
+    return mockNative.version;
+  },
+}));
 
 type Index = typeof import('..');
 const load = (): Index => {
@@ -30,6 +37,7 @@ const load = (): Index => {
 
 const realOS = Platform.OS;
 afterEach(() => {
+  mockNative.version = null;
   mockMade.length = 0;
   Object.defineProperty(Platform, 'OS', { value: realOS, configurable: true });
 });
@@ -47,6 +55,16 @@ describe('the app telemetry', () => {
     // The sign-in's ID token (auth/authStore signedInIdToken): nobody is signed in here.
     expect(deps.idToken).toBeDefined();
     expect(await deps.idToken!()).toBeNull();
+  });
+
+  it('the version is the one the game server is told on every request: the installed app’s first', async () => {
+    // The verifier's correction 2 (rooms phase 0): the batches' appVersion and the X-App-Version header have one
+    // source (config/appVersion.ts ownAppVersion), so the admin site's installs-by-version and the version gate
+    // speak of the same number for the same phone.
+    mockNative.version = '1.2.0';
+    const { telemetry } = load();
+    telemetry();
+    expect((await mockMade[0]!.deps.meta()).appVersion).toBe('1.2.0');
   });
 
   it('startTelemetry starts it', () => {

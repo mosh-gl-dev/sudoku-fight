@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import ResultsRoute from '../../../../app/results/[id]';
+import { MY_ROOM_ROUTE } from '../../../config/rooms';
 import { useGameStore } from '../../../game/gameStore';
 import i18n from '../../../i18n';
 import { elapse } from '../../../net/testing/fakeServer';
+import { useRoomStore } from '../../../state/roomStore';
 import { useSettings } from '../../../state/settings';
 import { liveOnlineSession, OPP } from '../../game/testing/online';
 import { loadOnlineResults } from '../resultsModel';
@@ -27,7 +29,7 @@ jest.mock('../../../services/analytics', () => ({ track: jest.fn() }));
 jest.mock('../../../game/storage', () => ({ practiceStorageOrNull: jest.fn(() => Promise.resolve(null)) }));
 
 const { router, useLocalSearchParams } = jest.requireMock<{
-  router: { dismissTo: jest.Mock };
+  router: { dismissTo: jest.Mock; replace: jest.Mock };
   useLocalSearchParams: jest.Mock;
 }>('expo-router');
 
@@ -161,5 +163,27 @@ describe('/results/[id] after an online game', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'לבית' }));
     expect(router.dismissTo).toHaveBeenLastCalledWith('/');
     expect(useGameStore.getState().online).toBeNull();
+  });
+
+  // 28.11.2026, a blank screen after "למסך הבית" (components/ui/afterExit.ts): the results read the room store, so
+  // acknowledging the closed note here would change them as they go. The table acknowledges it once they are gone.
+  it('a room’s game, taken out: "לחדר שלי" opens my room and leaves the closed note to the table', async () => {
+    const game = await wonByAbandonment();
+    Object.defineProperty(game.session, 'roomId', { value: 'room-dana', configurable: true });
+    useGameStore.setState({ online: game.session, session: null });
+    useRoomStore.setState({ closed: { reason: 'kicked', roomId: 'room-dana', duringGame: true, seq: 7 } });
+    useLocalSearchParams.mockReturnValue({ id: 'online-1' });
+    const noteAtReplace: boolean[] = [];
+    router.replace.mockImplementationOnce(() => noteAtReplace.push(useRoomStore.getState().closed !== null));
+
+    await render(<ResultsRoute />);
+    await settle();
+    expect(screen.getByTestId('results-room-line')).toHaveTextContent('בעל החדר הוציא אותך מהחדר.');
+    await fireEvent.press(screen.getByTestId('results-my-room'));
+    await settle();
+    expect(router.replace).toHaveBeenCalledWith(MY_ROOM_ROUTE);
+    expect(noteAtReplace).toEqual([true]);
+    expect(useRoomStore.getState().closed).toMatchObject({ seq: 7 });
+    await act(async () => useRoomStore.getState().reset());
   });
 });

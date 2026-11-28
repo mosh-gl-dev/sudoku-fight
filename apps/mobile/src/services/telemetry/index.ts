@@ -1,9 +1,10 @@
 import { TELEMETRY_PATH } from '@sudoku-fight/protocol';
-import Constants from 'expo-constants';
 import { AppState, Platform } from 'react-native';
 
 import { signedInIdToken } from '../../auth/authStore';
+import { ownAppVersion } from '../../config/appVersion';
 import { httpBaseUrl } from '../../config/server';
+import { appFetch } from '../../net/appFetch';
 import { cleanAppVersion, platformOf } from './batching';
 import { createTelemetryClient, type TelemetryClient, type TelemetryClientDeps } from './client';
 import { getInstallId, uuidV4 } from './ids';
@@ -42,12 +43,15 @@ function deviceDeps(): TelemetryClientDeps {
     meta: async () => {
       const platform = platformOf(Platform.OS);
       if (platform === null) throw new Error(`no telemetry on ${Platform.OS}`);
-      const appVersion = cleanAppVersion(Constants.expoConfig?.version);
+      // The same version the game server is told on every request (X-App-Version, config/appVersion.ts): the
+      // admin site's installs-by-version and the version gate then speak of one number for one phone.
+      const appVersion = cleanAppVersion(ownAppVersion());
       return { installId: await getInstallId(), platform, appVersion };
     },
     // Signed in: the batches carry the ID token, so the server links them to the account (stage 8).
     idToken: signedInIdToken,
-    fetch: (url, init) => fetch(url, init),
+    // POST /v1/events is never refused for an old app (protocol appVersion.ts): `app_update_required` arrives.
+    fetch: appFetch,
     now: () => Date.now(),
     random: () => Math.random(),
     timers: {

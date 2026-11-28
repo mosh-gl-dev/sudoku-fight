@@ -28,5 +28,5 @@ export {
   scoreCountsOf,
   sessionResultsModel,
 } from './resultsModel';
-export { ResultsScreen, type ResultsScreenProps } from './ResultsScreen';
+export { ResultsScreen, type ResultsRoom, type ResultsScreenProps } from './ResultsScreen';
 export { AwardsSection, OpponentsSection, RankingSection, RatingSection } from './ResultsVersus';

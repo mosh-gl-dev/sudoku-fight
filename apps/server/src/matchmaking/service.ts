@@ -434,6 +434,30 @@ export class MatchmakingService implements RankedRooms {
     return this.playing.has(userId);
   }
 
+  /**
+   * Permanent rooms (rooms spec 9.7: one place per account): 'queue' while the account searches, 'rankedGame'
+   * from "found" (leaving then is abandonment [D32]) until its game is over; null otherwise.
+   */
+  placeOf(userId: string): 'queue' | 'rankedGame' | null {
+    if (this.playing.has(userId)) return 'rankedGame';
+    const entry = this.entries.get(userId);
+    if (entry === undefined) return null;
+    return entry.phase === 'matched' ? 'rankedGame' : 'queue';
+  }
+
+  /**
+   * Permanent rooms (9.7): the account entered a room with `leaveRoom`, so its search ends, as a "cancel"
+   * would (the app hears `cancelled`). A match already found is never undone [D32].
+   */
+  leaveQueue(userId: string): void {
+    const entry = this.entries.get(userId);
+    if (!entry || entry.phase === 'matched') return;
+    this.dropFromQueue(entry);
+    entry.session?.send({ type: 'cancelled' });
+    this.forget(entry);
+    entry.session?.close();
+  }
+
   // -- the matcher's rounds ------------------------------------------------------------------------------
 
   /** One round on every queue. Runs by itself every tickMs while anyone is searching. */

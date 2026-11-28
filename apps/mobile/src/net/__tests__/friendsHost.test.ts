@@ -471,7 +471,7 @@ describe('OnlineSession in a friends room: the analytics (generation 3)', () => 
     ).toThrow(/rejoin/);
   });
 
-  it('friends_room_start at the countdown, and friends: true on game_start and game_end', async () => {
+  it('no friends_room_start (closed by A1), and friends: true on game_start and game_end', async () => {
     const table = new FakeFriendsTable({
       others: [
         { id: DANA, name: 'Dana' },
@@ -484,10 +484,11 @@ describe('OnlineSession in a friends room: the analytics (generation 3)', () => 
     await elapse(table, 90_000, 1000); // a minute and a half in the lobby
     table.countdown(3000);
     await elapse(table, 50);
-    expect(tracked).toEqual([{ name: 'friends_room_start', props: { players: 2, waitedSec: 90 } }]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(tracked).toEqual([]);
     table.startGame();
     await elapse(table, 100);
-    expect(tracked[1]).toMatchObject({
+    expect(tracked[0]).toMatchObject({
       name: 'game_start',
       props: { mode: 'ranked', players: 2, friends: true },
     });
@@ -497,20 +498,18 @@ describe('OnlineSession in a friends room: the analytics (generation 3)', () => 
       mode: 'ranked',
       friends: true,
     });
-    expect(tracked.filter((t) => t.name === 'friends_room_start')).toHaveLength(1);
-    expect(tracked.some((t) => t.name === 'friends_room_close')).toBe(false);
+    expect(tracked.map((t) => t.name)).toEqual(['game_start', 'game_end']);
   });
 
-  it('friends_room_close: left on purpose', async () => {
+  it('left on purpose: no friends_room_close (closed by A1)', async () => {
     const table = new FakeFriendsTable({ others: [{ id: DANA, name: 'Dana' }] });
     const { session, tracked } = sessionOn(table);
     await session.ready;
     await elapse(table, 30_000, 1000);
     session.close();
     expect(table.room.left).toBe(true); // a goodbye: the seat is freed at once
-    expect(tracked).toEqual([
-      { name: 'friends_room_close', props: { reason: 'left', players: 2, waitedSec: 30 } },
-    ]);
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(tracked).toEqual([]);
   });
 
   it.each([
@@ -519,17 +518,19 @@ describe('OnlineSession in a friends room: the analytics (generation 3)', () => 
     ['otherDevice', 'otherDevice'],
     ['serverRestart', 'serverRestart'],
     ['closed', 'abandoned'],
-  ] as const)('friends_room_close: roomClosed %s → %s', async (reason, expected) => {
-    const table = new FakeFriendsTable();
-    const { session, tracked } = sessionOn(table);
-    await session.ready;
-    await elapse(table, 50);
-    table.closeMe(reason);
-    await elapse(table, 100);
-    expect(tracked).toEqual([
-      { name: 'friends_room_close', props: { reason: expected, players: 1, waitedSec: 0 } },
-    ]);
-  });
+  ] as const)(
+    'roomClosed %s (%s in 1.0.4): no friends_room_close (closed by A1)',
+    async (reason, _expected) => {
+      const table = new FakeFriendsTable();
+      const { session, tracked } = sessionOn(table);
+      await session.ready;
+      await elapse(table, 50);
+      table.closeMe(reason);
+      await elapse(table, 100);
+      // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+      expect(tracked).toEqual([]);
+    },
+  );
 
   it('a retry back into a running game counts no start (it was counted), and no close', async () => {
     const table = new FakeFriendsTable();

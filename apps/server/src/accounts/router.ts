@@ -74,6 +74,8 @@ export interface AccountsRouterDeps {
   accountLimits?: AccountLimits;
   /** Default: apps/server/data/blocked-words.json. */
   blockedWords?: BlockedWords;
+  /** The permanent rooms: a deleted account's live room closes, and it leaves any other (rooms spec §16.5). */
+  rooms?: { accountDeleted(userId: string): void };
 }
 
 /**
@@ -248,6 +250,7 @@ export function createAccountsRouter({
   tokens,
   accountLimits = DEFAULT_ACCOUNT_LIMITS,
   blockedWords = defaultBlockedWords(),
+  rooms,
 }: AccountsRouterDeps): Router {
   const byIp = new RateLimiter({ ...accountLimits.perIp, now });
   const names = new RateLimiter({ ...accountLimits.names, now });
@@ -390,7 +393,7 @@ export function createAccountsRouter({
     async (_req, res) => {
       const token = requiredToken(res);
       if (!signedInRecently(token, now(), config)) return signInAgain(res, config.accountDeleteMaxAuthAgeMs);
-      const deleted = await deleteUser(db, token, now());
+      const deleted = await deleteUser(db, token, now(), rooms);
       if (!deleted)
         return send(res, 404, { error: 'notRegistered', message: 'no account (already deleted?)' });
       res.status(204).end();

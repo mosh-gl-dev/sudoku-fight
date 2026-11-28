@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { GAME_TYPES } from '@sudoku-fight/engine';
 import {
   type AdminAuditAction,
   type AdminQaRunFilter,
@@ -14,6 +15,11 @@ import {
   QA_WHO,
   REPORT_REASONS,
   REPORT_STATUSES,
+  ROOM_BAN_KINDS,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
+  ROOM_VIAS,
+  ROOM_VISIBILITIES,
   type TelemetryEventName,
   type TelemetryProps,
 } from '@sudoku-fight/protocol';
@@ -48,6 +54,8 @@ import {
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 const newId = () => randomUUID();
+/** The values of a check constraint's `in (…)` list (constants of ours, never user input). */
+const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(', '));
 
 export const PUZZLE_POOLS = ['offline', 'ranked'] as const;
 export type PuzzlePool = (typeof PUZZLE_POOLS)[number];
@@ -261,6 +269,156 @@ export const opponentHistory = pgTable(
 );
 
 // ---------------------------------------------------------------------------------------------------------
+// Permanent rooms (docs/05-ROOMS-SPEC.md v0.4 §16.5; migration 0013_rooms; the rules: src/roomsPermanent)
+
+/** Why a code left its room for good (room_codes_retired.reason): a rotation (phase A2), or a deleted account. */
+export const ROOM_CODE_RETIRE_REASONS = ['rotated', 'deleted'] as const;
+export type RoomCodeRetireReason = (typeof ROOM_CODE_RETIRE_REASONS)[number];
+
+/**
+ * One permanent room per account [R1], made on its owner's first entry (POST /v1/rooms/mine/enter), never on
+ * registration. `id` is a random uuid that is never shown; `code` is the 6-character key the owner shares
+ * [R3], canonical (upper case, no space), unique among the rooms; a code that left a room (room_codes_retired)
+ * is not drawn again for ROOM_RULES.codeRetireMs. The columns of later phases ((A2) tagline, (B) visibility,
+ * gate, settled_only, language, (C1) voice_enabled) are here with their defaults, so those phases need no
+ * change to this table; A1 code neither reads nor writes them (an A1 room is always 'private').
+ */
+export const rooms = pgTable(
+  'rooms',
+  {
+    id: text('id').primaryKey().$defaultFn(newId),
+    ownerId: text('owner_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    code: text('code').notNull().unique(),
+    /** (B) 'private' | 'public'; A1 never writes 'public'. Kept from session to session [R42]. */
+    visibility: text('visibility', { enum: ROOM_VISIBILITIES }).notNull().default('private'),
+    /** The game type the owner picked last [D82]; a room command (setGameType) in A1. */
+    gameType: text('game_type').notNull().default('normal'),
+    /** (B) The rating gate by game type [R10]: { fast?: {min?, max?}, normal?: …, hard?: … }. */
+    gate: jsonb('gate').$type<Record<string, unknown>>().notNull().default({}),
+    /** (B) "רק שחקנים עם דירוג קבוע" [R11]. */
+    settledOnly: boolean('settled_only').notNull().default(false),
+    /** (A2) One of ROOM_TAGLINES [R4]; null: none. */
+    tagline: text('tagline'),
+    /** (B) [R25]. */
+    language: text('language'),
+    /** (C1) [R32]. */
+    voiceEnabled: boolean('voice_enabled').notNull().default(true),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+    /** When a session last opened (the owner came in). */
+    lastOpenedAt: timestamptz('last_opened_at'),
+  },
+  (t) => [
+    // Canonical: 6 symbols of the alphabet (the letter-and-digit rule is the allocation's, roomsPermanent/codes.ts).
+    check(
+      'rooms_code_check',
+      sql`${t.code} ~ ${sql.raw(`'^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$'`)}`,
+    ),
+    check('rooms_visibility_check', sql`${t.visibility} in (${inList(ROOM_VISIBILITIES)})`),
+    check('rooms_game_type_check', sql`${t.gameType} in (${inList(GAME_TYPES)})`),
+  ],
+);
+
+/**
+ * "הוצא מהחדר" (kind 'kick', `until` = created_at + ROOM_RULES.kickHoldMs) and "חסום מהחדר" (kind 'ban', `until`
+ * null) [R14, R67]: one row per room and player. A ban over a kick replaces it; a kick over a ban changes
+ * nothing; ROOM_RULES.maxBans counts kind 'ban' only. An expired kick refuses no one; it is deleted when the
+ * room's list is read and when that player next enters. `via`: how the player had come in (the count of
+ * [R52]). The user_id index serves the cascade of a deleted guest.
+ */
+export const roomBans = pgTable(
+  'room_bans',
+  {
+    roomId: text('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ROOM_BAN_KINDS }).notNull(),
+    until: timestamptz('until'),
+    via: text('via', { enum: ROOM_VIAS }).notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.roomId, t.userId] }),
+    index('room_bans_user_idx').on(t.userId),
+    check('room_bans_kind_check', sql`${t.kind} in (${inList(ROOM_BAN_KINDS)})`),
+    check('room_bans_via_check', sql`${t.via} in (${inList(ROOM_VIAS)})`),
+    // A kick always ends; a ban never does.
+    check('room_bans_until_check', sql`(${t.kind} = 'kick') = (${t.until} is not null)`),
+  ],
+);
+
+/**
+ * "חדרים שהייתי בהם" [R64]: one row per player and room someone else owns, with the latest entry and how it was
+ * made ('code', a link too, or 'list'; only ever goes from 'list' to 'code'). No history: not every entry, not
+ * how many, not with whom. At most ROOM_RULES.maxVisited rows per player (the upsert and the trim of the
+ * oldest run in one transaction). A kick or ban deletes the player's row of that room; a code rotation (A2)
+ * the room's 'code' rows. The room_id index serves those and the cascade of a deleted room.
+ */
+export const roomVisits = pgTable(
+  'room_visits',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roomId: text('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    via: text('via', { enum: ROOM_VIAS }).notNull(),
+    lastVisitAt: timestamptz('last_visit_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.roomId] }),
+    index('room_visits_user_last_idx').on(t.userId, t.lastVisitAt.desc()),
+    index('room_visits_room_via_idx').on(t.roomId, t.via),
+    check('room_visits_via_check', sql`${t.via} in (${inList(ROOM_VIAS)})`),
+  ],
+);
+
+/**
+ * Codes that left their room ('rotated' in A2, or the room of a deleted account): free again
+ * ROOM_RULES.codeRetireMs (180 days) after `retired_at`. The allocation treats an older row as free and
+ * deletes it in the same transaction when it draws that code: no sweep job.
+ */
+export const roomCodesRetired = pgTable(
+  'room_codes_retired',
+  {
+    code: text('code').primaryKey(),
+    retiredAt: timestamptz('retired_at').notNull(),
+    reason: text('reason', { enum: ROOM_CODE_RETIRE_REASONS }).notNull(),
+  },
+  (t) => [
+    check('room_codes_retired_reason_check', sql`${t.reason} in (${inList(ROOM_CODE_RETIRE_REASONS)})`),
+  ],
+);
+
+/**
+ * A session of a room (the owner opened it until it closed), as the admin site's history counts it: no names.
+ * `close_reason`: a RoomClosedReason, or null while open (or cut by a crash).
+ */
+export const roomSessions = pgTable(
+  'room_sessions',
+  {
+    id: text('id').primaryKey().$defaultFn(newId),
+    roomId: text('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    openedAt: timestamptz('opened_at').notNull().defaultNow(),
+    closedAt: timestamptz('closed_at'),
+    closeReason: text('close_reason'),
+    wasPublic: boolean('was_public').notNull().default(false),
+    peakMembers: integer('peak_members').notNull().default(1),
+    games: integer('games').notNull().default(0),
+  },
+  (t) => [index('room_sessions_room_opened_idx').on(t.roomId, t.openedAt.desc())],
+);
+
+// ---------------------------------------------------------------------------------------------------------
 // Games on the server (ranked; stage 7 on; friends rooms, 1.0.4)
 
 /**
@@ -293,10 +451,21 @@ export const games = pgTable(
      * at the start, from the seats' users.kind (persistence/records.ts). Never sent to an app.
      */
     stealth: boolean('stealth').notNull().default(false),
+    /**
+     * The permanent room this game was played in (rooms spec §9.4, §16.5); null for every other game, and when
+     * the room is gone (its owner's account deleted): the game stays in the history of those who played it.
+     */
+    roomId: text('room_id').references(() => rooms.id, { onDelete: 'set null' }),
+    /** The room's session was public when this game started (A1: false); null when not a room's game. */
+    roomPublic: boolean('room_public'),
   },
   (t) => [
     index('games_started_at_idx').on(t.startedAt),
     index('games_mode_started_at_idx').on(t.mode, t.startedAt),
+    // Deleting a room sets its games' room_id to null without a scan of every game.
+    index('games_room_idx')
+      .on(t.roomId)
+      .where(sql`${t.roomId} is not null`),
   ],
 );
 
@@ -496,8 +665,6 @@ export const cheatFlags = pgTable(
 
 // ---------------------------------------------------------------------------------------------------------
 // Moderation (spec §3.5: report a player, block, and the admin's two actions)
-
-const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(', '));
 
 /**
  * Reports on players (src/moderation). One open report per reporter, player and reason (the partial unique
@@ -760,3 +927,8 @@ export type AdminAuditRow = typeof adminAudit.$inferSelect;
 export type SuspendedSignIn = typeof suspendedSignIns.$inferSelect;
 export type QaRunRow = typeof qaRuns.$inferSelect;
 export type QaItemRow = typeof qaItems.$inferSelect;
+export type RoomRow = typeof rooms.$inferSelect;
+export type RoomBanRow = typeof roomBans.$inferSelect;
+export type RoomVisitRow = typeof roomVisits.$inferSelect;
+export type RoomCodeRetiredRow = typeof roomCodesRetired.$inferSelect;
+export type RoomSessionRow = typeof roomSessions.$inferSelect;

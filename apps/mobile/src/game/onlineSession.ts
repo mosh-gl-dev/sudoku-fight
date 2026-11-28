@@ -13,6 +13,7 @@ import {
   type MatchSeatReservation,
   parseQueueKey,
   type QueueKey,
+  ROOM_CLOSED_TELEMETRY_EVENTS,
 } from '@sudoku-fight/protocol';
 
 import type { OnlineError } from '../net/errors';
@@ -55,7 +56,22 @@ export type OnlineRequest =
    */
   | { kind: 'join'; code: string; gameType?: GameType; queueKey?: QueueKey }
   | { kind: 'match'; queueKey: QueueKey; matchId: string; reservation: MatchSeatReservation }
-  | FriendsRequest;
+  | FriendsRequest
+  | RoomGameRequest;
+
+/**
+ * A permanent room's game (rooms spec 16.4א, phase A1): the seat its `gameTicket` reserved in the room's game
+ * room (`roomGame`, a GameRoom: the game speaks GameRoom's messages, unchanged). Never rated, like a friends
+ * room's game (`isFriends`); the room itself goes on around it (state/roomStore.ts).
+ */
+export interface RoomGameRequest {
+  kind: 'room';
+  /** The permanent room's id (rooms.id), never its code. */
+  roomId: string;
+  reservation: MatchSeatReservation;
+  /** The room's game type, before the game says so. */
+  gameType: GameType;
+}
 
 /**
  * A friends room (1.0.4): its 6-digit code, and the seat its ticket reserved, or null to take one through
@@ -94,8 +110,16 @@ export interface FriendsSessionDeps {
   rejoin: FriendsRejoin;
 }
 
-/** The analytics an online session sends: the game's, and a friends room's (protocol telemetry.ts, gen 3). */
-export type OnlineTrackName = 'game_start' | 'game_end' | 'friends_room_start' | 'friends_room_close';
+/**
+ * The analytics an online session sends: the game's. A friends room's own two (friends_room_start,
+ * friends_room_close, generation 3) are closed by the permanent rooms (rooms spec §18.1): send() drops them.
+ */
+export type OnlineTrackName = 'game_start' | 'game_end';
+
+/** The friends room's events of 1.0.4 that phase A1 closed (protocol ROOM_CLOSED_TELEMETRY_EVENTS). */
+type ClosedTrackName = (typeof ROOM_CLOSED_TELEMETRY_EVENTS)[number];
+const isClosedTrackName = (name: string): name is ClosedTrackName =>
+  (ROOM_CLOSED_TELEMETRY_EVENTS as readonly string[]).includes(name);
 
 export type OnlineTrack = (name: OnlineTrackName, props: Record<string, string | number | boolean>) => void;
 
@@ -275,6 +299,7 @@ export class OnlineSession {
       (this.request.kind === 'friends'
         ? (this.request.gameType ?? this.request.room?.gameType)
         : undefined) ??
+      (this.request.kind === 'room' ? this.request.gameType : undefined) ??
       'fast'
     );
   }
@@ -284,7 +309,12 @@ export class OnlineSession {
    * "עוד סיבוב".
    */
   get isFriends(): boolean {
-    return this.request.kind === 'friends';
+    return this.request.kind === 'friends' || this.request.kind === 'room';
+  }
+
+  /** A permanent room's game (rooms spec 16.4א): its room's id; null for any other game. */
+  get roomId(): string | null {
+    return this.request.kind === 'room' ? this.request.roomId : null;
   }
 
   /** A friends room's 6-digit code; null for any other room. */
@@ -422,7 +452,11 @@ export class OnlineSession {
     return at == null ? 0 : Math.max(0, Math.round((this.clock.now() - at) / 1000));
   }
 
-  private send(name: OnlineTrackName, props: Record<string, string | number | boolean>): void {
+  private send(
+    name: OnlineTrackName | ClosedTrackName,
+    props: Record<string, string | number | boolean>,
+  ): void {
+    if (isClosedTrackName(name)) return;
     try {
       this.track?.(name, props);
     } catch {

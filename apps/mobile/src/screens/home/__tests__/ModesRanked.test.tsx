@@ -269,7 +269,7 @@ describe('a suspended account (spec §3.5)', () => {
       expect(button).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
       expect(button.props.accessibilityHint).toBeUndefined();
     }
-    expect(create).toHaveProp('accessibilityLabel', 'צור חדר, לא זמין: החשבון מושעה');
+    expect(create).toHaveProp('accessibilityLabel', 'כנס לחדר, לא זמין: החשבון מושעה');
     expect(join).toHaveProp('accessibilityLabel', 'הצטרף עם קוד, לא זמין: החשבון מושעה');
     // The short note over the buttons, with the lock, as on the ranked rows.
     const note = within(footer).getByTestId('suspended-friends');
@@ -289,7 +289,7 @@ describe('a suspended account (spec §3.5)', () => {
     expect(screen.getByTestId('suspended-friends')).toHaveTextContent('Account suspended');
     expect(screen.getByTestId('modes-friends-create')).toHaveProp(
       'accessibilityLabel',
-      expect.stringMatching(/^New room, /),
+      expect.stringMatching(/^My room, /),
     );
   });
 
@@ -299,7 +299,7 @@ describe('a suspended account (spec §3.5)', () => {
     await renderApp('/modes', routes);
     const create = screen.getByTestId('modes-friends-create');
     expect(create).toHaveProp('accessibilityState', { disabled: true });
-    expect(create).toHaveProp('accessibilityLabel', 'צור חדר, לא זמין: החשבון מושעה');
+    expect(create).toHaveProp('accessibilityLabel', 'כנס לחדר, לא זמין: החשבון מושעה');
     expect(screen.getByTestId('modes-friends-join')).toHaveProp('accessibilityState', { disabled: true });
     expect(within(screen.getByTestId('modes-group-friends')).getByText('החשבון מושעה')).toBeTruthy();
     expect(screen.queryByTestId('suspended-friends')).toBeNull();

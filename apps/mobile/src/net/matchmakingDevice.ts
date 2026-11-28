@@ -1,5 +1,3 @@
-import { Client } from '@colyseus/sdk';
-
 import { authDeps, useAuth } from '../auth/authStore';
 import { serverEndpoint } from '../config/server';
 import { systemClock, timeoutScheduler } from '../game/clock';
@@ -8,6 +6,7 @@ import { track } from '../services/analytics';
 import { crashReporter } from '../services/crashlytics';
 import { deviceHost } from './device';
 import { createMatchmakingConnector } from './matchmaking';
+import { createSdkClient } from './sdkClient';
 
 /**
  * The account's ID token for the matchmaking queue (registered players only): null when nobody is signed
@@ -26,7 +25,7 @@ async function rankedToken(): Promise<string | null> {
  */
 export function deviceMatchmakingDeps(): RankedDeps {
   return {
-    connector: createMatchmakingConnector({ sdk: new Client(serverEndpoint), token: rankedToken }),
+    connector: createMatchmakingConnector({ sdk: createSdkClient(serverEndpoint), token: rankedToken }),
     makeHost: deviceHost,
     clock: systemClock,
     scheduler: timeoutScheduler,

@@ -1,6 +1,8 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 
+import { APP_TOO_OLD_STATUS, type AppTooOldBody } from '@sudoku-fight/protocol';
+
 import { answerPreflight } from './cors';
 
 /**
@@ -19,6 +21,10 @@ import { answerPreflight } from './cors';
  *   No browser or app sends one; Express would only make a wrong req.hostname of it.
  * - An OPTIONS request under /admin or /v1 gets 204 without CORS headers (./cors), where Colyseus would grant
  *   any origin, with credentials.
+ * - With `appTooOld` given (createAppServer: appVersion/gate.ts), a request from an app below the minimum
+ *   version gets 426 and the protocol's AppTooOldBody here, whichever listener its path belongs to (Colyseus's
+ *   /health and /matchmake, Express's /v1). Requests only, never a WebSocket upgrade. If judging throws, the
+ *   request goes on as usual: this check must never be why a request fails.
  *
  * It wraps `server.emit`, because Colyseus adds its listener with prependListener() once the server listens:
  * a listener of ours could not run first, nor stop the others.
@@ -64,8 +70,43 @@ function refuseUpgrade(socket: Duplex): void {
   socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
 }
 
+export interface GuardOptions {
+  /**
+   * "The app is too old" (protocol appVersion.ts): the answer for this request, or null when it goes on as usual.
+   * Absent: no such check.
+   */
+  appTooOld?: (req: IncomingMessage) => AppTooOldBody | null;
+  /** Where a throw of `appTooOld` is reported (default console.error). The request goes on. */
+  onError?: (message: string, error: unknown) => void;
+}
+
+function refuseTooOld(res: ServerResponse, body: AppTooOldBody): void {
+  const text = JSON.stringify(body);
+  res.writeHead(APP_TOO_OLD_STATUS, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(text),
+    'Cache-Control': 'no-store',
+  });
+  res.end(text);
+}
+
 /** Puts the filter in front of `server`'s 'request' and 'upgrade' listeners. Returns the same server. */
-export function guardHttpServer<S extends Server>(server: S): S {
+export function guardHttpServer<S extends Server>(server: S, options: GuardOptions = {}): S {
+  const { appTooOld, onError = console.error } = options;
+  /** True when it answered. Fails open: a throw is reported, and the request goes on. */
+  const answerTooOld = (req: IncomingMessage, res: ServerResponse): boolean => {
+    if (appTooOld === undefined) return false;
+    let body: AppTooOldBody | null;
+    try {
+      body = appTooOld(req);
+    } catch (error) {
+      onError('[guard] the app version check failed; the request goes on', error);
+      return false;
+    }
+    if (body === null) return false;
+    refuseTooOld(res, body);
+    return true;
+  };
   const emit = server.emit.bind(server) as (event: string | symbol, ...args: unknown[]) => boolean;
   const guarded = (event: string | symbol, ...args: unknown[]): boolean => {
     if (event === 'request' || event === 'upgrade') {
@@ -76,6 +117,7 @@ export function guardHttpServer<S extends Server>(server: S): S {
         return true;
       }
       if (event === 'request' && answerPreflight(req, args[1] as ServerResponse)) return true;
+      if (event === 'request' && answerTooOld(req, args[1] as ServerResponse)) return true;
     }
     return emit(event, ...args);
   };

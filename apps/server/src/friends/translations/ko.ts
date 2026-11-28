@@ -30,5 +30,8 @@ export const ROOM_PAGE_TEXTS_KO: PageTexts = {
   badTitle: '잘못된 링크 · Sudoku Fight',
   badHeading: '이 링크는 완전하지 않아요',
   badText:
-    '이 링크에는 올바른 방 코드가 없어요. 링크를 보낸 친구에게 방 코드(숫자 6자리)를 물어본 다음, 앱에서 입력하세요: {path}.',
+    '이 링크에는 올바른 방 코드가 없어요. 링크를 보낸 친구에게 방 코드(6자리)를 물어본 다음, 앱에서 입력하세요: {path}.',
+  oldTitle: '이전 링크 · Sudoku Fight',
+  oldHeading: '이전 버전의 링크입니다',
+  oldText: '이 링크는 게임의 이전 버전에서 만든 링크입니다. 새 링크를 요청하세요.',
 };

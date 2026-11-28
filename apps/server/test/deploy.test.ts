@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
 
+import { isAppVersion } from '@sudoku-fight/protocol';
 import { build, type BuildOptions, type Metafile } from 'esbuild';
 
 import { DEFAULT_PORT } from '../src/config';
@@ -468,6 +469,23 @@ describe.each([
     // staging it is available; the admin switch (server_settings) still decides whether it plays.
     expect(value('STEALTH_BOT_ENABLED')).toBe(environment === 'staging' ? '"true"' : undefined);
     expect(value('STEALTH_BOT_SECRET')).toBeUndefined();
+  });
+
+  it('"the app is too old" [R46]: a floor or a store link it sets is one the server starts with', () => {
+    // Unset is the default (no floor: nobody is refused unless the admin site sets a minimum). A floor that is
+    // not three numbers is ignored at start with a warning (config.ts, fails open), so a typo here would be a
+    // floor that silently is not there: caught before a deploy.
+    for (const key of ['MIN_APP_VERSION_ANDROID', 'MIN_APP_VERSION_IOS']) {
+      const floor = value(key);
+      if (floor === undefined) continue;
+      expect({ key, floor, ok: isAppVersion(JSON.parse(floor)) }).toEqual({ key, floor, ok: true });
+    }
+    // The store link a refused app is sent to: https, or the app ignores it and uses its own.
+    for (const key of ['STORE_URL_ANDROID', 'STORE_URL_IOS']) {
+      const url = value(key);
+      if (url === undefined) continue;
+      expect({ key, url, ok: /^"https:\/\/[^\s"]+"$/.test(url) }).toEqual({ key, url, ok: true });
+    }
   });
 });
 

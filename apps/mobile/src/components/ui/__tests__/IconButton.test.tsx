@@ -60,6 +60,18 @@ describe('IconButton', () => {
     expect(styleOf(button).borderWidth).toBeUndefined();
   });
 
+  it('plain and off (copy in a locked room, T7): faded as a whole, not only a shade fainter', async () => {
+    await render(
+      <>
+        <IconButton icon="copy" accessibilityLabel="העתק" plain disabled testID="off" />
+        <IconButton icon="share" accessibilityLabel="שתף" plain testID="on" />
+      </>,
+    );
+    expect(styleOf(screen.getByTestId('off'))).toMatchObject({ opacity: tokens.opacity.disabled });
+    expect(screen.getByTestId('off')).toBeDisabled();
+    expect(styleOf(screen.getByTestId('on')).opacity).toBeUndefined();
+  });
+
   it('draws the icon at 20 in a card and 22 in a header', async () => {
     await render(
       <>

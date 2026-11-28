@@ -28,7 +28,10 @@ import {
   type LobbyPlayer,
   MATCHMAKING_ROOM_NAME,
   normalizeFriendCode,
+  normalizeRoomCode,
+  ROOM_LOBBY_NAME,
   roomAppLink,
+  roomCodeFromLink,
   roomLink,
   roomLinkPath,
   SERVER_MESSAGE_TYPES,
@@ -389,19 +392,14 @@ describe('in the room', () => {
 });
 
 describe('usage data: generation 3, no ids and no codes (§7.4)', () => {
-  const FRIENDS_EVENTS = [
-    'friends_room_open',
-    'friends_room_join',
-    'friends_invite_share',
-    'friends_link_open',
-    'friends_room_start',
-    'friends_room_close',
-  ];
+  // The four room events of 1.0.4 are closed by phase A1 (rooms spec §18.1): sharing and opening a link stay.
+  const FRIENDS_EVENTS = ['friends_invite_share', 'friends_link_open'];
 
-  it('six events of generation 3; the older ones keep theirs', () => {
+  it('two events of generation 3 since A1; the older ones keep theirs', () => {
     expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 3)).toEqual(FRIENDS_EVENTS);
     expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 2)).toHaveLength(6);
-    expect(TELEMETRY_EVENT_NAMES).toHaveLength(26);
+    // 26 until 1.2.0 added `app_update_required`; 34 since A1 closed four and added the rooms' eleven (generation 4).
+    expect(TELEMETRY_EVENT_NAMES).toHaveLength(34);
     expect(TELEMETRY_EVENT_GENERATION.game_end).toBe(1);
   });
 
@@ -417,5 +415,23 @@ describe('usage data: generation 3, no ids and no codes (§7.4)', () => {
     expect(friendsJoinResultOf('whatever')).toBe('other');
     expect(FRIENDS_CLOSE_REASONS).toContain('left');
     expect(FRIENDS_CLOSE_REASONS).toContain('abandoned');
+  });
+});
+
+describe('P10. the 1.0.4 code is an old code for the permanent room (rooms.ts)', () => {
+  it('every friends code, typed or in a link, reads oldCode, and never a new code', () => {
+    for (const code of ['123456', '000000', '999999', '012 345']) {
+      const canonical = normalizeFriendCode(code)!;
+      expect(isFriendCode(canonical)).toBe(true);
+      expect(normalizeRoomCode(code)).toEqual({ kind: 'oldCode' });
+      expect(roomCodeFromLink(roomLink('sudokufight.app', canonical), 'sudokufight.app')).toEqual({
+        kind: 'oldCode',
+      });
+      expect(roomCodeFromLink(roomAppLink(canonical))).toEqual({ kind: 'oldCode' });
+    }
+  });
+
+  it('the permanent room is another Colyseus room than the friends room', () => {
+    expect(ROOM_LOBBY_NAME).not.toBe(FRIENDS_ROOM_NAME);
   });
 });

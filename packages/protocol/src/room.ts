@@ -15,18 +15,22 @@ import type { AvatarId, CountryCode, NO_AVATAR_ID } from './account';
 /** The room's name in Colyseus: `client.create(GAME_ROOM_NAME, options)`. */
 export const GAME_ROOM_NAME = 'game';
 
-/** No 0/O or 1/I/L: a code read aloud or typed from a screenshot can't be misread. */
-export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export const ROOM_CODE_LENGTH = 6;
+/**
+ * No 0/O or 1/I/L: a code read aloud or typed from a screenshot can't be misread. A dev room's code (stage 7,
+ * outside production) is the Colyseus room's id. Named DEV_ since A1: ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH and
+ * normalizeRoomCode are the permanent room's (rooms.ts), a different alphabet with other rules.
+ */
+export const DEV_ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const DEV_ROOM_CODE_LENGTH = 6;
 
 /**
  * A code as typed (any case, spaces and dashes around or between the characters) in its canonical form, or
- * null when it can't be a room code. Clients normalise before joinById: room ids are case-sensitive.
+ * null when it can't be a dev room code. Clients normalise before joinById: room ids are case-sensitive.
  */
-export function normalizeRoomCode(input: string): string | null {
+export function normalizeDevRoomCode(input: string): string | null {
   const code = input.replace(/[\s-]/g, '').toUpperCase();
-  if (code.length !== ROOM_CODE_LENGTH) return null;
-  for (const ch of code) if (!ROOM_CODE_ALPHABET.includes(ch)) return null;
+  if (code.length !== DEV_ROOM_CODE_LENGTH) return null;
+  for (const ch of code) if (!DEV_ROOM_CODE_ALPHABET.includes(ch)) return null;
   return code;
 }
 

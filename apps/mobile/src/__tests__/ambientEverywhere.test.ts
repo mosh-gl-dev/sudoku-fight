@@ -43,6 +43,8 @@ const OPAQUE: Record<string, string> = {
   'src/screens/account/SplashScreen.tsx': 'the Splash covers the whole app while the sign-in loads',
   'src/screens/ErrorScreen.tsx':
     "the root layout's error boundary shows it in place of the layout and its layer",
+  'src/screens/update/UpdateRequiredScreen.tsx':
+    'the root layout shows "update required" in place of the whole app and its layer (rooms spec §16.9, R54)',
 };
 
 /**

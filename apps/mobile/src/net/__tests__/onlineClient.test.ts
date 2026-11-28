@@ -125,7 +125,9 @@ describe('createOnlineClient', () => {
     jest.mocked(Client).mockImplementation(() => sdk as unknown as Client);
     const endpoint = { hostname: '192.168.1.20', port: 2567, secure: false };
     const client = createOnlineClient({ endpoint, identity: async () => dev });
-    expect(Client).toHaveBeenCalledWith(endpoint);
+    // Through net/sdkClient.ts, the one place a client is made: with the app's version headers (none here: no
+    // wiring says which app this is).
+    expect(Client).toHaveBeenCalledWith(endpoint, { headers: {} });
     await client.create({});
     expect(sdk.create).toHaveBeenCalled();
   });

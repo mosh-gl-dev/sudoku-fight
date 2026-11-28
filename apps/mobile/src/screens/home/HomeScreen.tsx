@@ -1,5 +1,5 @@
 import { botLevel as botLevelInfo } from '@sudoku-fight/engine';
-import { router, useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -12,6 +12,7 @@ import { ltr } from '../../components/player';
 import { BottomNav, Button, IconButton, RowButton, useToast } from '../../components/ui';
 import { Enter } from '../../components/ui/Enter';
 import { Text } from '../../components/ui/Text';
+import { MY_ROOM_ROUTE } from '../../config/rooms';
 import { useGameStore } from '../../game/gameStore';
 import { useConnectivity, useConnectivityWatch, watchConnectionWhileShown } from '../../net/connectivity';
 import { refreshMyProgress, syncProgressNow } from '../../progress/appProgress';
@@ -22,6 +23,7 @@ import { VerifyBanner } from '../account/VerifyEmailScreen';
 import { Announcer } from '../game/connection/Announcer';
 import { SuspendedBanner } from '../moderation/SuspendedBanner';
 import { openPlayerCard } from '../player/navigation';
+import { MyRoomButton } from '../rooms/MyRoomButton';
 import { usePracticeHistory } from '../../state/practiceHistory';
 import { useProfile } from '../../state/profile';
 import { color, size, space, text, tokens } from '../../theme';
@@ -163,6 +165,8 @@ export function HomeScreen({ devLinks = __DEV__ }: HomeScreenProps) {
     againText = `${againText}${t('player:sep')}${
       suspended ? t('moderation:suspended.chip') : t('match:offline.needsConnection')
     }`;
+  // "עוד סיבוב" and "החדר שלי" side by side: two halves of one row (rooms spec 20.3).
+  const pair = again !== null && againText !== null && me !== null;
 
   const playAgain = async () => {
     if (!again || starting || againBlocked) return;
@@ -234,17 +238,34 @@ export function HomeScreen({ devLinks = __DEV__ }: HomeScreenProps) {
           />
         </Enter>
 
-        {again && againText ? (
+        {/* "עוד סיבוב" and, beside it, "החדר שלי" (rooms spec 11.2 [R20], 20.3): one row, two halves; either
+            alone takes the row. */}
+        {/* Both shown: each half in RowButton's compact layout (T10: the full row's left the words ~57 dp). */}
+        {(again && againText) || me ? (
           <Enter enabled={entrance} play={enter} delayMs={HOME_ENTRANCE.again} style={styles.again}>
-            <RowButton
-              icon="refresh"
-              title={t('again.title')}
-              subtitle={againText}
-              onPress={() => void playAgain()}
-              loading={starting}
-              disabled={againBlocked}
-              testID="play-again"
-            />
+            <View style={styles.againRow}>
+              {again && againText ? (
+                <RowButton
+                  icon="refresh"
+                  title={t('again.title')}
+                  subtitle={againText}
+                  onPress={() => void playAgain()}
+                  loading={starting}
+                  disabled={againBlocked}
+                  compact={pair}
+                  style={styles.half}
+                  testID="play-again"
+                />
+              ) : null}
+              {me ? (
+                <MyRoomButton
+                  onPress={() => router.push(MY_ROOM_ROUTE as unknown as Href)}
+                  disabled={offline || suspended}
+                  compact={pair}
+                  style={styles.half}
+                />
+              ) : null}
+            </View>
           </Enter>
         ) : null}
 
@@ -361,6 +382,8 @@ const styles = StyleSheet.create({
   offline: { marginTop: space[6] },
   play: { marginTop: HOME.ctaTop },
   again: { marginTop: HOME.rowButtonTop },
+  againRow: { flexDirection: 'row', gap: space[4] },
+  half: { flex: 1 },
   recentHeader: {
     flexDirection: 'row',
     alignItems: 'center',

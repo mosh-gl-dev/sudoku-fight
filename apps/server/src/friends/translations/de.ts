@@ -31,5 +31,8 @@ export const ROOM_PAGE_TEXTS_DE: PageTexts = {
   badTitle: 'Ungültiger Link · Sudoku Fight',
   badHeading: 'Dieser Link ist unvollständig',
   badText:
-    'Dieser Link enthält keinen gültigen Raumcode. Frag die Person, die ihn dir geschickt hat, nach dem Raumcode (6 Ziffern). Dann in der App: {path}.',
+    'Dieser Link enthält keinen gültigen Raumcode. Frag die Person, die ihn dir geschickt hat, nach dem Raumcode (6 Zeichen). Dann in der App: {path}.',
+  oldTitle: 'Alter Link · Sudoku Fight',
+  oldHeading: 'Dieser Link stammt aus einer früheren Version',
+  oldText: 'Dieser Link stammt aus einer früheren Version des Spiels. Bitte um einen neuen Link.',
 };

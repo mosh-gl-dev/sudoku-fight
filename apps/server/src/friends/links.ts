@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import {
-  FRIENDS_APP_SCHEME,
   FRIENDS_PATHS,
-  formatFriendCode,
-  normalizeFriendCode,
-  roomAppLink,
-  roomLink,
+  formatRoomCode,
+  normalizeRoomCode,
+  ROOMS_APP_SCHEME,
+  roomCodeAppLink,
+  roomCodeLink,
 } from '@sudoku-fight/protocol';
 import { type Request, type Response, Router } from 'express';
 
@@ -41,15 +41,17 @@ import { ROOM_PAGE_TEXTS_ZH_HANS } from './translations/zh-Hans';
 import { ROOM_PAGE_TEXTS_ZH_HANT } from './translations/zh-Hant';
 
 /**
- * A room's link outside the app (playing with friends, 1.0.4; docs/handoff/2026-10-19/friends-room.md §6), public:
+ * A room's link outside the app (1.0.4; friends-room.md §6; the permanent rooms of phase A1, rooms spec §3.3, §3.5),
+ * public:
  *   GET /r/:code                                → the page a link opens in a browser (no app, an old app, or
  *                                                 App Links not verified), in the browser's language
  *   GET /.well-known/assetlinks.json            → Android App Links (ANDROID_APP_LINK_SHA256), else 404
  *   GET /.well-known/apple-app-site-association → iOS universal links (IOS_APP_ID), else 404
  *
- * The page is the same for every well-formed code: it never asks whether the room exists or who is in it, so it
- * tells nobody anything and can't be used to guess codes (§6.4). A code that is not one gets a general page
- * (404). Locked down like the legal pages: no script, no external file, one inline style allowed by its hash,
+ * The page is the same for every well-formed code (6 of ROOM_CODE_ALPHABET, any case: normalizeRoomCode): it never
+ * asks whether the room exists or who is in it, so it tells nobody anything and can't be used to guess codes
+ * (§6.4). Six digits, a link of the temporary rooms of 1.0.4, get a page of their own (410: "from an earlier
+ * version", rooms spec §3.5). A code that is not one gets a general page (404). Locked down like the legal pages: no script, no external file, one inline style allowed by its hash,
  * no framing, no referrer (the code must not travel to a store in a Referer), not indexed, never cached.
  */
 
@@ -58,10 +60,10 @@ export const ANDROID_PACKAGE = 'com.mosheg.sudokufight';
 export const IOS_BUNDLE_ID = 'com.mosheg.sudokufight';
 
 /**
- * The first app version that knows rooms (friends-room.md §6.8): an older one opens `sudokufight://room/…` on
- * expo-router's "not found" screen, so the page says which version is needed.
+ * The first app version that knows the permanent rooms' codes (phase A1, rooms spec §3.5): an older one can't read
+ * a code with letters, so the page says which version is needed. A setting: change it with the release.
  */
-export const FRIENDS_MIN_APP_VERSION = '1.0.4';
+export const ROOM_LINK_MIN_APP_VERSION = '1.2.0';
 
 /** The paths an app link covers: `/r/<code>` (FRIENDS_PATHS.link). */
 export const ROOM_LINK_PATH_PREFIX = '/r/';
@@ -105,7 +107,7 @@ export function appleAppSiteAssociation(iosAppId: string): AppleAppSiteAssociati
       details: [
         {
           appIDs: [iosAppId],
-          components: [{ '/': `${ROOM_LINK_PATH_PREFIX}*`, comment: 'A room link: /r/<6 digits>' }],
+          components: [{ '/': `${ROOM_LINK_PATH_PREFIX}*`, comment: 'A room link: /r/<6 characters>' }],
         },
       ],
     },
@@ -161,9 +163,9 @@ const PDI = String.fromCodePoint(0x2069);
  * `fallbackUrl` instead of an error (developer.chrome.com/docs/android/intents).
  */
 export function intentLink(code: string, fallbackUrl: string): string {
-  const path = roomAppLink(code).slice(`${FRIENDS_APP_SCHEME}://`.length);
+  const path = roomCodeAppLink(code).slice(`${ROOMS_APP_SCHEME}://`.length);
   return (
-    `intent://${path}#Intent;scheme=${FRIENDS_APP_SCHEME};package=${ANDROID_PACKAGE};` +
+    `intent://${path}#Intent;scheme=${ROOMS_APP_SCHEME};package=${ANDROID_PACKAGE};` +
     `S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`
   );
 }
@@ -198,6 +200,10 @@ export interface PageTexts {
   badHeading: string;
   /** {path}. */
   badText: string;
+  /** A link of the temporary rooms (six digits, 1.0.4 to 1.1.0): its own page (rooms spec §3.5). */
+  oldTitle: string;
+  oldHeading: string;
+  oldText: string;
 }
 
 export const ROOM_PAGE_TEXTS: Record<LinkLang, PageTexts> = {
@@ -220,7 +226,10 @@ export const ROOM_PAGE_TEXTS: Record<LinkLang, PageTexts> = {
     privacy: 'מדיניות פרטיות',
     badTitle: 'קישור לא תקין · סודוקו פייט',
     badHeading: 'הקישור לא שלם',
-    badText: 'בקישור הזה אין קוד חדר תקין. בקשו מהחבר ששלח אותו את קוד החדר (6 ספרות), ובאפליקציה: {path}.',
+    badText: 'בקישור הזה אין קוד חדר תקין. בקשו מהחבר ששלח אותו את קוד החדר (6 תווים), ובאפליקציה: {path}.',
+    oldTitle: 'קישור ישן · סודוקו פייט',
+    oldHeading: 'הקישור הזה מגרסה קודמת',
+    oldText: 'הקישור הזה מגרסה קודמת של המשחק. בקשו קישור חדש.',
   },
   en: {
     brand: 'Sudoku Fight',
@@ -244,7 +253,10 @@ export const ROOM_PAGE_TEXTS: Record<LinkLang, PageTexts> = {
     badTitle: 'Broken link · Sudoku Fight',
     badHeading: 'This link is incomplete',
     badText:
-      'This link has no valid room code. Ask the friend who sent it for the room code (6 digits), then in the app: {path}.',
+      'This link has no valid room code. Ask the friend who sent it for the room code (6 characters), then in the app: {path}.',
+    oldTitle: 'Old link · Sudoku Fight',
+    oldHeading: 'This link is from an earlier version',
+    oldText: 'This link is from an earlier version of the game. Ask for a new link.',
   },
   ar: ROOM_PAGE_TEXTS_AR,
   es: ROOM_PAGE_TEXTS_ES,
@@ -334,8 +346,12 @@ export const ROOM_PAGE_HEADERS: Record<string, string> = {
 };
 
 export interface RoomPageInput {
-  /** The room's code (6 digits), or null for a link without a valid one: the general page. */
+  /**
+   * The room's code (canonical), or null for a link without a valid one: the general page.
+   */
   code: string | null;
+  /** A link of the earlier version (six digits): its own page, whatever `code` says (rooms spec §3.5). */
+  oldLink?: boolean;
   lang: LinkLang;
   platform: LinkPlatform;
   /** This page's own address (absolute): where Chrome comes back when the app is not installed. */
@@ -352,7 +368,7 @@ const withPath = (text: string, t: PageTexts, values: Record<string, string> = {
 
 /** The code inside a text too, in an isolate that reads left to right. */
 const withCode = (text: string, t: PageTexts, code: string, version: string): string =>
-  withPath(text, t, { code: `<bdi dir="ltr">${escapeHtml(formatFriendCode(code))}</bdi>`, version });
+  withPath(text, t, { code: `<bdi dir="ltr">${escapeHtml(formatRoomCode(code))}</bdi>`, version });
 
 interface StoreLink {
   href: string;
@@ -370,7 +386,7 @@ function storesFor({ platform, storeUrls, lang }: RoomPageInput): StoreLink[] {
 
 /** "Open in the app": Chrome's intent on Android (back to the store, or to this page, without the app). */
 function openHref(input: RoomPageInput & { code: string }): string {
-  if (input.platform !== 'android') return roomAppLink(input.code);
+  if (input.platform !== 'android') return roomCodeAppLink(input.code);
   const fallback = input.storeUrls.android ?? `${input.pageUrl}#get-app`;
   return intentLink(input.code, fallback);
 }
@@ -387,31 +403,34 @@ export function renderRoomPage(input: RoomPageInput): string {
 
   let title: string;
   let main: string[];
-  if (code === null) {
+  if (input.oldLink === true) {
+    title = escapeHtml(t.oldTitle);
+    main = [`<h1>${escapeHtml(t.oldHeading)}</h1>`, `<p>${escapeHtml(t.oldText)}</p>`];
+  } else if (code === null) {
     title = escapeHtml(t.badTitle);
     main = [`<h1>${escapeHtml(t.badHeading)}</h1>`, `<p>${withPath(t.badText, t)}</p>`];
   } else {
-    const shown = formatFriendCode(code);
+    const shown = formatRoomCode(code);
     title = escapeHtml(fill(t.title, { code: `${LRI}${shown}${PDI}` }));
     const stores = storesFor(input);
     const howTo =
       stores.length === 0
         ? [
             `<h2 id="get-app-h">${escapeHtml(t.testingHeading)}</h2>`,
-            `<p>${withCode(t.testing, t, code, FRIENDS_MIN_APP_VERSION)}</p>`,
+            `<p>${withCode(t.testing, t, code, ROOM_LINK_MIN_APP_VERSION)}</p>`,
           ]
         : [
             `<h2 id="get-app-h">${escapeHtml(t.noApp)}</h2>`,
             `<ul class="stores">${stores
               .map((s) => `<li><a href="${escapeHtml(s.href)}">${escapeHtml(s.label)}</a></li>`)
               .join('')}</ul>`,
-            `<p>${withCode(t.typeCode, t, code, FRIENDS_MIN_APP_VERSION)}</p>`,
+            `<p>${withCode(t.typeCode, t, code, ROOM_LINK_MIN_APP_VERSION)}</p>`,
           ];
     main = [
       `<h1>${escapeHtml(t.heading)}</h1>`,
       `<p class="label">${escapeHtml(t.codeLabel)}</p>`,
-      // Screen readers get the digits one by one; the eye gets "123 456", left to right (dir="ltr" isolates it:
-      // without it, Hebrew text would show "456 123").
+      // Screen readers get the characters one by one; the eye gets "K7M 4QX", left to right (dir="ltr" isolates
+      // it: without it, Hebrew text would show "4QX K7M").
       `<p class="code"><span dir="ltr" aria-hidden="true">${escapeHtml(shown)}</span>` +
         `<span class="sr">${escapeHtml(t.codeLabel)}: ${code.split('').join(' ')}</span></p>`,
       `<p><a class="button" href="${escapeHtml(openHref({ ...input, code }))}">${escapeHtml(t.open)}</a></p>`,
@@ -499,18 +518,22 @@ export function createFriendsLinksRouter({ links = NO_FRIENDS_LINKS }: FriendsLi
   router.get(FRIENDS_PATHS.appleAppSiteAssociation, (_req, res) => sendWellKnown(res, aasaBody));
 
   const page = (req: Request, res: Response, rawCode: unknown) => {
-    const code = typeof rawCode === 'string' ? normalizeFriendCode(rawCode) : null;
+    // One reading for every way in (rooms spec §3.2): /r/k7m4qx is /r/K7M4QX; six digits are an old link.
+    const reading = typeof rawCode === 'string' ? normalizeRoomCode(rawCode) : null;
+    const code = reading?.kind === 'code' ? reading.code : null;
+    const oldLink = reading?.kind === 'oldCode';
     const lang = linkLangOf(req);
     const host = req.get('host') ?? 'localhost';
-    const pageUrl = code === null ? '' : `${roomLink(`${req.protocol}://${host}`, code)}?lang=${lang}`;
+    const pageUrl = code === null ? '' : `${roomCodeLink(`${req.protocol}://${host}`, code)}?lang=${lang}`;
     res.set(ROOM_PAGE_HEADERS);
     res.set('Content-Language', lang);
     res
-      .status(code === null ? 404 : 200)
+      .status(oldLink ? 410 : code === null ? 404 : 200)
       .type('html')
       .send(
         renderRoomPage({
           code,
+          oldLink,
           lang,
           platform: platformOf(req.get('user-agent')),
           pageUrl,

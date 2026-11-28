@@ -155,7 +155,7 @@ describe('friendsDevice', () => {
       useGameStore.getState().clear();
     });
     expect(hook.result.current).toBeNull();
-    // Leaving is counted through the app's analytics (the store's default track).
-    expect(track).toHaveBeenCalledWith('friends_room_close', expect.objectContaining({ reason: 'left' }));
+    // friends_room_* are closed by the permanent rooms (rooms spec §18.1): nothing is sent.
+    expect(track).not.toHaveBeenCalledWith('friends_room_close', expect.anything());
   });
 });

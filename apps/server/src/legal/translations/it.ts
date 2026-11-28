@@ -89,27 +89,45 @@ export const EVENT_DETAILS_IT: Record<TelemetryEventName, [string, string]> = {
     'Il capitolo dietro il cancello, le stelle nel capitolo, e se il cancello si è aperto',
   ],
   level_tutorial: ['Viene mostrato il «come si gioca» di un tipo di fase', 'Il tipo, e se lo hai saltato'],
-  friends_room_open: [
-    'Viene aperta una stanza per giocare con gli amici',
-    'Il tipo di partita, e come è stata aperta la stanza',
-  ],
-  friends_room_join: [
-    'Un tentativo di entrare nella stanza di amici',
-    'Come (con un codice o un link), e com’è andata a finire (riuscito, o perché non è riuscito)',
-  ],
   friends_invite_share: [
     'Viene condiviso il link di una stanza',
     'Se l’ha condiviso l’host o un invitato (non il codice, né con chi)',
   ],
   friends_link_open: ['Il link di una stanza apre l’app', 'Se avevi effettuato l’accesso'],
-  friends_room_start: [
-    'Inizia una partita con amici',
-    'Il numero di giocatori, e quanti secondi hai aspettato nella stanza',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Viene mostrata la schermata che chiede di aggiornare l’app',
+    'La versione minima richiesta dal server',
   ],
-  friends_room_close: [
-    'Non sei più in una stanza prima che la sua partita inizi',
-    'Il motivo, quanti giocatori c’erano nella stanza, e quanti secondi hai aspettato',
+  room_enter: [
+    'Un tentativo di entrare in una stanza',
+    'Come (la tua stanza, un codice, un link, «Stanze in cui sono stato» o il ritorno) e come è finito (riuscito, o perché non è riuscito)',
   ],
+  room_open: ['La tua stanza si apre', 'Se è privata o pubblica'],
+  room_close: [
+    'Non sei più in una stanza',
+    'Il motivo, quanti secondi ci sei rimasto, quante partite ci hai giocato e il numero massimo di giocatori insieme',
+  ],
+  room_game_start: [
+    'Inizia una partita in una stanza',
+    'Il numero di giocatori, quanti erano al tavolo e quanti secondi hai aspettato',
+  ],
+  room_game_back: ['Torni nella stanza dopo una partita', 'Quanti secondi dopo la fine della partita'],
+  room_kick: [
+    'Il proprietario della stanza fa uscire un giocatore o lo blocca',
+    'Uscita o blocco, e da dove (non chi)',
+  ],
+  room_ban_lift: ['Il proprietario della stanza annulla un’uscita o un blocco', 'Uscita o blocco (non chi)'],
+  room_lock: ['Il proprietario chiude a chiave la stanza o la riapre', 'Chiusa o aperta'],
+  room_ready: [
+    'Segni che sei pronto, o lo togli',
+    'Attivo o no, e se in quel momento era in corso una partita',
+  ],
+  rooms_visited: [
+    'Viene mostrato l’elenco «Stanze in cui sono stato»',
+    'Quante stanze contiene e in quante puoi entrare ora',
+  ],
+  rooms_visited_remove: ['Una stanza viene tolta da «Stanze in cui sono stato»', '—'],
 };
 
 const eventRows = () =>
@@ -168,7 +186,7 @@ export const PRIVACY_IT: LegalDoc = {
         {
           list: [
             '**Partite classificate** (conservate sul server): la griglia, ogni mossa con i suoi tempi, i disturbi e le reazioni che hai inviato, i tuoi punti, gli errori, il piazzamento, il punteggio prima e dopo, e come è finita la partita. Formano la tua cronologia, i replay e le statistiche.',
-            '**Partite con amici** (in una stanza con un codice; conservate sul server come una partita classificata, ma senza punteggio): gli stessi dati, tranne il punteggio. Compaiono nella tua cronologia e nei replay, e i giocatori con cui hai giocato compaiono tra gli «avversari recenti». Il codice della stanza, chi è nella stanza e chi ne è stato rimosso vengono conservati solo nella memoria del server, fino alla chiusura della stanza.',
+            '**Partite con amici** (in una stanza con un codice; conservate sul server come una partita classificata, ma senza punteggio): gli stessi dati, tranne il punteggio. Compaiono nella tua cronologia e nei replay, e i giocatori con cui hai giocato compaiono tra gli «avversari recenti». Il codice e le impostazioni della tua stanza, i giocatori che hai fatto uscire dalla tua stanza o che hai bloccato (finché non lo annulli) e il tuo elenco «Stanze in cui sono stato» (fino a 20 stanze, ognuna con quando e come ci sei entrato l’ultima volta; puoi togliere una stanza dall’elenco) vengono conservati sul server finché non elimini il tuo account, e chi è in una stanza in questo momento viene conservato solo nella memoria del server.',
             '**Punteggi, XP, livello e traguardi.**',
             '**Quali griglie hai giocato, e contro chi:** così non ti capitano di continuo la stessa griglia o lo stesso avversario.',
             '**Il tuo ritmo:** alla fine di ogni partita classificata calcoliamo, in base alle tue mosse, il tuo tempo medio per mossa (tenendo conto di quanto era difficile ogni casella), e lo conserviamo con la partita, insieme al numero di mosse su cui è stato misurato. In base al ritmo, al tuo tasso di errori e ai tuoi risultati contro avversari controllati dal computer, impostiamo il ritmo di un avversario controllato dal computer quando non ci sono giocatori disponibili (vedi i [Termini di utilizzo](terms)). Il tuo ritmo non viene mostrato agli altri giocatori.',

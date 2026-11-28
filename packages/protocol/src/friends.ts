@@ -14,6 +14,15 @@ import type { MatchSeatReservation } from './matchmaking';
 import { PLAYER_ID_PATTERN } from './moderation';
 
 /**
+ * LEGACY since rooms phase A1 (docs/05-ROOMS-SPEC.md 16.2, 23.5 step 1): the permanent room (rooms.ts) replaces
+ * the temporary friends room. Its code is 6 characters with letters (ROOM_CODE_ALPHABET, normalizeRoomCode,
+ * formatRoomCode, roomCodeLink, roomCodeAppLink, roomCodeFromLink, extractRoomCode); a 1.0.4 code of six digits
+ * reads `oldCode` there. Everything below stays, unchanged, only while the server's FriendsRoom / friends
+ * service and the app's friends screens still use it (A1 steps 4, 5, 7–9); each export goes with its last
+ * caller. What stays for good: nothing the app or the server needs to read history (games.mode 'friends' and
+ * `friends: true` live in history.ts) or to answer an old app (the two retired paths answer a bare 404,
+ * rooms.ts ROOMS_RETIRED_PATHS). New code imports from rooms.ts, never from here.
+ *
  * Playing with friends (1.0.4; docs/handoff/2026-10-19/friends-room.md, D80–D89): a private waiting room with
  * a 6-digit code and a link, up to 4 players, started by its host, never rated [D81a].
  *

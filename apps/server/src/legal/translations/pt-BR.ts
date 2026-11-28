@@ -85,27 +85,48 @@ export const EVENT_DETAILS_PT_BR: Record<TelemetryEventName, [string, string]> =
     'O capítulo atrás do portão, as estrelas do capítulo e se o portão se abriu',
   ],
   level_tutorial: ['O “como jogar” de um tipo de fase é exibido', 'O tipo e se você o pulou'],
-  friends_room_open: [
-    'Uma sala para jogar com amigos é aberta',
-    'O tipo de partida e como a sala foi aberta',
-  ],
-  friends_room_join: [
-    'Uma tentativa de entrar na sala de amigos',
-    'Como (um código ou um link) e como terminou (com sucesso, ou o motivo da falha)',
-  ],
   friends_invite_share: [
     'O link de uma sala é compartilhado',
     'Se quem compartilhou foi o anfitrião ou um convidado (não o código, nem com quem)',
   ],
   friends_link_open: ['Um link de sala abre o aplicativo', 'Se você estava com a sessão iniciada'],
-  friends_room_start: [
-    'Uma partida com amigos começa',
-    'O número de jogadores e quantos segundos você esperou na sala',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'A tela que pede para atualizar o aplicativo é exibida',
+    'A versão mínima que o servidor exige',
   ],
-  friends_room_close: [
-    'Você fica fora de uma sala antes de a partida dela começar',
-    'O motivo, quantos jogadores havia na sala e quantos segundos você esperou',
+  room_enter: [
+    'Uma tentativa de entrar em uma sala',
+    'Como (sua sala, um código, um link, “Salas em que estive” ou a volta) e como terminou (sucesso, ou o motivo da falha)',
   ],
+  room_open: ['Sua sala é aberta', 'Se ela é privada ou pública'],
+  room_close: [
+    'Você sai de uma sala',
+    'O motivo, quantos segundos você ficou nela, quantas partidas jogou nela e o maior número de jogadores ao mesmo tempo',
+  ],
+  room_game_start: [
+    'Uma partida começa em uma sala',
+    'O número de jogadores, quantos estavam à mesa e quantos segundos você esperou',
+  ],
+  room_game_back: ['Você volta à sala depois de uma partida', 'Quantos segundos depois do fim da partida'],
+  room_kick: [
+    'O dono da sala tira um jogador da sala ou o bloqueia',
+    'Se tirou ou bloqueou, e de onde (não quem)',
+  ],
+  room_ban_lift: [
+    'O dono da sala desfaz uma remoção ou um bloqueio',
+    'Se foi remoção ou bloqueio (não quem)',
+  ],
+  room_lock: ['O dono tranca ou destranca a sala', 'Trancada ou aberta'],
+  room_ready: [
+    'Você marca que está pronto, ou desmarca',
+    'Marcado ou não, e se havia uma partida em andamento',
+  ],
+  rooms_visited: [
+    'A lista “Salas em que estive” é exibida',
+    'Quantas salas há nela e em quantas você pode entrar agora',
+  ],
+  rooms_visited_remove: ['Uma sala é removida de “Salas em que estive”', '—'],
 };
 
 const eventRows = () =>
@@ -164,7 +185,7 @@ export const PRIVACY_PT_BR: LegalDoc = {
         {
           list: [
             '**Partidas ranqueadas** (guardadas no servidor): o tabuleiro, cada jogada com o seu tempo, as interferências e as reações que você enviou, sua pontuação, seus erros, sua colocação, seu rating antes e depois, e como a partida terminou. Com elas se formam o seu histórico, os seus replays e as suas estatísticas.',
-            '**Partidas com amigos** (em uma sala com código; guardadas no servidor como uma partida ranqueada, mas sem rating): os mesmos dados, exceto o rating. Elas aparecem no seu histórico e nos seus replays, e os jogadores com quem você jogou aparecem em “adversários recentes”. O código da sala, quem está nela e quem foi retirado dela ficam guardados apenas na memória do servidor, até a sala ser fechada.',
+            '**Partidas com amigos** (em uma sala com código; guardadas no servidor como uma partida ranqueada, mas sem rating): os mesmos dados, exceto o rating. Elas aparecem no seu histórico e nos seus replays, e os jogadores com quem você jogou aparecem em “adversários recentes”. O código e as configurações da sua sala, os jogadores que você tirou da sua sala ou bloqueou nela (até você desfazer isso) e a sua lista “Salas em que estive” (até 20 salas, cada uma com quando e como você entrou nela pela última vez; você pode remover uma sala dela) ficam guardados no servidor até você excluir sua conta, e quem está em uma sala neste momento fica guardado apenas na memória do servidor.',
             '**Ratings, XP, nível e conquistas.**',
             '**Quais tabuleiros você jogou, e contra quem:** para que você não receba o mesmo tabuleiro ou o mesmo adversário repetidas vezes.',
             '**Seu ritmo:** ao final de cada partida ranqueada, calculamos, a partir das suas jogadas, o seu tempo médio por jogada (levando em conta a dificuldade de cada célula) e o guardamos com a partida, junto com o número de jogadas em que ele foi medido. A partir dele, da sua taxa de erros e dos seus resultados contra adversários controlados por computador, definimos o ritmo de um adversário controlado por computador quando não há jogadores disponíveis (veja os [Termos de uso](terms)). Seu ritmo não é mostrado a outros jogadores.',

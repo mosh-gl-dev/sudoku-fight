@@ -2,7 +2,7 @@ import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Insets, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { color, radius, size } from '../../theme';
+import { color, radius, size, tokens } from '../../theme';
 import { Icon, type IconName } from '../Icon';
 import { Spinner } from './Spinner';
 import { TactileSurface } from './tactile';
@@ -80,7 +80,13 @@ export function IconButton({
     return (
       <Pressable
         {...a11y}
-        style={({ pressed }) => [styles.face, styles.plain, pressed && styles.plainDown, style]}
+        style={({ pressed }) => [
+          styles.face,
+          styles.plain,
+          pressed && styles.plainDown,
+          disabled && styles.plainOff,
+          style,
+        ]}
       >
         {({ pressed }) => glyph(pressed)}
       </Pressable>
@@ -118,5 +124,10 @@ const styles = StyleSheet.create({
   },
   plainDown: {
     backgroundColor: color.pressedOverlay,
+  },
+  // With no face to change, a plain one that is off fades as a whole (T7: copy and share in a locked room
+  // looked almost as on, the faint label being next to the muted icon).
+  plainOff: {
+    opacity: tokens.opacity.disabled,
   },
 });

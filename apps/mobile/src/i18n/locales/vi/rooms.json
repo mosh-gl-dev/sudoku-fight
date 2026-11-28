@@ -1,0 +1,276 @@
+{
+  "join": {
+    "title": "Tham gia bằng mã",
+    "prompt_other": "Nhập {{count}} ký tự bạn nhận được",
+    "hint": "Mã gồm chữ và số · Bạn vào ngay sau ký tự thứ sáu",
+    "codeLabel": "Mã phòng",
+    "charLabel": "Ký tự {{n}} trên {{total}}",
+    "charEmpty": "trống",
+    "paste": "Dán",
+    "pasteHint": "Một mã, một liên kết hoặc cả tin nhắn",
+    "pasteNone": "Không tìm thấy mã trong nội dung bạn dán.",
+    "rejected": "Mã không có {{chars}}",
+    "submit": "Vào phòng",
+    "joining": "Đang vào phòng…",
+    "oldCode": "Mã này thuộc phiên bản cũ. Hãy xin chủ phòng một liên kết mới.",
+    "oldLink": "Liên kết này không còn dùng được. Hãy xin một liên kết mới.",
+    "keypad": "Bàn phím mã",
+    "backspace": "Xóa một ký tự"
+  },
+  "errors": {
+    "notOpen": "Phòng này hiện không mở. Hãy thử lại khi chủ phòng có mặt.",
+    "roomFull": "Phòng đã đầy ({{n}} trên {{max}}).",
+    "cantJoin": "Bạn đã chặn một người chơi đang ở trong phòng này.",
+    "kicked": "Chủ phòng đã đưa bạn ra khỏi phòng.",
+    "suspended": "Tài khoản của bạn bị tạm khóa nên hiện không thể vào phòng.",
+    "roomsBusy": "Hiện đang quá tải. Hãy thử lại sau vài phút.",
+    "tooManyRequests": "Thử quá nhiều lần. Hãy thử lại sau {{wait}}.",
+    "oldCode": "Mã này thuộc phiên bản cũ. Hãy xin chủ phòng một liên kết mới.",
+    "badRequest": "Đó không phải mã phòng. Hãy kiểm tra các ký tự.",
+    "network": "Không kết nối được máy chủ. Hãy kiểm tra Internet rồi thử lại.",
+    "notAvailable": "Tính năng này chưa có.",
+    "appTooOld": "Ứng dụng cần được cập nhật.",
+    "unauthorized": "Vui lòng đăng nhập lại.",
+    "notRegistered": "Vui lòng đăng nhập lại.",
+    "disabled": "Máy chủ này không có phòng.",
+    "unavailable": "Máy chủ hiện không khả dụng. Hãy thử lại sau giây lát.",
+    "internal": "Đã có lỗi xảy ra. Hãy thử lại sau giây lát.",
+    "other": "Hiện bạn không thể vào phòng này."
+  },
+  "wait": {
+    "seconds_other": "{{count}} giây",
+    "minutes_other": "{{count}} phút"
+  },
+  "visited": {
+    "title": "Phòng tôi từng vào",
+    "showAll": "Xem tất cả ({{n}})",
+    "sheetFooter_other": "Tối đa {{count}} phòng. Phòng mới sẽ thay phòng cũ nhất.",
+    "roomOf": "Phòng của {{name}}",
+    "state": {
+      "open": "Đang mở",
+      "playing": "Đang chơi",
+      "full": "Đầy",
+      "closed": "Đã đóng"
+    },
+    "rowLabel": "Phòng của {{name}}, {{state}}, {{n}} trên {{max}}",
+    "rowLabelClosed": "Phòng của {{name}}, {{state}}",
+    "enter": "Vào",
+    "enterHint": "Vào phòng",
+    "more": "Tùy chọn",
+    "remove": "Xóa khỏi danh sách",
+    "removeHint": "Sau đó bạn chỉ quay lại được bằng mã hoặc liên kết",
+    "removeShort": "Xóa",
+    "removed": "Đã xóa phòng khỏi danh sách",
+    "removeFailed": "Không xóa được. Hãy thử lại.",
+    "closedToast": "Phòng này hiện không mở.",
+    "fullToast": "Phòng hiện đã đầy.",
+    "loading": "Đang tải các phòng bạn từng vào",
+    "loadError": "Không tải được.",
+    "retry": "Thử lại"
+  },
+  "inRoom": {
+    "switchTitle": "Chuyển sang phòng của {{name}}?",
+    "switchTitleUnknown": "Chuyển sang phòng khác?",
+    "toMineTitle": "Rời phòng của {{name}} và vào phòng của bạn?",
+    "rankedTitle": "Rời phòng và tìm trận xếp hạng?",
+    "guestBody": "Chỗ của bạn trong phòng của {{name}} sẽ được bỏ trống.",
+    "ownerBody": "Phòng của bạn sẽ đóng.",
+    "queueBody": "Việc tìm trận xếp hạng sẽ bị hủy.",
+    "rankedGameTitle": "Bạn đang giữa một trận xếp hạng",
+    "rankedGameBody": "Bạn có thể vào phòng khi trận đấu kết thúc.",
+    "switch": "Chuyển",
+    "toMine": "Có, vào phòng của tôi",
+    "ranked": "Rời và tìm",
+    "stay": "Ở lại",
+    "ok": "Đã hiểu"
+  },
+  "closed": {
+    "kicked": "Chủ phòng đã đưa bạn ra khỏi phòng.",
+    "removed": "Bạn không còn ở trong phòng.",
+    "otherDevice": "Phòng đã được mở trên thiết bị khác.",
+    "ownerLeft": "Chủ phòng đã đóng phòng.",
+    "ownerAway": "Phòng đã đóng.",
+    "serverRestart": "Máy chủ đang cập nhật. Đang đưa bạn trở lại phòng…",
+    "closed": "Phòng đã đóng."
+  },
+  "entry": {
+    "entering": "Đang vào phòng…",
+    "failedTitle": "Bạn chưa vào được phòng",
+    "retry": "Thử lại",
+    "joinWithCode": "Tham gia bằng mã",
+    "home": "Trang chủ",
+    "enter": "Phòng tôi",
+    "enterHint": "Mở phòng của bạn",
+    "myRoom": "Phòng của tôi",
+    "myRoomClosed": "Đóng · chạm để mở",
+    "myRoomOpen": "Mở · {{n}} người bên trong",
+    "myRoomTap": "Chạm để vào"
+  },
+  "results": {
+    "backToRoom": "Về phòng",
+    "closed": "Phòng đã đóng",
+    "kicked": "Chủ phòng đã đưa bạn ra khỏi phòng.",
+    "myRoom": "Đến phòng của tôi"
+  },
+  "settings": {
+    "bans": {
+      "banned": "Đã chặn",
+      "count": "{{n}}/{{max}}",
+      "empty": "Bạn chưa chặn ai khỏi phòng",
+      "explain": "Ai từng vào phòng bằng mã có thể quay lại bằng một chạm khi phòng mở. Chặn khỏi phòng sẽ ngăn điều đó.",
+      "full_other": "Đã chặn {{count}} người, đạt giới hạn. Bỏ chặn một người để chặn người khác.",
+      "kicked_other": "Đã đưa ra · còn {{count}} giờ",
+      "lift": "Bỏ",
+      "liftHint": "Bỏ chặn {{name}}",
+      "loadError": "Không tải được.",
+      "loading": "Đang tải danh sách chặn",
+      "retry": "Thử lại",
+      "rowLabel": "{{name}}, {{state}}",
+      "title": "Đã chặn"
+    },
+    "left": {
+      "ban": "Chặn khỏi phòng",
+      "empty": "Chưa ai rời phòng từ khi mở",
+      "title": "Đã ở đây lần này"
+    },
+    "lift": {
+      "banBody": "Người chơi này có thể vào lại phòng bằng mã hoặc liên kết.",
+      "banKeep": "Giữ chặn",
+      "banLift": "Bỏ chặn",
+      "banTitle": "Bỏ chặn {{name}}?",
+      "failed": "Không bỏ được. Hãy thử lại.",
+      "kickKeep": "Giữ",
+      "kickLift": "Hủy đưa ra",
+      "kickTitle": "Hủy việc đưa {{name}} ra?"
+    },
+    "lock": "Khóa phòng",
+    "lockClosed": "Có thể khóa khi phòng đang mở",
+    "lockHint": "Không ai mới vào được cho đến khi bạn mở hoặc phòng đóng",
+    "subtitle": "Phòng của {{name}}",
+    "title": "Cài đặt phòng"
+  },
+  "table": {
+    "badge": {
+      "locked": "Đã khóa",
+      "private": "Riêng tư",
+      "public": "Công khai"
+    },
+    "badgeHint": "Mở cài đặt phòng",
+    "banner": {
+      "closing": "Chủ phòng đã rời đi. Phòng sẽ đóng khi ván kết thúc.",
+      "gameFailed": "Không bắt đầu được ván. Hãy thử lại.",
+      "lost": "Mất kết nối. Đang kết nối lại…",
+      "serverUpdating": "Máy chủ đang cập nhật. Đang đưa bạn về phòng…"
+    },
+    "button": {
+      "invite": "Mời bạn bè",
+      "ready": "Tôi sẵn sàng",
+      "readyNext": "Sẵn sàng ván sau",
+      "readyOn": "Sẵn sàng · chạm để hủy",
+      "start": "Bắt đầu",
+      "startCount_other": "Bắt đầu · {{count}} người",
+      "starting": "Đang bắt đầu…",
+      "unlock": "Mở khóa phòng"
+    },
+    "card": {
+      "entering": "Đang vào phòng…",
+      "hint": "Chọn ván tiếp theo",
+      "label": "Ván tiếp theo: {{type}}",
+      "next": "Ván tiếp theo",
+      "ownerChooses": "Chủ phòng chọn",
+      "running_other": "Đang chơi · {{count}} người"
+    },
+    "closed": {
+      "closed": "Phòng đã đóng.",
+      "home": "Trang chủ",
+      "kicked": "Chủ phòng đã đưa bạn ra khỏi phòng.",
+      "myRoom": "Đến phòng của tôi",
+      "otherDevice": "Phòng đã được mở trên thiết bị khác.",
+      "ownerAway": "Chủ phòng không quay lại. Phòng đã đóng.",
+      "ownerLeft": "Chủ phòng đã đóng phòng.",
+      "removed": "Bạn đã rời phòng.",
+      "visitedLine": "Bạn có thể quay lại từ \"Phòng tôi từng vào\" khi phòng mở lại."
+    },
+    "codeA11y": "Mã phòng: {{code}}",
+    "codeHidden": "Chỉ người được mời mới thấy mã",
+    "codeLabel": "Mã",
+    "copied": "Đã sao chép mã",
+    "copy": "Sao chép mã",
+    "game": {
+      "sitOut": "Lần này tôi không chơi",
+      "sitOutHint": "Ở lại phòng và bắt đầu ván cho người khác",
+      "subtitle": "Tất cả đấu tất cả · một bàn · không xếp hạng",
+      "title": "Ván tiếp theo"
+    },
+    "hint": {
+      "afterGame": "Ván sau bắt đầu khi ván này xong",
+      "allReady": "Mọi người đã sẵn sàng",
+      "closing": "Có thể chờ ván kết thúc hoặc rời đi",
+      "locked": "Phòng đã khóa. Không ai mới vào được.",
+      "needPlayers_other": "Cần ít nhất {{count}} người sẵn sàng để bắt đầu",
+      "othersWait": "Ai chưa sẵn sàng sẽ chờ trong phòng",
+      "ownerAway": "Chủ phòng đang vắng",
+      "seatKept": "Chỗ của bạn được giữ",
+      "starting": "Ván đang bắt đầu",
+      "waitOwner": "Đang chờ chủ phòng"
+    },
+    "leave": "Rời phòng",
+    "leaveQuestion": {
+      "confirm": "Đóng phòng",
+      "stay": "Ở lại",
+      "title_other": "Đóng phòng? Có {{count}} người bên trong."
+    },
+    "members": "{{n}}/{{max}} trong phòng",
+    "player": {
+      "afterGame": "Có hiệu lực khi ván kết thúc",
+      "ban": "Chặn khỏi phòng",
+      "banBody": "{{name}} sẽ không vào được phòng của bạn cho đến khi bạn bỏ chặn trong cài đặt phòng.",
+      "banHint": "Vĩnh viễn. Bỏ trong cài đặt phòng",
+      "banTitle": "Chặn {{name}} khỏi phòng?",
+      "block": "Chặn trong cả trò chơi",
+      "blockHint": "Hai bạn sẽ không gặp nhau ở phòng nào nữa",
+      "cancel": "Hủy",
+      "groupOwner": "Chủ phòng",
+      "groupSafety": "An toàn",
+      "kick": "Đưa ra khỏi phòng",
+      "kickBody_other": "Không thể vào lại phòng trong {{count}} giờ.",
+      "kickHint_other": "Không vào lại trong {{count}} giờ",
+      "kickTitle": "Đưa {{name}} ra khỏi phòng?",
+      "report": "Báo cáo",
+      "reportHint": "Gửi cho đội ngũ, người chơi không biết",
+      "viaCode": "Vào bằng liên kết",
+      "viaList": "Vào từ danh sách"
+    },
+    "refused": {
+      "banListFull_other": "Đã chặn {{count}} người, đạt giới hạn. Bỏ chặn một người để chặn người khác.",
+      "other": "Không thành công. Hãy thử lại.",
+      "tooManyRequests": "Quá nhiều thao tác. Thử lại sau giây lát."
+    },
+    "seat": {
+      "actions": "Mở các thao tác",
+      "emptyLabel": "Chỗ trống",
+      "emptyLockedLabel": "Chỗ trống, phòng đã khóa",
+      "fromList": "vào từ danh sách",
+      "invite": "Mời",
+      "inviteHint": "Mở chia sẻ",
+      "label": "{{name}}, xếp hạng {{rating}}, {{status}}",
+      "me": "Tôi",
+      "meLabel": "{{name}} (tôi), xếp hạng {{rating}}, {{status}}",
+      "open": "Mở cho mọi người",
+      "readyNext": "sẵn sàng cho ván sau",
+      "status": {
+        "away": "Đang vắng",
+        "inGame": "Đang chơi",
+        "inResults": "Xem kết quả",
+        "notReady": "Chưa sẵn sàng",
+        "owner": "Chủ phòng",
+        "ready": "Sẵn sàng"
+      }
+    },
+    "settings": "Cài đặt phòng",
+    "share": "Chia sẻ liên kết",
+    "shareFailed": "Không mở được chia sẻ",
+    "shareMessage": "Chơi Sudoku Fight với mình nhé! Mã phòng: {{code}}\n{{link}}",
+    "title": "Phòng của {{name}}"
+  }
+}

@@ -1,6 +1,6 @@
 import {
   type AdminDayCount,
-  type AdminFriendRooms,
+  type AdminRooms,
   type AdminOverview,
   type AdminReturnCount,
   type AdminStealthOverview,
@@ -32,7 +32,7 @@ export function OverviewPage({ days }: { days: number }) {
   const api = useApi();
   const load = useCallback(() => api.overview(days), [api, days]);
   const result = useAsync(load);
-  const loadRooms = useCallback(() => api.friendRooms(days), [api, days]);
+  const loadRooms = useCallback(() => api.rooms(days), [api, days]);
   const rooms = useAsync(loadRooms);
   const title = t('overview.title');
 
@@ -73,7 +73,7 @@ const CHARTS: {
   { title: 'chart.practice', kind: 'bar', series: (o) => o.practicePerDay },
 ];
 
-function OverviewBody({ data, rooms }: { data: AdminOverview; rooms: AdminFriendRooms | undefined }) {
+function OverviewBody({ data, rooms }: { data: AdminOverview; rooms: AdminRooms | undefined }) {
   const i18n = useI18n();
   const { t, lang } = i18n;
   const today = localDay(useNow());

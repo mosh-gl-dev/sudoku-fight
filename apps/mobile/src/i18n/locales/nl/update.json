@@ -1,0 +1,11 @@
+{
+  "title": "De app moet worden bijgewerkt",
+  "body": "De geïnstalleerde versie is te oud en maakt geen verbinding meer met de spelserver. Bijwerken is zo gebeurd.",
+  "versions": "Jouw versie {{yours}} · Vereist {{required}}",
+  "button": "Bijwerken in de store",
+  "buttonHint": "Opent de pagina van de app in de store",
+  "storeFailed": "De store ging niet open. Open hem op je telefoon en werk de app bij.",
+  "noStore": "Open de store op je telefoon en werk de app bij.",
+  "practice": "Verder met oefenen",
+  "practiceHint": "Oefenen werkt met deze versie; online spelen vraagt om de update"
+}

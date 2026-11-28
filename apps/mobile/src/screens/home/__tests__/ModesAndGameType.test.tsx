@@ -378,6 +378,7 @@ describe('"משחק חדש" (spec §5.1)', () => {
 /** The friends screens' routes, stand-ins here (screens/friends has its own tests). */
 const FRIENDS_STUBS = {
   'friends/room': () => <Text testID="stub-friends-room">room</Text>,
+  'room/index': () => <Text testID="stub-room">table</Text>,
   'friends/join': () => <Text testID="stub-friends-join">join</Text>,
 };
 
@@ -426,8 +427,8 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
       'modes-friends-create',
       'modes-friends-join',
     ]);
-    expect(create).toHaveProp('accessibilityLabel', 'צור חדר');
-    expect(create).toHaveProp('accessibilityHint', 'פותח חדר המתנה עם קוד ששולחים לחברים');
+    expect(create).toHaveProp('accessibilityLabel', 'כנס לחדר');
+    expect(create).toHaveProp('accessibilityHint', 'פותח את החדר שלך');
     expect(join).toHaveProp('accessibilityLabel', 'הצטרף עם קוד');
     expect(join).toHaveProp('accessibilityHint', 'מקלידים את 6 הספרות שקיבלת');
     expect([create, join].map((b) => b.props.accessibilityState)).toEqual([
@@ -436,7 +437,7 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
     ]);
     // The app's Button: the gold primary on its hard shadow, the flat secondary outline; the pair's size, each half.
     expect(within(create).getByTestId('modes-friends-create-shadow')).toBeTruthy();
-    expect(within(create).getByTestId('modes-friends-create-label')).toHaveTextContent('צור חדר');
+    expect(within(create).getByTestId('modes-friends-create-label')).toHaveTextContent('כנס לחדר');
     expect(within(create).getByTestId('modes-friends-create-label')).toHaveStyle({ color: color.onAccent });
     expect(within(join).queryByTestId('modes-friends-join-shadow')).toBeNull();
     expect(styleOf(create)).toMatchObject({ height: size.buttonModal, flex: 1 });
@@ -461,14 +462,14 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
     expect(screen.queryByText(i18n.t('home:modes.footnote'))).toBeNull();
   });
 
-  it('"צור חדר" opens the room at once; "הצטרף עם קוד" the six boxes; each with its sound, as in 1.0.4', async () => {
+  it('M9 "כנס לחדר" (in place of "צור חדר", rooms spec 11.1) opens my room at once; "הצטרף עם קוד" the six boxes; each with its sound', async () => {
     const app = await renderApp('/modes', FRIENDS_STUBS);
     cueOf.mockClear();
     await fireEvent.press(screen.getByTestId('modes-friends-create'));
     expect(cueOf.mock.calls).toEqual([['primaryPress']]);
-    expect(app.pathname()).toBe('/friends/room');
-    expect(app.searchParams()).toEqual({ create: '1' });
-    expect(screen.getByTestId('stub-friends-room')).toBeOnTheScreen();
+    expect(app.pathname()).toBe('/room');
+    expect(app.searchParams()).toEqual({ enter: 'mine' });
+    expect(screen.getByTestId('stub-room')).toBeOnTheScreen();
     await act(async () => {
       router.back();
     });
@@ -494,14 +495,14 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
     expect(within(group).getByText('חדר פרטי · עד 4 · בלי דירוג')).toBeTruthy();
     const create = screen.getByTestId('modes-friends-create');
     const join = screen.getByTestId('modes-friends-join');
-    expect(create).toHaveProp('accessibilityLabel', 'צור חדר');
-    expect(create).toHaveProp('accessibilityHint', 'פותח חדר המתנה עם קוד ששולחים לחברים');
+    expect(create).toHaveProp('accessibilityLabel', 'כנס לחדר');
+    expect(create).toHaveProp('accessibilityHint', 'פותח את החדר שלך');
     expect(join).toHaveProp('accessibilityLabel', 'הצטרף עם קוד');
     expect([create, join].map((b) => b.props.accessibilityState.disabled)).toEqual([false, false]);
     // One row of two: each a touch target high, "צור חדר" in the accent.
     expect(styleOf(create)).toMatchObject({ minHeight: size.touch, flex: 1, borderColor: color.accent });
     expect(styleOf(join)).toMatchObject({ minHeight: size.touch, flex: 1 });
-    expect(within(create).getByText('צור חדר')).toHaveStyle({ color: color.accent });
+    expect(within(create).getByText('כנס לחדר')).toHaveStyle({ color: color.accent });
     expect(contrast(color.accent, color.surface)).toBeGreaterThanOrEqual(4.5);
     expect(directionProblems(group)).toEqual([]);
     // No footer: the list takes the inset again.
@@ -511,7 +512,7 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
     cueOf.mockClear();
     await fireEvent.press(screen.getByTestId('modes-friends-create'));
     expect(cueOf.mock.calls).toEqual([['primaryPress']]);
-    expect(app.pathname()).toBe('/friends/room');
+    expect(app.pathname()).toBe('/room');
 
     FRIENDS_UI.groupName = 'moshe';
     await renderApp('/modes');
@@ -543,11 +544,8 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
   it('speaks English too, in the footer and in the list', async () => {
     await i18n.changeLanguage('en');
     await renderApp('/modes');
-    expect(screen.getByTestId('modes-friends-create')).toHaveProp('accessibilityLabel', 'New room');
-    expect(screen.getByTestId('modes-friends-create')).toHaveProp(
-      'accessibilityHint',
-      'Opens a waiting room with a code to send your friends',
-    );
+    expect(screen.getByTestId('modes-friends-create')).toHaveProp('accessibilityLabel', 'My room');
+    expect(screen.getByTestId('modes-friends-create')).toHaveProp('accessibilityHint', 'Opens your room');
     expect(screen.getByTestId('modes-friends-join')).toHaveProp('accessibilityLabel', 'Join with code');
     expect(screen.getByTestId('mode-ranked2')).toHaveProp(
       'accessibilityLabel',
@@ -559,7 +557,7 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
     const group = screen.getByTestId('modes-group-friends');
     expect(within(group).getByRole('header', { name: 'With friends' })).toBeTruthy();
     expect(within(group).getByText('Private room · up to 4 · unrated')).toBeTruthy();
-    expect(screen.getByTestId('modes-friends-create')).toHaveProp('accessibilityLabel', 'New room');
+    expect(screen.getByTestId('modes-friends-create')).toHaveProp('accessibilityLabel', 'My room');
   });
 });
 
@@ -799,7 +797,7 @@ describe('the rows (Moshe’s device test, 15.10.2026)', () => {
           join: half - 2 * num(outline.paddingHorizontal) - 2 * num(outline.borderWidth),
         };
         const words = {
-          create: widthIn(lang, i18n.t('home:modes.friends.create'), {
+          create: widthIn(lang, i18n.t('rooms:entry.enter'), {
             fontFamily: tokens.type.sheetTitle.fontFamily,
             fontSize: tokens.type.sheetTitle.size,
           }),
@@ -816,7 +814,7 @@ describe('the rows (Moshe’s device test, 15.10.2026)', () => {
           fontFamily: tokens.type.button.fontFamily,
           fontSize: tokens.type.button.size,
         });
-        expectRoom(lang, 'home:modes.friends.create', words.create, rooms.create);
+        expectRoom(lang, 'rooms:entry.enter', words.create, rooms.create);
         expectRoom(lang, 'home:modes.friends.join', words.join, rooms.join);
       } else {
         // The friends buttons' words fit their half of the row on one line (estimated wide).

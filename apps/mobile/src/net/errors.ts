@@ -3,7 +3,10 @@ import {
   type FriendsErrorCode,
   type GameRoomError,
   gameRoomErrorOf,
+  isAppTooOldSignal,
 } from '@sudoku-fight/protocol';
+
+import { signalAppTooOld } from './appFetch';
 
 /**
  * Why going online failed, as the app acts on it (spec §16.3: "connection error: there is a network, but the
@@ -16,7 +19,7 @@ import {
  */
 export type OnlineErrorCode =
   | GameRoomError
-  /** What was typed can't be a room code (normalizeRoomCode said no). */
+  /** What was typed can't be a room code (normalizeDevRoomCode said no). */
   | 'badCode'
   /** No room has this code. */
   | 'notFound'
@@ -30,6 +33,11 @@ export type OnlineErrorCode =
   | 'network'
   /** The server speaks another protocol version: the app needs an update. */
   | 'protocol'
+  /**
+   * The server's minimum is above this app (rooms spec §16.3, protocol appVersion.ts: 426 on `/matchmake/*`).
+   * The "update required" screen takes over (state/appUpdate.ts); no other try can get past it.
+   */
+  | 'appTooOld'
   /** A friends room: the caller blocked a player who is in it [D85c] ("חסמת שחקן שנמצא בחדר הזה"). */
   | 'cantJoin'
   /** A friends room: too many tries; `retryAfterMs` says how long to wait. */
@@ -97,6 +105,13 @@ export function onlineErrorOf(error: unknown): OnlineError {
   if (error instanceof OnlineError) return error;
   const message = error instanceof Error ? error.message : String(error);
   const status = statusOf(error);
+  // First, before anything is read off the message: the version gate's 426. The SDK kept only the status and
+  // the message ("appTooOld: minimum 1.3.0"), so this is a hint: the app's own check asks for the minimum and
+  // the store link, and decides (state/appUpdate.ts, through net/appFetch.ts).
+  if (isAppTooOldSignal(status, message)) {
+    signalAppTooOld();
+    return new OnlineError('appTooOld', message, status);
+  }
   const room = gameRoomErrorOf(message);
   if (room) return new OnlineError(room, message, status);
   if (/reconnection token invalid or expired/i.test(message))

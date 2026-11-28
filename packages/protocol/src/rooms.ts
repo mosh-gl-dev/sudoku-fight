@@ -1,0 +1,1524 @@
+import { type GameType, isGameType, type PlayerId } from '@sudoku-fight/engine';
+
+import { type AvatarId, type CountryCode, isCountryCode, NO_AVATAR_ID, normalizeAvatarId } from './account';
+import { APP_TOO_OLD_STATUS } from './appVersion';
+import type { MatchSeatReservation } from './matchmaking';
+import { PLAYER_ID_PATTERN } from './moderation';
+
+/**
+ * Permanent rooms, phase A1 (docs/05-ROOMS-SPEC.md v0.4: sections 3, 5–9, 15, 16.3, 16.4א; the decision table
+ * of section 24 wins). One room per account, created on its owner's first entry; a permanent code of 6
+ * characters; a waiting room ("the table") that lives as long as its owner is inside, with one game at a time.
+ * It replaces the temporary friends room of 1.0.4 (friends.ts, kept until its callers move here).
+ *
+ * The code is not the room's id. `rooms.id` (a uuid, RoomTicket.room.roomId) never shows; the code is a key the
+ * owner shares. The code never travels in a ticket, and the phone never stores it: the current room is kept as
+ * { roomId, back, until } (CurrentRoom). It reaches a member only in its own copy of `roomState`, and only when
+ * that member may see it [R43].
+ *
+ * Who is calling: `Authorization: Bearer <Firebase ID token>` (or `dev:<uid>` outside production), as for the
+ * account routes; the phase-0 headers X-App-Version / X-App-Platform (appVersion.ts). Bodies are JSON; times
+ * are epoch ms. Answers are personal: `no-store`. Every error answer of the /v1/rooms routes carries
+ * `rooms: true` (RoomsError), so the app tells a refusal from a server without the route: roomsErrorOf().
+ *
+ * Routes (ROOMS_PATHS; 16.3):
+ *   POST   /v1/rooms/mine/enter      RoomEnterMineRequest    → 200 RoomTicket. Opens my room (the row and the
+ *          code are made on first use) or joins its live session.
+ *   GET    /v1/rooms/mine                                     → 200 MyRoomResponse ("החדר שלי" on Home)
+ *   GET    /v1/rooms/mine/bans                                → 200 RoomBansResponse ("חסומים"; expired kicks
+ *          are deleted first)
+ *   DELETE /v1/rooms/mine/bans/:playerId                      → 204, also when there is none
+ *   POST   /v1/rooms/code/join       RoomCodeJoinRequest     → 200 RoomTicket (no gate). Six digits: 410 oldCode.
+ *          Writes or refreshes my visit row.
+ *   POST   /v1/rooms/back            RoomBackRequest         → 200 RoomTicket. In this order: a seat I hold in
+ *          the live session (lock, full and gate do not apply) · a valid `back` issued in an EARLIER session of
+ *          this room (after a server update), with the via inside it · 403 kicked (the owner took me out or
+ *          banned me in this session while I was away) · 404 notOpen. A `back` of the current session never
+ *          brings back someone whose seat is gone.
+ *   GET    /v1/rooms/visited                                  → 200 VisitedRoomsResponse (never a code; the
+ *          state is per viewer, and in the order of compareVisitedRooms)
+ *   POST   /v1/rooms/visited/join    RoomVisitedJoinRequest  → 200 RoomTicket. No visit row: 404 notOpen.
+ *   DELETE /v1/rooms/visited/:roomId                          → 204, also when it is not there
+ *   POST   /v1/rooms · POST /v1/rooms/join (1.0.4 to 1.1.0)   → a bare 404, WITHOUT `rooms: true`: an old app
+ *          reads it as notAvailable [R39] (ROOMS_RETIRED_PATHS).
+ *   GET    /r/:code   One page for every well-formed code; its own 410 page for six digits (3.5).
+ * A held seat is a return on every path (`code/join`, `visited/join` too): lock, full and gate do not apply.
+ * Every entry but `back` takes `leaveRoom` (9.7): without it, an account that is somewhere else gets 409 inRoom
+ * with `place` (where it is) and `target` (whose room it asked for). The server checks inRoom LAST, after every
+ * other check passed, so `target` tells nothing that a successful entry would not.
+ *
+ * In the room (a Colyseus room named ROOM_LOBBY_NAME; joined only with the ticket's reservation,
+ * `client.consumeSeatReservation(ticket.reservation)`): `roomState` to everyone on every change (each receiver
+ * its own copy), `gameTicket` to each player of a game that starts (a seat in ROOM_GAME_NAME, a thin GameRoom:
+ * the game itself speaks GameRoom's messages, unchanged; gameOver carries no ratingChanges), `commandRefused`,
+ * `gameFailed` and `roomClosed`. Commands: RoomCommand, as `room.send(command.type, command)`.
+ * PROTOCOL_VERSION stays 1 and GameHost is unchanged: all of this lives in a new room.
+ */
+
+// ---------------------------------------------------------------------------------------------------------
+// Names and rules
+
+/** The waiting room's name in Colyseus (16.4). Clients never create it or join it by id. */
+export const ROOM_LOBBY_NAME = 'room';
+/** The game room of a room's game (16.4): a thin GameRoom with friendsGameMaker. */
+export const ROOM_GAME_NAME = 'roomGame';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** One hold per visibility (5.4); A1 rooms are always private. */
+export interface RoomHold {
+  private: number;
+  public: number;
+}
+
+/**
+ * The room's rules, shared by the server and the app (the app shows some of them: "⁦4⁩ מתוך ⁦4⁩", "⁦24⁩ שעות",
+ * "⁦100⁩ חסומים"). The server's rate limits (8.7) are its own settings (config.ts), not here.
+ */
+export const ROOM_RULES = {
+  /** Seats in a room, the owner's included [R7]. */
+  maxMembers: 4,
+  /** Lamps that must be lit before "התחל משחק" (9.3). */
+  minPlayers: 2,
+  /** How long an away owner keeps the room open (5.4): 6 h private, 5 min public. */
+  ownerAwayHoldMs: { private: 6 * HOUR, public: 5 * MINUTE } satisfies RoomHold,
+  /** How long an away guest keeps the seat (5.4): 30 min private, 2 min public. */
+  guestAwayHoldMs: { private: 30 * MINUTE, public: 2 * MINUTE } satisfies RoomHold,
+  /** Two players on the last seat: the first one the server took has it reserved this long (15). */
+  lastSeatHoldMs: 30_000,
+  /** After a server update, seats are kept this long for holders of a `back` ticket (15). */
+  restartHoldMs: 90_000,
+  /** A `back` ticket is good this long after it was signed (15). */
+  backTicketMs: 10 * MINUTE,
+  /**
+   * The server signs a fresh `back` for each member at least this often (RoomStateMessage.back), so that a
+   * member who sat in the room for an hour still holds a valid ticket when a server update comes.
+   */
+  backRefreshMs: 5 * MINUTE,
+  /** "הוצא מהחדר": no way back for 24 h [R67]. */
+  kickHoldMs: 24 * HOUR,
+  /** "חסום מהחדר": at most this many bans per room; kicks are not counted [R14]. */
+  maxBans: 100,
+  /** "חדרים שהייתי בהם": visit rows per account; the oldest goes [R64]. */
+  maxVisited: 20,
+  /** "היו כאן במפגש הזה": the guests who left this session, newest first, in memory only [R68]. */
+  maxLeft: 10,
+  /** A retired code (rotated or of a deleted account) is free again after 180 days (3.2). */
+  codeRetireMs: 180 * DAY,
+  /** "החלף קוד" (A2): 3 times in 30 days. */
+  codeRotations: { max: 3, windowMs: 30 * DAY },
+  /** Every connection of every room, games included (16.7) [R45]. */
+  maxRoomConnections: 400,
+  /** Each member counts as this many connections from entry on (a room's game never waits on the budget). */
+  connectionsPerMember: 2,
+  /** Commands in the room: 10 per 10 s per player (8.7). */
+  commandLimit: { max: 10, windowMs: 10_000 },
+  /** A new room's game type [D82]. */
+  defaultGameType: 'normal' as GameType,
+  /**
+   * Runs a drawn code may not contain (3.2): offensive abbreviations written without vowels, in the code's own
+   * alphabet. A draw that has one is drawn again (roomCodeDenied).
+   */
+  codeDenyList: [
+    'FCK',
+    'FKN',
+    'FKR',
+    'CNT',
+    'DCK',
+    'KKK',
+    'NGR',
+    'NGGR',
+    'FGT',
+    'FGGT',
+    'PRN',
+    'XXX',
+    'WTF',
+    'TWT',
+    'KNT',
+    'J3W',
+    'H8',
+    '88',
+    '69',
+    '666',
+  ] as readonly string[],
+} as const;
+
+export const ROOM_VISIBILITIES = ['private', 'public'] as const;
+/** A1 rooms are always 'private'; 'public' comes with phase B. */
+export type RoomVisibility = (typeof ROOM_VISIBILITIES)[number];
+
+/** How long the server keeps an away member's place (5.4). */
+export function awayHoldMs(role: RoomRole, visibility: RoomVisibility = 'private'): number {
+  return (role === 'owner' ? ROOM_RULES.ownerAwayHoldMs : ROOM_RULES.guestAwayHoldMs)[visibility];
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The code (3.2) [R3]
+
+/**
+ * The 24 symbols of a code, in the order the code keypad shows them: the digits ascending, then the letters
+ * A–Z. No 0/O, 1/I/L (look-alikes), no S/B/Z (they read as 5/8/2), no vowels and no Y (no words by chance).
+ */
+export const ROOM_CODE_ALPHABET = '23456789CDFGHJKMNPQRTVWX';
+export const ROOM_CODE_LENGTH = 6;
+export const ROOM_CODE_DIGITS = '23456789';
+export const ROOM_CODE_LETTERS = 'CDFGHJKMNPQRTVWX';
+
+/** Letters that look like a digit, with one source only: read as that digit (step 5). */
+export const ROOM_CODE_LOOKALIKES: Readonly<Record<string, string>> = { S: '5', B: '8', Z: '2' };
+/** Characters never in a code and never mapped (step 6): 0, O, 1, I, L and the vowels (and Y). */
+export const ROOM_CODE_NEVER = '0O1ILAEUY';
+/** The characters "בקוד אין ⁦0⁩, ⁦O⁩, ⁦1⁩, ⁦I⁩ ו־⁦L⁩" names, in that order. */
+export const ROOM_CODE_CONFUSABLES = ['0', 'O', '1', 'I', 'L'] as const;
+
+/** A code of 1.0.4 to 1.1.0 (D86): six digits. Recognised by its shape alone; never a new code. */
+export const OLD_ROOM_CODE_PATTERN = /^[0-9]{6}$/;
+export const isOldRoomCode = (v: unknown): v is string =>
+  typeof v === 'string' && OLD_ROOM_CODE_PATTERN.test(v);
+
+const ALPHABET_RUN = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
+
+/** A canonical code: 6 symbols of the alphabet, at least one letter AND at least one digit. */
+export function isRoomCode(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    ALPHABET_RUN.test(v) &&
+    [...v].some((ch) => ROOM_CODE_LETTERS.includes(ch)) &&
+    [...v].some((ch) => ROOM_CODE_DIGITS.includes(ch))
+  );
+}
+
+/** 24⁶ − 8⁶ − 16⁶ = 174,063,616: every code that has a letter and a digit. */
+export const ROOM_CODE_SPACE =
+  ROOM_CODE_ALPHABET.length ** ROOM_CODE_LENGTH -
+  ROOM_CODE_DIGITS.length ** ROOM_CODE_LENGTH -
+  ROOM_CODE_LETTERS.length ** ROOM_CODE_LENGTH;
+
+/** The code has a run of ROOM_RULES.codeDenyList (the server draws again). */
+export const roomCodeDenied = (
+  code: string,
+  denyList: readonly string[] = ROOM_RULES.codeDenyList,
+): boolean => denyList.some((run) => code.includes(run));
+
+/** Bidi controls: LRM, RLM, ALM, the embeddings and the isolates LRI…PDI. */
+const BIDI_CONTROLS = /[‎‏؜‪-‮⁦-⁩]/g;
+/** What may stand between the characters of a typed or pasted code: spaces (NBSP too), dashes and dots. */
+const CODE_SEPARATORS = /[\s\-‐-―.]/g;
+
+/** Arabic-Indic, Eastern Arabic-Indic and full-width digits, as ASCII (some keyboards type them). */
+function asciiDigits(text: string): string {
+  return text.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const c = ch.charCodeAt(0);
+    const zero = c >= 0xff10 ? 0xff10 : c >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(c - zero);
+  });
+}
+
+const cleanText = (text: string): string => asciiDigits(text.replace(BIDI_CONTROLS, ''));
+
+/**
+ * What an input reads as:
+ * - `code`: a code, canonical (6 symbols, upper case, no space);
+ * - `oldCode`: six digits and nothing else, a code of before the permanent room (3.5): no server call;
+ * - `rejected`: it has characters that are never in a code (ROOM_CODE_NEVER), listed once each in order;
+ * - `invalid`: anything else (another length, all letters, all digits after the mapping, other characters).
+ */
+export type RoomCodeReading =
+  | { kind: 'code'; code: string }
+  | { kind: 'oldCode' }
+  | { kind: 'rejected'; chars: string[] }
+  | { kind: 'invalid' };
+
+const INVALID: RoomCodeReading = { kind: 'invalid' };
+
+/**
+ * The one normaliser of every code input (3.2: typing, paste, link, the search field, a request body):
+ * 1. bidi controls, spaces, dashes and dots go; 2. Arabic-Indic and full-width digits become ASCII;
+ * 3. upper case; 4. six digits and nothing else: `oldCode`; 5. S/B/Z read as 5/8/2; 6. any other character
+ * that is not in the code is rejected, never mapped; 7. a code only with 6 symbols, a letter and a digit.
+ */
+export function normalizeRoomCode(input: unknown): RoomCodeReading {
+  if (typeof input !== 'string' || input.length > 64) return INVALID;
+  const text = cleanText(input).replace(CODE_SEPARATORS, '').toUpperCase();
+  if (OLD_ROOM_CODE_PATTERN.test(text)) return { kind: 'oldCode' };
+  const mapped = [...text].map((ch) => ROOM_CODE_LOOKALIKES[ch] ?? ch).join('');
+  const never = [...new Set([...mapped].filter((ch) => ROOM_CODE_NEVER.includes(ch)))];
+  if (never.length > 0) return { kind: 'rejected', chars: never };
+  return isRoomCode(mapped) ? { kind: 'code', code: mapped } : INVALID;
+}
+
+/** The canonical code of an input, or null (an old code, a rejected character or anything else). */
+export function roomCodeOf(input: unknown): string | null {
+  const read = normalizeRoomCode(input);
+  return read.kind === 'code' ? read.code : null;
+}
+
+/** One typed character (the boxes with the phone's keyboard, `codeKeypad = 'system'`). */
+export type RoomCodeCharReading =
+  | { kind: 'char'; char: string }
+  /** 0, O, 1, I, L or a vowel: the box takes nothing, and the message line names the look-alikes. */
+  | { kind: 'rejected'; char: string }
+  /** A separator, a bidi control or anything else: ignored without a message. */
+  | { kind: 'other' };
+
+export function readRoomCodeChar(ch: string): RoomCodeCharReading {
+  const c = cleanText(ch).replace(CODE_SEPARATORS, '').toUpperCase();
+  if (c.length !== 1) return { kind: 'other' };
+  const mapped = ROOM_CODE_LOOKALIKES[c] ?? c;
+  if (ROOM_CODE_ALPHABET.includes(mapped)) return { kind: 'char', char: mapped };
+  if (ROOM_CODE_NEVER.includes(mapped)) return { kind: 'rejected', char: mapped };
+  return { kind: 'other' };
+}
+
+/** The code keypad's delete key. */
+export const ROOM_CODE_BACKSPACE = 'backspace';
+export const ROOM_CODE_KEYPAD_COLUMNS = 5;
+
+/**
+ * The code keypad (3.2): 5 × 5, the alphabet in its order and the delete key last. Always left to right, in
+ * every language. Drawn from the alphabet, so it always has exactly the code's symbols.
+ */
+export function roomCodeKeypadRows(): string[][] {
+  const keys = [...ROOM_CODE_ALPHABET, ROOM_CODE_BACKSPACE];
+  const rows: string[][] = [];
+  for (let i = 0; i < keys.length; i += ROOM_CODE_KEYPAD_COLUMNS)
+    rows.push(keys.slice(i, i + ROOM_CODE_KEYPAD_COLUMNS));
+  return rows;
+}
+
+const LRI = '⁦';
+const PDI = '⁩';
+
+/**
+ * "K7M 4QX": the code as the screens show it, upper case, two groups of 3, always left to right. `isolate`
+ * wraps it in LRI…PDI for Hebrew or Arabic text (a code that starts with a digit would flip without it).
+ * An input that is not a code comes back as it is (isolated when asked).
+ */
+export function formatRoomCode(code: string, opts: { isolate?: boolean } = {}): string {
+  const c = roomCodeOf(code);
+  const shown = c === null ? code : `${c.slice(0, 3)} ${c.slice(3)}`;
+  return opts.isolate ? `${LRI}${shown}${PDI}` : shown;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Links (3.3): https://<server>/r/K7M4QX, and sudokufight://room/K7M4QX. No native change: same path.
+
+/** The app's own link scheme (app.json `scheme`). */
+export const ROOMS_APP_SCHEME = 'sudokufight';
+/** A room link's path on the server: `/r/K7M4QX` (Android filters by this prefix). */
+export const ROOM_LINK_PREFIX = '/r/';
+export const roomCodeLinkPath = (code: string): string => `${ROOM_LINK_PREFIX}${code}`;
+
+function canonicalOrThrow(code: string): string {
+  const c = roomCodeOf(code);
+  if (c === null) throw new RangeError(`not a room code: ${code}`);
+  return c;
+}
+
+/**
+ * A room's link: `https://<server>/r/K7M4QX`, always upper case. `server` is a host name (https assumed) or
+ * an origin; a default port and trailing slashes are dropped. Throws on a code that is not one (a bug).
+ */
+export function roomCodeLink(server: string, code: string): string {
+  const c = canonicalOrThrow(code);
+  let origin = server.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(origin)) origin = `https://${origin}`;
+  origin = origin.replace(/^(https:\/\/[^/]+):443$/i, '$1').replace(/^(http:\/\/[^/]+):80$/i, '$1');
+  return `${origin}${roomCodeLinkPath(c)}`;
+}
+
+/** The app's own link to a room, `sudokufight://room/K7M4QX`. */
+export function roomCodeAppLink(code: string): string {
+  return `${ROOMS_APP_SCHEME}://room/${canonicalOrThrow(code)}`;
+}
+
+/** What a room link holds: a code, an old code (six digits: "הקישור הזה כבר לא פעיל"), or a bad segment. */
+export type RoomLinkReading = { kind: 'code'; code: string } | { kind: 'oldCode' } | { kind: 'badCode' };
+
+const SEGMENT_END = '(?=$|[/?#])';
+const HTTP_LINK = new RegExp(`^https?://([^/?#\\s]+)/r/([^/?#\\s]*)${SEGMENT_END}`, 'i');
+const APP_LINK = new RegExp(`^${ROOMS_APP_SCHEME}://(?:/)?room/([^/?#\\s]*)${SEGMENT_END}`, 'i');
+const PATH_LINK = new RegExp(`^/(?:r|room)/([^/?#\\s]*)${SEGMENT_END}`);
+
+function readSegment(segment: string): RoomLinkReading {
+  let text = segment;
+  try {
+    text = decodeURIComponent(segment);
+  } catch {
+    return { kind: 'badCode' };
+  }
+  const read = normalizeRoomCode(text);
+  if (read.kind === 'code') return read;
+  if (read.kind === 'oldCode') return read;
+  return { kind: 'badCode' };
+}
+
+/**
+ * The code of a room link the app was opened with: `https://<host>/r/<code>` (or http),
+ * `sudokufight://room/<code>`, or a bare path `/r/<code>`, `/room/<code>`. Case does not matter, and the
+ * look-alikes S/B/Z are mapped (3.2). null: not a room link at all, or (with `expectedHost`) a link to a room
+ * on another server.
+ */
+export function roomCodeFromLink(url: string, expectedHost?: string): RoomLinkReading | null {
+  const text = url.trim();
+  const http = HTTP_LINK.exec(text);
+  if (http) {
+    const host = http[1]!
+      .replace(/^[^@]*@/, '')
+      .replace(/:\d+$/, '')
+      .toLowerCase();
+    if (expectedHost !== undefined && host !== expectedHost.trim().toLowerCase()) return null;
+    return readSegment(http[2]!);
+  }
+  const segment = APP_LINK.exec(text)?.[1] ?? PATH_LINK.exec(text)?.[1];
+  return segment === undefined ? null : readSegment(segment);
+}
+
+const LINK_IN_TEXT = new RegExp(
+  `(?:https?://[^/?#\\s]+/r/|${ROOMS_APP_SCHEME}://(?:/)?room/)([^/?#\\s]*)${SEGMENT_END}`,
+  'gi',
+);
+/** Characters that join two runs into one thing ("K7M4QX.5", "site.com/K7M4QX"). */
+const RUN_GLUE = /[.,:/@_]/;
+/** Between the two halves of "K7M 4QX": spaces and dashes only, 1–3 of them. */
+const HALVES_GAP = /^[\s\-‐-―]{1,3}$/;
+
+/** What a whole pasted message holds. */
+export type RoomCodeInText = { kind: 'code'; code: string } | { kind: 'oldCode' } | null;
+
+interface Run {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** A word as written (upper-cased only, NO look-alike mapping) that is a code. */
+const asWrittenCode = (word: string): string | null => {
+  const up = word.toUpperCase();
+  return isRoomCode(up) ? up : null;
+};
+
+/**
+ * The code in a whole pasted message (3.2, "קוד בתוך הודעה שלמה"), in this order:
+ * 1. text that is a code and nothing else (the normaliser, with the S/B/Z mapping; six digits: oldCode);
+ * 2. else the first room link in it (https or sudokufight://; mapped as a link; six digits: oldCode);
+ * 3. else the first stand-alone word of 6 code symbols as written, or two words of 3 split by 1–3 spaces or
+ *    dashes, that has a letter and a REAL digit. No mapping here: "shhhhh", "brrrrr" and "psssst" are not
+ *    codes, and neither are "kkkkkk", "hmmmmm" or a phone number. A word glued to more text by . , : / @ _
+ *    is not stand-alone ("site.com/K7M4QX").
+ */
+export function extractRoomCode(text: unknown): RoomCodeInText {
+  if (typeof text !== 'string') return null;
+  const whole = normalizeRoomCode(text);
+  if (whole.kind === 'code' || whole.kind === 'oldCode') return whole;
+  const clean = cleanText(text.slice(0, 4096));
+
+  for (const m of clean.matchAll(LINK_IN_TEXT)) {
+    const read = readSegment(m[1]!);
+    if (read.kind !== 'badCode') return read;
+  }
+
+  const runs: Run[] = [];
+  for (const m of clean.matchAll(/[0-9A-Za-z]+/g))
+    runs.push({ start: m.index, end: m.index + m[0].length, text: m[0] });
+  const isWord = (ch: string | undefined) => ch !== undefined && /[0-9A-Za-z]/.test(ch);
+  const gluedLeft = (r: Run) =>
+    r.start >= 2 && RUN_GLUE.test(clean[r.start - 1]!) && isWord(clean[r.start - 2]);
+  const gluedRight = (r: Run) => RUN_GLUE.test(clean[r.end] ?? '') && isWord(clean[r.end + 1]);
+  const spaced = (a: Run | undefined, b: Run | undefined) =>
+    a !== undefined && b !== undefined && HALVES_GAP.test(clean.slice(a.end, b.start));
+  /** A neighbour that would make "K7M 4QX" part of a longer spaced run ("K7M 4QX 9CD"): 3 code symbols. */
+  const chunk = (r: Run | undefined) =>
+    r !== undefined &&
+    r.text.length === 3 &&
+    [...r.text.toUpperCase()].every((ch) => ROOM_CODE_ALPHABET.includes(ch));
+
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i]!;
+    if (run.text.length === ROOM_CODE_LENGTH && !gluedLeft(run) && !gluedRight(run)) {
+      const code = asWrittenCode(run.text);
+      if (code !== null) return { kind: 'code', code };
+    }
+    const next = runs[i + 1];
+    if (
+      next !== undefined &&
+      run.text.length === 3 &&
+      next.text.length === 3 &&
+      spaced(run, next) &&
+      !gluedLeft(run) &&
+      !gluedRight(next) &&
+      !(chunk(runs[i - 1]) && spaced(runs[i - 1], run)) &&
+      !(chunk(runs[i + 2]) && spaced(next, runs[i + 2]))
+    ) {
+      const code = asWrittenCode(run.text + next.text);
+      if (code !== null) return { kind: 'code', code };
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// HTTP (16.3)
+
+export const ROOMS_PATHS = {
+  /** POST: open my room, or join its live session. */
+  mineEnter: '/v1/rooms/mine/enter',
+  /** GET: my room without entering it. */
+  mine: '/v1/rooms/mine',
+  /** GET: "חסומים". */
+  mineBans: '/v1/rooms/mine/bans',
+  /** DELETE: lift a kick or a ban (the route pattern; roomBanPath() builds one). */
+  mineBan: '/v1/rooms/mine/bans/:playerId',
+  /** POST: join by code or link. */
+  codeJoin: '/v1/rooms/code/join',
+  /** POST: back to the room I am in. */
+  back: '/v1/rooms/back',
+  /** GET: "חדרים שהייתי בהם". */
+  visited: '/v1/rooms/visited',
+  /** POST: re-enter with one tap. */
+  visitedJoin: '/v1/rooms/visited/join',
+  /** DELETE: remove a room from my list (the route pattern; visitedRoomPath() builds one). */
+  visitedRoom: '/v1/rooms/visited/:roomId',
+  /** GET, public: a room link opened in a browser. */
+  link: '/r/:code',
+} as const;
+
+/** The 1.0.4 routes: both answer a bare 404, without `rooms: true` [R39]. */
+export const ROOMS_RETIRED_PATHS = ['/v1/rooms', '/v1/rooms/join'] as const;
+
+export const roomBanPath = (playerId: PlayerId): string =>
+  `/v1/rooms/mine/bans/${encodeURIComponent(playerId)}`;
+export const visitedRoomPath = (roomId: string): string => `/v1/rooms/visited/${encodeURIComponent(roomId)}`;
+
+/** `rooms.id`: a uuid, lower case. */
+export const ROOM_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const isRoomId = (v: unknown): v is string => typeof v === 'string' && ROOM_ID_PATTERN.test(v);
+
+/** A `back` ticket is opaque to the app (signed by the server); at most this long. */
+export const ROOM_BACK_MAX_LENGTH = 1024;
+export const isRoomBackTicket = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= ROOM_BACK_MAX_LENGTH;
+
+/** Every entry but `back` (9.7). */
+export interface RoomEntryOptions {
+  /** Leave the place this account is in (a room, the ranked queue) first: the answer to a 409 inRoom. */
+  leaveRoom?: boolean;
+}
+
+/** The interference kinds this app can show [D47], as in MatchmakingJoinOptions. Absent: the legacy kinds. */
+interface WithInterferenceKinds {
+  interferenceKinds?: string[];
+}
+
+/** POST /v1/rooms/mine/enter. */
+export type RoomEnterMineRequest = WithInterferenceKinds & RoomEntryOptions;
+
+/** POST /v1/rooms/code/join. The code as typed: the server reads it with normalizeRoomCode. */
+export interface RoomCodeJoinRequest extends WithInterferenceKinds, RoomEntryOptions {
+  code: string;
+}
+
+/** POST /v1/rooms/back. No leaveRoom: it goes back to a place that is mine already. */
+export interface RoomBackRequest extends WithInterferenceKinds {
+  roomId: string;
+  /** The last return ticket the phone holds (CurrentRoom.back); absent when it has none. */
+  back?: string;
+}
+
+/** POST /v1/rooms/visited/join. */
+export interface RoomVisitedJoinRequest extends WithInterferenceKinds, RoomEntryOptions {
+  roomId: string;
+}
+
+export const ROOM_ROLES = ['owner', 'guest'] as const;
+export type RoomRole = (typeof ROOM_ROLES)[number];
+
+export const ROOM_PHASES = ['waiting', 'starting', 'playing'] as const;
+/** `starting`: the countdown; `playing`: a game runs. Back to `waiting` at gameOver (9.5). */
+export type RoomPhase = (typeof ROOM_PHASES)[number];
+
+/** How a guest came in: `code` (a link too, or a `code` visit row) or `list` (phase B; never written in A1). */
+export const ROOM_VIAS = ['code', 'list'] as const;
+export type RoomVia = (typeof ROOM_VIAS)[number];
+
+/** The owner of a room, as a ticket, a visited row or an inRoom answer shows them. */
+export interface RoomOwner {
+  name: string;
+  avatarId: AvatarId | typeof NO_AVATAR_ID;
+  country: CountryCode | null;
+}
+
+/** The room a ticket opens. Never the code [R43]. */
+export interface RoomTicketRoom {
+  /** `rooms.id`: what the phone keeps (CurrentRoom), and what `back` and `visited/join` take. */
+  roomId: string;
+  owner: RoomOwner;
+  gameType: GameType;
+  /** Seats taken now, the caller's included. */
+  members: number;
+  maxMembers: number;
+  phase: RoomPhase;
+}
+
+/** The answer of every entry: `mine/enter`, `code/join`, `visited/join`, `back` (and `public/join` in B). */
+export interface RoomTicket {
+  /** Join ROOM_LOBBY_NAME with it at once (`client.consumeSeatReservation`): single use, short lived. */
+  reservation: MatchSeatReservation;
+  room: RoomTicketRoom;
+  /** The return ticket (15): signed, ROOM_RULES.backTicketMs. Opaque to the app. */
+  back: string;
+}
+
+/** GET /v1/rooms/mine. `open`: a live session; `members`: 0 when closed. */
+export interface MyRoom {
+  code: string;
+  gameType: GameType;
+  open: boolean;
+  members: number;
+  maxMembers: number;
+}
+
+export interface MyRoomResponse {
+  /** null before my first entry (no row yet). */
+  room: MyRoom | null;
+}
+
+export const ROOM_BAN_KINDS = ['kick', 'ban'] as const;
+/** `kick`: "הוצא מהחדר", 24 h; `ban`: "חסום מהחדר", until lifted [R67]. */
+export type RoomBanKind = (typeof ROOM_BAN_KINDS)[number];
+
+/** A row of "חסומים". */
+export interface RoomBan {
+  playerId: PlayerId;
+  name: string;
+  avatarId: AvatarId | typeof NO_AVATAR_ID;
+  kind: RoomBanKind;
+  /** A kick's end (created + kickHoldMs); null for a ban. */
+  until: number | null;
+  createdAt: number;
+}
+
+/** GET /v1/rooms/mine/bans. Newest first. */
+export interface RoomBansResponse {
+  bans: RoomBan[];
+  /** Rows of kind 'ban' (the cap counts bans only). */
+  banCount: number;
+  /** ROOM_RULES.maxBans. */
+  maxBans: number;
+}
+
+/** The state of a visited row, per viewer (8.8). Phase B adds 'gated'. */
+export const VISITED_ROOM_STATES = ['open', 'playing', 'full', 'closed'] as const;
+export type VisitedRoomState = (typeof VISITED_ROOM_STATES)[number];
+
+/** A row of "חדרים שהייתי בהם". Never a code. */
+export interface VisitedRoom {
+  roomId: string;
+  owner: RoomOwner;
+  /** `closed` whenever this viewer would get `notOpen`; a countdown is `open`. */
+  state: VisitedRoomState;
+  /** Seats taken; null when `closed`. */
+  members: number | null;
+  maxMembers: number;
+  via: RoomVia;
+  lastVisitAt: number;
+}
+
+/** GET /v1/rooms/visited: already in the order of compareVisitedRooms. */
+export interface VisitedRoomsResponse {
+  rooms: VisitedRoom[];
+  /** ROOM_RULES.maxVisited. */
+  max: number;
+}
+
+/** A row can be entered now: "כנס" shows, and a tap enters. */
+export const isEnterableVisitedState = (state: VisitedRoomState): boolean =>
+  state === 'open' || state === 'playing';
+
+const VISITED_ORDER: Readonly<Record<VisitedRoomState, number>> = { open: 0, playing: 1, full: 2, closed: 3 };
+
+/** The order of 8.8: open, playing, full, closed; within each, my latest visit first. */
+export function compareVisitedRooms(
+  a: Pick<VisitedRoom, 'state' | 'lastVisitAt'>,
+  b: Pick<VisitedRoom, 'state' | 'lastVisitAt'>,
+): number {
+  return VISITED_ORDER[a.state] - VISITED_ORDER[b.state] || b.lastVisitAt - a.lastVisitAt;
+}
+
+/** What the server knows, for one viewer and one visited room (roomStateOf). */
+export interface VisitedRoomFacts {
+  /** The viewer's visit row. */
+  via: RoomVia;
+  /** The room's live session; null when there is none. */
+  session: {
+    visibility: RoomVisibility;
+    locked: boolean;
+    /** "נסגר בסוף המשחק" (5.3). */
+    closing: boolean;
+    /** The owner is "לא בחדר כרגע". */
+    ownerAway: boolean;
+    phase: RoomPhase;
+    /** Seats taken, away included. */
+    members: number;
+    maxMembers: number;
+    /**
+     * Seats the viewer could take as a newcomer now, when the server knows better than maxMembers − members
+     * (after a server update the guests' seats are kept for return tickets for 90 s, §15). Absent: that.
+     */
+    freeSeats?: number;
+    /** The viewer holds a seat in it (another device): its entry is a return, lock and full do not apply. */
+    holdsSeat: boolean;
+  } | null;
+  ownerSuspended: boolean;
+  /** A member now inside blocked the viewer (the game-wide block): the viewer gets notOpen [D85c]. */
+  blockedByMemberInside: boolean;
+  /** An active kick or ban of the viewer in this room (its row is deleted with it; this is the guard). */
+  kickedOrBanned: boolean;
+}
+
+/**
+ * The state of a visited row for one viewer (8.8): `closed` if and only if this viewer's entry would be
+ * answered `notOpen`. No session, locked, closing, the owner suspended, a member inside who blocked the
+ * viewer, a kick or ban, or a `list` row while the room is private or its owner away: closed. Else full (no
+ * seat, unless the viewer holds one), playing, or open (the countdown included). A guest the VIEWER blocked
+ * changes nothing here: the row shows the real state, and the entry answers cantJoin.
+ */
+export function roomStateOf(facts: VisitedRoomFacts): { state: VisitedRoomState; members: number | null } {
+  const s = facts.session;
+  const closed = { state: 'closed', members: null } as const;
+  if (s === null || facts.ownerSuspended || facts.blockedByMemberInside || facts.kickedOrBanned)
+    return closed;
+  if (!s.holdsSeat && (s.locked || s.closing)) return closed;
+  if (facts.via === 'list' && (s.visibility !== 'public' || s.ownerAway) && !s.holdsSeat) return closed;
+  const free = s.freeSeats ?? s.maxMembers - s.members;
+  if (!s.holdsSeat && free < 1) return { state: 'full', members: s.members };
+  return { state: s.phase === 'playing' ? 'playing' : 'open', members: s.members };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Errors (8.6)
+
+export const ROOMS_ERROR_CODES = [
+  /** 400: a malformed body; `field` says which. A code that is not one is badRequest too (not counted). */
+  'badRequest',
+  /** 401: no token, or a bad or expired one. Refresh the ID token and try once more. */
+  'unauthorized',
+  /** 403: the account is suspended. */
+  'suspended',
+  /** 403: the caller blocked a player who is in the room ("חסמת שחקן שנמצא בחדר הזה"). */
+  'cantJoin',
+  /**
+   * 403, from `back` only: the owner took me out or banned me in this session while I was away ("בעל החדר
+   * הוציא אותך מהחדר."). Every other entry answers notOpen for the same thing [R69].
+   */
+  'kicked',
+  /** 404: this sign-in has no account. */
+  'notRegistered',
+  /**
+   * 404: a code that does not exist, a closed, locked or closing room, a kick or ban, a block by someone inside,
+   * a visit row that is not there, or a `back` with no seat and no valid ticket: one answer for all [D85c].
+   */
+  'notOpen',
+  /** 409: ROOM_RULES.maxMembers seats are taken. */
+  'roomFull',
+  /** 409: the account is somewhere else (`place`), and the request had no `leaveRoom: true` (9.7). */
+  'inRoom',
+  /** 410: six digits, a code of before the permanent room (3.5). Depends on the shape only; not counted. */
+  'oldCode',
+  /** 413: the body is too big. */
+  'tooLarge',
+  /** 429: too many entries, or too many codes that did not open from this IP; wait `retryAfterSec`. */
+  'tooManyRequests',
+  /** 500. */
+  'internal',
+  /** 503: accounts are off on this server. */
+  'disabled',
+  /** 503: tokens can't be checked right now, or the room could not open. Try again later. */
+  'unavailable',
+  /** 503: the rooms' connection budget is full ("יש עומס כרגע") [R45]. Ranked play is never refused for it. */
+  'roomsBusy',
+  // Phase B: defined now, never sent in A1.
+  /** 403: the list's rating gate (`gate`). */
+  'gateRefused',
+  /** 403: entering from the list needs a verified email. */
+  'emailNotVerified',
+  /** 403: entering from the list needs a level. */
+  'levelTooLow',
+  /** 403: the account is too new for the list. */
+  'accountTooNew',
+  /** 403: this account is blocked from public rooms. */
+  'publicRoomsBlocked',
+  /** 503: public rooms are off on this server. */
+  'notAvailable',
+] as const;
+export type RoomsErrorCode = (typeof ROOMS_ERROR_CODES)[number];
+
+/** The codes phase B adds: defined in A1, never sent by an A1 server. */
+export const ROOMS_LATER_ERROR_CODES = [
+  'gateRefused',
+  'emailNotVerified',
+  'levelTooLow',
+  'accountTooNew',
+  'publicRoomsBlocked',
+  'notAvailable',
+] as const satisfies readonly RoomsErrorCode[];
+
+export const isRoomsErrorCode = (v: unknown): v is RoomsErrorCode =>
+  ROOMS_ERROR_CODES.includes(v as RoomsErrorCode);
+
+export const ROOMS_ERROR_STATUS: Readonly<Record<RoomsErrorCode, number>> = {
+  badRequest: 400,
+  unauthorized: 401,
+  suspended: 403,
+  cantJoin: 403,
+  kicked: 403,
+  notRegistered: 404,
+  notOpen: 404,
+  roomFull: 409,
+  inRoom: 409,
+  oldCode: 410,
+  tooLarge: 413,
+  tooManyRequests: 429,
+  internal: 500,
+  disabled: 503,
+  unavailable: 503,
+  roomsBusy: 503,
+  gateRefused: 403,
+  emailNotVerified: 403,
+  levelTooLow: 403,
+  accountTooNew: 403,
+  publicRoomsBlocked: 403,
+  notAvailable: 503,
+};
+
+export type RoomsField = 'code' | 'roomId' | 'back' | 'interferenceKinds' | 'leaveRoom' | 'playerId' | 'body';
+
+/** Where the account is now (409 inRoom; 9.7). */
+export type RoomPlace =
+  /** My own room is open; `guests`: the others in it now ("החדר שלך ייסגר." when there are some). */
+  | { kind: 'room'; role: 'owner'; guests: number }
+  /** A guest in someone's room. */
+  | { kind: 'room'; role: 'guest'; owner: RoomOwner }
+  /** Searching for a ranked match ("לצאת מהתור?"). */
+  | { kind: 'queue' }
+  /** A ranked game runs. `leaveRoom` never ends it: finish it first (the invite waits, 15). */
+  | { kind: 'rankedGame' };
+
+/** gateRefused (phase B): the first category that failed, and how many more. */
+export interface RoomGateRefusal {
+  gameType: GameType;
+  min: number | null;
+  max: number | null;
+  rating: number;
+  /** Other categories that failed too ("ועוד ⁦1⁩"). */
+  more: number;
+}
+
+/** The body of every error answer of a /v1/rooms route. */
+export interface RoomsError {
+  error: RoomsErrorCode;
+  /** Always there: see roomsErrorOf(). */
+  rooms: true;
+  message?: string;
+  /** badRequest: the field at fault. */
+  field?: RoomsField;
+  /** tooManyRequests: whole seconds to wait (at least 1; also the Retry-After header). */
+  retryAfterSec?: number;
+  /** inRoom: where the account is. */
+  place?: RoomPlace;
+  /** inRoom: whose room the request asked for ("לעבור לחדר של Dana?"); absent for my own room. */
+  target?: RoomOwner;
+  /** gateRefused (phase B). */
+  gate?: RoomGateRefusal;
+}
+
+/** What only the app can tell: no answer at all, a server without the route, and phase 0's 426. */
+export const ROOMS_APP_ERRORS = ['network', 'notAvailable', 'appTooOld'] as const;
+export type RoomsAppError = (typeof ROOMS_APP_ERRORS)[number];
+
+/**
+ * The code of an error answer (status and JSON body) of a /v1/rooms route. A 404 without `rooms: true` is a
+ * server that has no such route (before A1): `notAvailable`. 426 is phase 0's `appTooOld`. A body without a
+ * code this file knows (a proxy's page) goes by its status.
+ */
+export function roomsErrorOf(status: number, body: unknown): RoomsErrorCode | RoomsAppError {
+  const record = isRecord(body) ? body : null;
+  const error = record?.error;
+  if (status === APP_TOO_OLD_STATUS) return 'appTooOld';
+  if (isRoomsErrorCode(error) && (status !== 404 || record?.rooms === true)) return error;
+  if (status === 404 || status === 405 || status === 501) return 'notAvailable';
+  if (status === 400) return 'badRequest';
+  if (status === 401) return 'unauthorized';
+  if (status === 413) return 'tooLarge';
+  if (status === 429) return 'tooManyRequests';
+  if (status === 502 || status === 503 || status === 504) return 'unavailable';
+  return 'internal';
+}
+
+/** A refusal, as the app keeps it: the code and what came with it. */
+export interface RoomsProblem {
+  code: RoomsErrorCode | RoomsAppError;
+  retryAfterSec?: number;
+  place?: RoomPlace;
+  target?: RoomOwner;
+  gate?: RoomGateRefusal;
+}
+
+/** An error answer read whole (roomsErrorOf, plus the fields that are well formed). */
+export function readRoomsProblem(status: number, body: unknown): RoomsProblem {
+  const problem: RoomsProblem = { code: roomsErrorOf(status, body) };
+  if (!isRecord(body)) return problem;
+  if (isCount(body.retryAfterSec) && body.retryAfterSec > 0) problem.retryAfterSec = body.retryAfterSec;
+  const place = readRoomPlace(body.place);
+  if (place !== null) problem.place = place;
+  const target = readRoomOwner(body.target);
+  if (target !== null) problem.target = target;
+  return problem;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Reading the server's answers (an answer the app can't read is refused, never half used)
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isPlayerId = (v: unknown): v is PlayerId => typeof v === 'string' && PLAYER_ID_PATTERN.test(v);
+const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+
+/** An avatar id this app does not know (a newer catalog's) reads as none, never as a refusal. */
+const readAvatar = (v: unknown): AvatarId | typeof NO_AVATAR_ID | null =>
+  typeof v === 'string' ? normalizeAvatarId(v) : null;
+/** A country this app does not know reads as none. */
+const readCountry = (v: unknown): CountryCode | null | undefined =>
+  v === null ? null : typeof v === 'string' ? (isCountryCode(v) ? v : null) : undefined;
+
+export function readRoomOwner(v: unknown): RoomOwner | null {
+  if (!isRecord(v) || typeof v.name !== 'string') return null;
+  const avatarId = readAvatar(v.avatarId);
+  const country = readCountry(v.country);
+  if (avatarId === null || country === undefined) return null;
+  return { name: v.name, avatarId, country };
+}
+
+export function readRoomPlace(v: unknown): RoomPlace | null {
+  if (!isRecord(v)) return null;
+  if (v.kind === 'queue' || v.kind === 'rankedGame') return { kind: v.kind };
+  if (v.kind !== 'room') return null;
+  if (v.role === 'owner') return isCount(v.guests) ? { kind: 'room', role: 'owner', guests: v.guests } : null;
+  if (v.role === 'guest') {
+    const owner = readRoomOwner(v.owner);
+    return owner === null ? null : { kind: 'room', role: 'guest', owner };
+  }
+  return null;
+}
+
+function readReservation(v: unknown): MatchSeatReservation | null {
+  if (
+    !isRecord(v) ||
+    typeof v.name !== 'string' ||
+    typeof v.sessionId !== 'string' ||
+    typeof v.roomId !== 'string' ||
+    v.sessionId === '' ||
+    v.roomId === ''
+  )
+    return null;
+  return v as unknown as MatchSeatReservation;
+}
+
+export function readRoomTicket(v: unknown): RoomTicket | null {
+  if (!isRecord(v) || !isRecord(v.room) || !isRoomBackTicket(v.back)) return null;
+  const reservation = readReservation(v.reservation);
+  const r = v.room;
+  const owner = readRoomOwner(r.owner);
+  if (
+    reservation === null ||
+    owner === null ||
+    !isRoomId(r.roomId) ||
+    !isGameType(r.gameType) ||
+    !isCount(r.members) ||
+    !isCount(r.maxMembers) ||
+    r.members < 1 ||
+    r.members > r.maxMembers ||
+    !isOneOf(ROOM_PHASES, r.phase)
+  )
+    return null;
+  return {
+    reservation,
+    room: {
+      roomId: r.roomId,
+      owner,
+      gameType: r.gameType,
+      members: r.members,
+      maxMembers: r.maxMembers,
+      phase: r.phase,
+    },
+    back: v.back,
+  };
+}
+
+export function readMyRoom(v: unknown): MyRoomResponse | null {
+  if (!isRecord(v) || !('room' in v)) return null;
+  if (v.room === null) return { room: null };
+  const r = v.room;
+  if (
+    !isRecord(r) ||
+    !isRoomCode(r.code) ||
+    !isGameType(r.gameType) ||
+    typeof r.open !== 'boolean' ||
+    !isCount(r.members) ||
+    !isCount(r.maxMembers) ||
+    r.members > r.maxMembers
+  )
+    return null;
+  return {
+    room: { code: r.code, gameType: r.gameType, open: r.open, members: r.members, maxMembers: r.maxMembers },
+  };
+}
+
+export function readRoomBans(v: unknown): RoomBansResponse | null {
+  if (!isRecord(v) || !Array.isArray(v.bans) || !isCount(v.banCount) || !isCount(v.maxBans)) return null;
+  const bans: RoomBan[] = [];
+  for (const b of v.bans) {
+    if (!isRecord(b)) return null;
+    const avatarId = readAvatar(b.avatarId);
+    if (
+      !isPlayerId(b.playerId) ||
+      typeof b.name !== 'string' ||
+      avatarId === null ||
+      !isOneOf(ROOM_BAN_KINDS, b.kind) ||
+      !(b.until === null || isTime(b.until)) ||
+      (b.kind === 'kick') !== (b.until !== null) ||
+      !isTime(b.createdAt)
+    )
+      return null;
+    bans.push({
+      playerId: b.playerId,
+      name: b.name,
+      avatarId,
+      kind: b.kind,
+      until: b.until,
+      createdAt: b.createdAt,
+    });
+  }
+  return { bans, banCount: v.banCount, maxBans: v.maxBans };
+}
+
+/**
+ * GET /v1/rooms/visited. A state this app does not know (phase B's 'gated', for an A1 app) reads as `closed`
+ * with no count, rather than refusing the list.
+ */
+export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
+  if (!isRecord(v) || !Array.isArray(v.rooms) || !isCount(v.max)) return null;
+  const rooms: VisitedRoom[] = [];
+  for (const r of v.rooms) {
+    if (!isRecord(r) || typeof r.state !== 'string') return null;
+    const owner = readRoomOwner(r.owner);
+    const known = isOneOf(VISITED_ROOM_STATES, r.state);
+    const state: VisitedRoomState = known ? (r.state as VisitedRoomState) : 'closed';
+    const members = state === 'closed' ? null : r.members;
+    if (
+      owner === null ||
+      !isRoomId(r.roomId) ||
+      !isCount(r.maxMembers) ||
+      !isOneOf(ROOM_VIAS, r.via) ||
+      !isTime(r.lastVisitAt) ||
+      (members !== null && (!isCount(members) || members > r.maxMembers))
+    )
+      return null;
+    rooms.push({
+      roomId: r.roomId,
+      owner,
+      state,
+      members: members,
+      maxMembers: r.maxMembers,
+      via: r.via,
+      lastVisitAt: r.lastVisitAt,
+    });
+  }
+  return { rooms, max: v.max };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// In the room (16.4א): server → client
+
+export const ROOM_PRESENCES = ['here', 'away', 'inGame', 'inResults'] as const;
+/** `away`: "לא בחדר כרגע" (the place is held); `inGame`; `inResults`: "במסך התוצאות". */
+export type RoomPresence = (typeof ROOM_PRESENCES)[number];
+
+/** A member as the table draws them. */
+export interface RoomMemberView {
+  id: PlayerId;
+  name: string;
+  avatarId: AvatarId | typeof NO_AVATAR_ID;
+  country: CountryCode | null;
+  /** The rating of the room's current game type. */
+  rating: number;
+  role: RoomRole;
+  presence: RoomPresence;
+  /** The lamp: plays in the next game. The owner: true unless sitting out [R71]; away: never. */
+  ready: boolean;
+  /** How this guest came in: ONLY in the owner's copy [R62]; never on the owner. */
+  via?: RoomVia;
+  /** ONLY in the owner's copy: taken out or banned while in the game; goes at gameOver (7.1). */
+  leaving?: true;
+}
+
+/** A guest who left this session ("היו כאן במפגש הזה"): ONLY in the owner's copy. */
+export interface RoomLeftGuest {
+  id: PlayerId;
+  name: string;
+  avatarId: AvatarId | typeof NO_AVATAR_ID;
+}
+
+/** The game of the session, while starting or playing. */
+export interface RoomGameInfo {
+  /** Server ms of GO; null until the countdown began. The table counts down to it, then runs the clock. */
+  startsAt: number | null;
+  players: PlayerId[];
+}
+
+/** To everyone on every change; each receiver gets its own copy (16.4א). */
+export interface RoomStateMessage {
+  type: 'roomState';
+  roomId: string;
+  ownerId: PlayerId;
+  /** The receiver. */
+  me: PlayerId;
+  /**
+   * ONLY for the owner and for members whose via is 'code' [R43]; absent otherwise ("הקוד מוצג רק למוזמנים").
+   * After a code rotation (A2): only the owner and members who came in with the new code.
+   */
+  code?: string;
+  /** A member who came in by code before a rotation in this session (A2): "הקוד הוחלף", no copy, no share. */
+  codeRotated?: true;
+  visibility: RoomVisibility;
+  locked: boolean;
+  gameType: GameType;
+  phase: RoomPhase;
+  /** The owner left during a game: the room closes at its end (5.3). */
+  closing: boolean;
+  /** While starting or playing. */
+  game?: RoomGameInfo;
+  minPlayers: number;
+  maxMembers: number;
+  /** In the order they came in; the owner is always among them. A member back in a held seat keeps its place. */
+  members: RoomMemberView[];
+  /** ONLY in the owner's copy: guests who left since the room opened, newest first, at most maxLeft. */
+  left?: RoomLeftGuest[];
+  /** ONLY in the owner's copy: "אני לא משחק הפעם" [R71]; kept from game to game, reset when the room closes. */
+  sitOut?: boolean;
+  /**
+   * The receiver's own fresh return ticket (15): the phone keeps the latest one (CurrentRoom.back). The server
+   * re-signs it at least every ROOM_RULES.backRefreshMs, sending a roomState for it if nothing else changed.
+   */
+  back: string;
+  serverTime: number;
+}
+
+/** To each player of the game that is starting: a seat in ROOM_GAME_NAME. The room connection stays open. */
+export interface RoomGameTicketMessage {
+  type: 'gameTicket';
+  reservation: MatchSeatReservation;
+}
+
+export const ROOM_COMMAND_REFUSALS = [
+  /** An owner-only command from a guest. */
+  'notOwner',
+  /** `start` with fewer than minPlayers lamps lit. */
+  'notEnoughPlayers',
+  /** `start` (or `setReady` of a player in it) while a game runs: one game per session. */
+  'gameRunning',
+  /** A `ban` with ROOM_RULES.maxBans bans already ("הגעת ל־⁦100⁩ חסומים"); a `kick` still works. */
+  'banListFull',
+  /** Malformed, an unknown game type, a kick of the owner or of nobody in the room or in left[]. */
+  'badCommand',
+  /** Too many commands; wait a moment. */
+  'tooManyRequests',
+] as const;
+export type RoomCommandRefusal = (typeof ROOM_COMMAND_REFUSALS)[number];
+
+/** To the sender only: its command was refused. */
+export interface RoomCommandRefusedMessage {
+  type: 'commandRefused';
+  command: RoomCommandType;
+  reason: RoomCommandRefusal;
+}
+
+/** To everyone: the game room did not open (9.3); phase is 'waiting' again, the lamps kept. */
+export interface RoomGameFailedMessage {
+  type: 'gameFailed';
+}
+
+export const ROOM_CLOSED_REASONS = [
+  /** The owner took me out or banned me: one reason for both [R69] ("בעל החדר הוציא אותך מהחדר."). */
+  'kicked',
+  /** Out because of a block between two players (13.4). */
+  'removed',
+  /** The same account took this place on another device ("החדר נפתח במכשיר אחר."). */
+  'otherDevice',
+  /** The owner closed the room. */
+  'ownerLeft',
+  /** The owner's grace ran out. */
+  'ownerAway',
+  /** An update; the app comes back by itself (15): "השרת מתעדכן. מחזיר אותך לחדר…". */
+  'serverRestart',
+  /** Anything else (an admin, a suspension, the owner moved on): "החדר נסגר.". */
+  'closed',
+] as const;
+export type RoomClosedReason = (typeof ROOM_CLOSED_REASONS)[number];
+
+/** To one connection, then the server closes it. Don't reconnect (but serverRestart: come back via `back`). */
+export interface RoomClosedMessage {
+  type: 'roomClosed';
+  reason: RoomClosedReason;
+}
+
+export type RoomServerMessage =
+  | RoomStateMessage
+  | RoomGameTicketMessage
+  | RoomCommandRefusedMessage
+  | RoomGameFailedMessage
+  | RoomClosedMessage;
+export type RoomServerMessageType = RoomServerMessage['type'];
+
+export const ROOM_SERVER_MESSAGE_TYPES = [
+  'roomState',
+  'gameTicket',
+  'commandRefused',
+  'gameFailed',
+  'roomClosed',
+] as const satisfies readonly RoomServerMessageType[];
+
+function readMember(v: unknown): RoomMemberView | null {
+  if (!isRecord(v)) return null;
+  const avatarId = readAvatar(v.avatarId);
+  const country = readCountry(v.country);
+  if (
+    !isPlayerId(v.id) ||
+    typeof v.name !== 'string' ||
+    avatarId === null ||
+    country === undefined ||
+    typeof v.rating !== 'number' ||
+    !Number.isFinite(v.rating) ||
+    !isOneOf(ROOM_ROLES, v.role) ||
+    !isOneOf(ROOM_PRESENCES, v.presence) ||
+    typeof v.ready !== 'boolean' ||
+    !(v.via === undefined || isOneOf(ROOM_VIAS, v.via)) ||
+    !(v.leaving === undefined || v.leaving === true)
+  )
+    return null;
+  const member: RoomMemberView = {
+    id: v.id,
+    name: v.name,
+    avatarId,
+    country,
+    rating: v.rating,
+    role: v.role,
+    presence: v.presence,
+    ready: v.ready,
+  };
+  if (v.via !== undefined) member.via = v.via;
+  if (v.leaving === true) member.leaving = true;
+  return member;
+}
+
+/**
+ * A `roomState` as the app may use it, or null (P8): every field of its type; the receiver and the owner among
+ * the members, once each, with exactly one owner; a code only when it is one; `game` while starting or playing.
+ */
+export function readRoomState(v: unknown): RoomStateMessage | null {
+  if (!isRecord(v) || (v.type !== undefined && v.type !== 'roomState')) return null;
+  if (
+    !isRoomId(v.roomId) ||
+    !isPlayerId(v.ownerId) ||
+    !isPlayerId(v.me) ||
+    !(v.code === undefined || isRoomCode(v.code)) ||
+    !(v.codeRotated === undefined || v.codeRotated === true) ||
+    !isOneOf(ROOM_VISIBILITIES, v.visibility) ||
+    typeof v.locked !== 'boolean' ||
+    !isGameType(v.gameType) ||
+    !isOneOf(ROOM_PHASES, v.phase) ||
+    typeof v.closing !== 'boolean' ||
+    !isCount(v.minPlayers) ||
+    !isCount(v.maxMembers) ||
+    !Array.isArray(v.members) ||
+    v.members.length < 1 ||
+    v.members.length > v.maxMembers ||
+    !(v.sitOut === undefined || typeof v.sitOut === 'boolean') ||
+    !isRoomBackTicket(v.back) ||
+    !isTime(v.serverTime)
+  )
+    return null;
+
+  const members: RoomMemberView[] = [];
+  for (const m of v.members) {
+    const member = readMember(m);
+    if (member === null) return null;
+    members.push(member);
+  }
+  const ids = new Set(members.map((m) => m.id));
+  const owners = members.filter((m) => m.role === 'owner');
+  if (ids.size !== members.length || owners.length !== 1 || owners[0]!.id !== v.ownerId || !ids.has(v.me))
+    return null;
+
+  let game: RoomGameInfo | undefined;
+  if (v.game !== undefined) {
+    const g = v.game;
+    if (
+      !isRecord(g) ||
+      !(g.startsAt === null || isTime(g.startsAt)) ||
+      !Array.isArray(g.players) ||
+      !g.players.every(isPlayerId)
+    )
+      return null;
+    game = { startsAt: g.startsAt, players: [...g.players] };
+  }
+  if (v.phase !== 'waiting' && game === undefined) return null;
+
+  let left: RoomLeftGuest[] | undefined;
+  if (v.left !== undefined) {
+    if (!Array.isArray(v.left) || v.left.length > ROOM_RULES.maxLeft) return null;
+    left = [];
+    for (const l of v.left) {
+      const avatarId = isRecord(l) ? readAvatar(l.avatarId) : null;
+      if (!isRecord(l) || !isPlayerId(l.id) || typeof l.name !== 'string' || avatarId === null) return null;
+      left.push({ id: l.id, name: l.name, avatarId });
+    }
+  }
+
+  const state: RoomStateMessage = {
+    type: 'roomState',
+    roomId: v.roomId,
+    ownerId: v.ownerId,
+    me: v.me,
+    visibility: v.visibility,
+    locked: v.locked,
+    gameType: v.gameType,
+    phase: v.phase,
+    closing: v.closing,
+    minPlayers: v.minPlayers,
+    maxMembers: v.maxMembers,
+    members,
+    back: v.back,
+    serverTime: v.serverTime,
+  };
+  if (v.code !== undefined) state.code = v.code;
+  if (v.codeRotated === true) state.codeRotated = true;
+  if (game !== undefined) state.game = game;
+  if (left !== undefined) state.left = left;
+  if (v.sitOut !== undefined) state.sitOut = v.sitOut;
+  return state;
+}
+
+/** One message of the waiting room (its Colyseus type and payload), checked; null when malformed or unknown. */
+export function readRoomServerMessage(type: unknown, payload: unknown): RoomServerMessage | null {
+  const p = isRecord(payload) ? payload : {};
+  switch (type) {
+    case 'roomState':
+      return readRoomState({ ...p, type: 'roomState' });
+    case 'gameTicket': {
+      const reservation = readReservation(p.reservation);
+      return reservation === null ? null : { type, reservation };
+    }
+    case 'commandRefused':
+      return isOneOf(ROOM_COMMAND_TYPES, p.command) && isOneOf(ROOM_COMMAND_REFUSALS, p.reason)
+        ? { type, command: p.command, reason: p.reason }
+        : null;
+    case 'gameFailed':
+      return { type };
+    case 'roomClosed':
+      return isOneOf(ROOM_CLOSED_REASONS, p.reason) ? { type, reason: p.reason } : null;
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// In the room: client → server (room.send(command.type, command))
+
+/**
+ * Everyone: `setReady` (not while I am in the game; reset as in 9.2), `leave` (a guest leaves; the owner closes
+ * the room, the app asked first). The owner only: `start` (2 lit lamps, phase 'waiting'), `setGameType`
+ * (saved to rooms.game_type), `setSitOut` [R71], `setLocked` [R68] (resets when the room closes), `kick`
+ * (a member now in the room, away included, or one of left[]; never the owner; a player in the game: at
+ * gameOver, until then members[].leaving in the owner's copy).
+ */
+export type RoomCommand =
+  | { type: 'setReady'; ready: boolean }
+  | { type: 'leave' }
+  | { type: 'start' }
+  | { type: 'setGameType'; gameType: GameType }
+  | { type: 'setSitOut'; sitOut: boolean }
+  | { type: 'setLocked'; locked: boolean }
+  | { type: 'kick'; playerId: PlayerId; kind: RoomBanKind };
+export type RoomCommandType = RoomCommand['type'];
+
+export const ROOM_COMMAND_TYPES = [
+  'setReady',
+  'leave',
+  'start',
+  'setGameType',
+  'setSitOut',
+  'setLocked',
+  'kick',
+] as const satisfies readonly RoomCommandType[];
+
+/** The commands only the owner may send (anyone else: commandRefused notOwner). */
+export const ROOM_OWNER_COMMANDS = [
+  'start',
+  'setGameType',
+  'setSitOut',
+  'setLocked',
+  'kick',
+] as const satisfies readonly RoomCommandType[];
+
+export const isRoomOwnerCommand = (type: RoomCommandType): boolean =>
+  (ROOM_OWNER_COMMANDS as readonly string[]).includes(type);
+
+/** The command a message is, checked (the room's message handlers use it), or null. Extra keys are ignored. */
+export function roomCommandOf(type: unknown, message: unknown): RoomCommand | null {
+  const m = isRecord(message) ? message : {};
+  switch (type) {
+    case 'setReady':
+      return typeof m.ready === 'boolean' ? { type, ready: m.ready } : null;
+    case 'leave':
+    case 'start':
+      return { type };
+    case 'setGameType':
+      return isGameType(m.gameType) ? { type, gameType: m.gameType } : null;
+    case 'setSitOut':
+      return typeof m.sitOut === 'boolean' ? { type, sitOut: m.sitOut } : null;
+    case 'setLocked':
+      return typeof m.locked === 'boolean' ? { type, locked: m.locked } : null;
+    case 'kick':
+      return isPlayerId(m.playerId) && isOneOf(ROOM_BAN_KINDS, m.kind)
+        ? { type, playerId: m.playerId, kind: m.kind }
+        : null;
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The screens' side: RoomView, the current room, RoomHost (16.4א)
+
+/** Why "התחל משחק" can't be pressed now (null: it can). */
+export type RoomStartBlock = 'notOwner' | 'gameRunning' | 'notEnoughPlayers';
+
+/** The last roomState, as the table draws it. */
+export interface RoomView extends Omit<RoomStateMessage, 'type'> {
+  isOwner: boolean;
+  /** The receiver's own member. */
+  self: RoomMemberView;
+  /** The seats around the table: me first (the near side, at the start edge), then the others in members order. */
+  seats: RoomMemberView[];
+  /** Lamps lit: the players of the next game ("התחל משחק · ⁦3⁩ שחקנים"). */
+  lit: number;
+  /** The owner alone in the room: the gold button is "הזמן חברים" (9.3). */
+  alone: boolean;
+  startBlock: RoomStartBlock | null;
+  /** serverTime − the phone's clock when the state came: add it to Date-like phone times to get server times. */
+  clockOffsetMs: number;
+}
+
+/** A roomState as the table draws it. `receivedAt`: the phone's clock when it came (injected; no Date.now()). */
+export function roomViewOf(state: RoomStateMessage, receivedAt: number): RoomView {
+  const { type, ...rest } = state;
+  void type;
+  const self = state.members.find((m) => m.id === state.me)!;
+  const seats = [self, ...state.members.filter((m) => m.id !== state.me)];
+  const lit = state.members.filter((m) => m.ready && m.presence !== 'away').length;
+  const isOwner = state.me === state.ownerId;
+  const startBlock: RoomStartBlock | null = !isOwner
+    ? 'notOwner'
+    : state.phase !== 'waiting'
+      ? 'gameRunning'
+      : lit < state.minPlayers
+        ? 'notEnoughPlayers'
+        : null;
+  return {
+    ...rest,
+    isOwner,
+    self,
+    seats,
+    lit,
+    alone: state.members.length === 1,
+    startBlock,
+    clockOffsetMs: state.serverTime - receivedAt,
+  };
+}
+
+/**
+ * The room the phone is in, as it keeps it (16.3, 16.9): never the code. `until`: the phone's clock past which
+ * the server no longer holds the place (awayHoldMs from the last time the room was seen); a start of the app
+ * before it calls returnTo (my own room: enterMine). notOpen or kicked: forget it. An explicit leave: forget it.
+ */
+export interface CurrentRoom {
+  roomId: string;
+  back: string;
+  until: number;
+  /** My own room: the way back is enterMine. */
+  mine: boolean;
+}
+
+/** The current room after a ticket or a roomState, seen at `now` (the phone's clock, injected). */
+export function currentRoomOf(
+  roomId: string,
+  back: string,
+  role: RoomRole,
+  now: number,
+  visibility: RoomVisibility = 'private',
+): CurrentRoom {
+  return { roomId, back, until: now + awayHoldMs(role, visibility), mine: role === 'owner' };
+}
+
+export function isCurrentRoom(v: unknown): v is CurrentRoom {
+  return (
+    isRecord(v) &&
+    isRoomId(v.roomId) &&
+    isRoomBackTicket(v.back) &&
+    isTime(v.until) &&
+    typeof v.mine === 'boolean'
+  );
+}
+
+/** What RoomHost.onEvent tells the screens, apart from roomState (subscribe). */
+export type RoomHostEvent =
+  | RoomGameTicketMessage
+  | RoomCommandRefusedMessage
+  | RoomGameFailedMessage
+  | RoomClosedMessage
+  /** The room connection: lost (reconnecting, "החיבור אבד…"), back, or the server is updating (15). */
+  | { type: 'connection'; state: 'lost' | 'back' | 'serverUpdating' };
+
+/** The answer of a RoomHost call: the value, or the refusal. */
+export type RoomsResult<T> = { ok: true; value: T } | { ok: false; problem: RoomsProblem };
+
+/**
+ * What the screens talk to (16.2, 16.4א). One implementation, RemoteRoomHost (no room offline), and a fake for
+ * tests. An entry that succeeds also joins the waiting room; its roomState then comes through subscribe().
+ */
+export interface RoomHost {
+  enterMine(opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
+  joinByCode(code: string, opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
+  joinVisited(roomId: string, opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
+  /** POST /v1/rooms/back with the room as the phone keeps it. The owner's own room: enterMine. */
+  returnTo(current: Pick<CurrentRoom, 'roomId' | 'back'>): Promise<RoomsResult<RoomTicket>>;
+  /** The last roomState, as the screen draws it; null outside a room. */
+  state(): RoomView | null;
+  subscribe(listener: (view: RoomView | null) => void): () => void;
+  send(command: RoomCommand): void;
+  /** Sends `leave` and closes the room connection; the current room is forgotten. */
+  leave(): Promise<void>;
+  onEvent(listener: (event: RoomHostEvent) => void): () => void;
+  /** "חדרים שהייתי בהם" (8.8), in the server's order. */
+  visited(): Promise<RoomsResult<VisitedRoom[]>>;
+  removeVisited(roomId: string): Promise<RoomsResult<void>>;
+  /** GET /v1/rooms/mine: null before the first entry. */
+  myRoom(): Promise<RoomsResult<MyRoom | null>>;
+  /** "חסומים" (7.1), newest first. */
+  bans(): Promise<RoomsResult<RoomBan[]>>;
+  liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
+}

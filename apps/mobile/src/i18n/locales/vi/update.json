@@ -1,0 +1,11 @@
+{
+  "title": "Cần cập nhật ứng dụng",
+  "body": "Phiên bản đang cài đã quá cũ và không còn kết nối được với máy chủ trò chơi. Việc cập nhật rất nhanh.",
+  "versions": "Phiên bản của bạn {{yours}} · Yêu cầu {{required}}",
+  "button": "Cập nhật trong cửa hàng",
+  "buttonHint": "Mở trang của ứng dụng trong cửa hàng",
+  "storeFailed": "Không mở được cửa hàng. Hãy mở cửa hàng trên điện thoại rồi cập nhật ứng dụng.",
+  "noStore": "Hãy mở cửa hàng trên điện thoại rồi cập nhật ứng dụng.",
+  "practice": "Tiếp tục luyện tập",
+  "practiceHint": "Phiên bản này vẫn luyện tập được; chơi trực tuyến cần cập nhật"
+}

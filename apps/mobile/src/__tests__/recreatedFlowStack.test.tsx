@@ -409,7 +409,15 @@ describe('a recreated activity on any other screen comes back to it (levels-map-
     const Root = entryRoot();
     await render(<Root />);
     await act(async () => router.push('/settings'));
-    usePendingInvite.setState({ room: { code: '123456', owner: 'me', at: Date.now() } });
+    usePendingInvite.setState({
+      room: {
+        roomId: '0b7c2f8e-4a51-4c7e-9d2a-6f1e3b9c8a01',
+        back: 'ticket',
+        until: Date.now() + 60_000,
+        mine: false,
+        owner: 'me',
+      },
+    });
     const recreated = await render(<Root />);
     await act(async () => jest.runOnlyPendingTimers());
     expect(shown(recreated)).toEqual(['SETTINGS']);

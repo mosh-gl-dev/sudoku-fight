@@ -88,27 +88,42 @@ export const EVENT_DETAILS_FR: Record<TelemetryEventName, [string, string]> = {
     'Le chapitre derrière la porte, les étoiles du chapitre, et si la porte s’est ouverte',
   ],
   level_tutorial: ['Le « comment jouer » d’un type d’étape s’affiche', 'Le type, et si tu l’as passé'],
-  friends_room_open: [
-    'Un salon pour jouer entre amis est ouvert',
-    'Le type de partie, et la façon dont le salon a été ouvert',
-  ],
-  friends_room_join: [
-    'Une tentative de rejoindre un salon d’amis',
-    'Comment (un code ou un lien), et comment cela s’est terminé (réussite, ou raison de l’échec)',
-  ],
   friends_invite_share: [
     'Le lien d’un salon est partagé',
     'Si c’est l’hôte ou un invité qui l’a partagé (ni le code, ni avec qui)',
   ],
   friends_link_open: ['Un lien de salon ouvre l’application', 'Si ta session était ouverte'],
-  friends_room_start: [
-    'Une partie entre amis commence',
-    'Le nombre de joueurs, et combien de secondes tu as attendu dans le salon',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'L’écran qui demande de mettre à jour l’application s’affiche',
+    'La version minimale demandée par le serveur',
   ],
-  friends_room_close: [
-    'Tu te retrouves hors d’un salon avant le début de sa partie',
-    'La raison, combien de joueurs étaient dans le salon, et combien de secondes tu as attendu',
+  room_enter: [
+    'Une tentative d’entrer dans un salon',
+    'Comment (ton salon, un code, un lien, « Salons où j’étais » ou le retour) et comment cela s’est terminé (réussite, ou la raison de l’échec)',
   ],
+  room_open: ['Ton salon s’ouvre', 'S’il est privé ou public'],
+  room_close: [
+    'Tu n’es plus dans un salon',
+    'La raison, combien de secondes tu y es resté, combien de parties tu y as jouées et le plus grand nombre de joueurs en même temps',
+  ],
+  room_game_start: [
+    'Une partie commence dans un salon',
+    'Le nombre de joueurs, combien étaient à la table et combien de secondes tu as attendu',
+  ],
+  room_game_back: ['Tu reviens au salon après une partie', 'Combien de secondes après la fin de la partie'],
+  room_kick: [
+    'Le propriétaire du salon fait sortir un joueur ou le bloque',
+    'Sortie ou blocage, et d’où (pas qui)',
+  ],
+  room_ban_lift: ['Le propriétaire du salon annule une sortie ou un blocage', 'Sortie ou blocage (pas qui)'],
+  room_lock: ['Le propriétaire verrouille ou déverrouille le salon', 'Verrouillé ou ouvert'],
+  room_ready: ['Tu indiques que tu es prêt, ou plus', 'Activé ou non, et si une partie était en cours'],
+  rooms_visited: [
+    'La liste « Salons où j’étais » s’affiche',
+    'Combien de salons elle contient, et dans combien tu peux entrer maintenant',
+  ],
+  rooms_visited_remove: ['Un salon est retiré de « Salons où j’étais »', '—'],
 };
 
 const eventRows = () =>
@@ -167,7 +182,7 @@ export const PRIVACY_FR: LegalDoc = {
         {
           list: [
             '**Parties classées** (conservées sur le serveur) : la grille, chaque coup avec le moment où il a été joué, les perturbations et les réactions que tu as envoyées, tes points, tes erreurs, ta place, ton classement avant et après, et la façon dont la partie s’est terminée. Elles constituent ton historique, tes replays et tes statistiques.',
-            '**Parties entre amis** (dans un salon avec un code ; conservées sur le serveur comme une partie classée, mais sans classement) : les mêmes informations, sauf le classement. Elles apparaissent dans ton historique et dans tes replays, et les joueurs avec qui tu as joué apparaissent sous « adversaires récents ». Le code du salon, qui est dans le salon et qui en a été retiré ne sont conservés que dans la mémoire du serveur, jusqu’à la fermeture du salon.',
+            '**Parties entre amis** (dans un salon avec un code ; conservées sur le serveur comme une partie classée, mais sans classement) : les mêmes informations, sauf le classement. Elles apparaissent dans ton historique et dans tes replays, et les joueurs avec qui tu as joué apparaissent sous « adversaires récents ». Le code et les réglages de ton salon, les joueurs que tu as sortis de ton salon ou bloqués (jusqu’à ce que tu l’annules) et ta liste « Salons où je suis allé » (jusqu’à 20 salons, chacun avec la date et la manière de ta dernière entrée ; tu peux en retirer un salon) sont conservés sur le serveur jusqu’à la suppression de ton compte, et qui est dans un salon en ce moment n’est conservé que dans la mémoire du serveur.',
             '**Classements, XP, niveau et succès.**',
             '**Les grilles que tu as jouées, et contre qui :** pour que tu ne retombes pas sur la même grille ou le même adversaire encore et encore.',
             '**Ton rythme :** à la fin de chaque partie classée, nous calculons, à partir de tes coups, ton temps moyen par coup (en tenant compte de la difficulté de chaque case), et nous le conservons avec la partie, ainsi que le nombre de coups sur lequel il a été mesuré. À partir de ce rythme, de ton taux d’erreurs et de tes résultats contre des adversaires contrôlés par ordinateur, nous fixons le rythme d’un adversaire contrôlé par ordinateur quand aucun joueur n’est disponible (voir les [Conditions d’utilisation](terms)). Ton rythme n’est pas montré aux autres joueurs.',

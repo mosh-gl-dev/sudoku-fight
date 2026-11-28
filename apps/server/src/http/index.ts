@@ -1,20 +1,24 @@
+import type { IncomingMessage } from 'node:http';
+
+import type { AppTooOldBody } from '@sudoku-fight/protocol';
 import type { Application } from 'express';
 
 import { type AccountLimits, createAccountsRouter } from '../accounts/router';
 import { createAdminRouter, createAdminSiteRouter, findAdminSiteDir } from '../admin';
+import type { AppVersionControl } from '../admin/appVersion';
 import type { StealthSwitchControl } from '../admin/stealth';
 import { type TokenVerifier, tokenVerifierFor } from '../auth/firebaseToken';
 import type { ServerConfig } from '../config';
 import type { Db } from '../db';
 import { createFriendsLinksRouter } from '../friends/links';
-import { createFriendsRouter } from '../friends/router';
-import type { FriendRooms } from '../friends/service';
 import { createHistoryRouter } from '../history';
 import { createLegalRouter } from '../legal';
 import type { ModerationTools } from '../moderation/admin';
 import { createModerationRouter, type ModerationLimits } from '../moderation/router';
 import { BlockWatch } from '../moderation/watch';
 import type { QaCatalogSource } from '../qa';
+import { createRoomsRouter } from '../roomsPermanent/router';
+import type { RoomsService } from '../roomsPermanent/service';
 import {
   createProgressRouter,
   type ProgressLimits,
@@ -31,9 +35,10 @@ import type { RateLimitRule } from './rateLimiter';
  * POST /v1/events, the account routes (/v1/names/available, /v1/users, /v1/me), history (stage 11), progress
  * (stage 12: leaderboards, player cards, XP; 1.0.2: staged practice's /v1/me/levels), reports and blocks
  * (spec §3.5: /v1/reports, /v1/me/blocks), the admin API (/admin/api), the admin site's files (/admin), the
- * legal pages (stage 14: /legal/privacy, /legal/terms, /legal/delete-account), and playing with friends (1.0.4:
- * POST /v1/rooms and /v1/rooms/join when a FriendRooms service is given; always the room links' page /r/:code
- * and /.well-known/assetlinks.json, /.well-known/apple-app-site-association).
+ * legal pages (stage 14: /legal/privacy, /legal/terms, /legal/delete-account), and the permanent rooms (phase A1:
+ * the /v1/rooms/… routes of roomsPermanent/router.ts when a RoomsService is given; always the room links' page
+ * /r/:code and /.well-known/assetlinks.json, /.well-known/apple-app-site-association). The 1.0.4 routes POST
+ * /v1/rooms and /v1/rooms/join are not mounted: they answer the bare /v1 404 [R39].
  *
  * Colyseus 0.18 builds an Express 5 app on its HTTP server when `defineServer({ express })` is given, and
  * passes it here once the database is open (createAppServer). A request that no Colyseus route matches
@@ -78,22 +83,32 @@ export interface HttpDeps {
   /** The admin's moderation actions: word filter and randomness (tests: a fixed temporary name). */
   moderationTools?: ModerationTools;
   /**
-   * Playing with friends (1.0.4; src/friends/service.ts): the rooms' service, which createAppServer shares with
-   * the `friends` game rooms and the admin API. Absent: no /v1/rooms routes (they answer 404 without `rooms`,
-   * which the app reads as "האפשרות הזו עוד לא זמינה"), and the admin site lists no rooms.
+   * The permanent rooms (phase A1; src/roomsPermanent/service.ts), which createAppServer shares with the `room`
+   * and `roomGame` Colyseus rooms, matchmaking and the admin API. Absent: no /v1/rooms routes (they answer 404
+   * without `rooms`, which the app reads as "האפשרות הזו עוד לא זמינה"), and the admin site lists no live rooms.
    */
-  friendRooms?: FriendRooms;
-  /**
-   * The flood limit per IP of the /v1/rooms routes, before the token is checked (default 120 a minute); tests
-   * make it small. The limits of friends-room.md §5 come from `config.friends.limits` (FRIENDS_*).
-   */
-  friendsFloodLimit?: RateLimitRule;
+  rooms?: RoomsService;
+  /** The flood limit per IP of the /v1/rooms routes, before the token is checked (default 120 a minute). */
+  roomsFloodLimit?: RateLimitRule;
   /**
    * The stealth bot's switch (stealth-bot.md §8; src/stealth/switch.ts), which createAppServer shares with
    * matchmaking, for the admin API's GET /admin/api/stealth and POST /admin/api/stealth/switch. Absent: as
    * STEALTH_BOT_ENABLED off (no switch on the admin site).
    */
   stealthSwitch?: StealthSwitchControl;
+  /**
+   * "The app is too old" [R46] (src/appVersion/gate.ts): the gate createAppServer gives its HTTP guard, for the
+   * admin API's GET /admin/api/app-version and POST /admin/api/app-version/min. Absent: the admin API makes one
+   * of its own on the same database. The refusing itself is not here: it is the guard's (./guard), in front of
+   * every route.
+   */
+  appVersionGate?: AppVersionControl;
+  /**
+   * "The app is too old" for the routes that judge it themselves, the four room entries (roomsPermanent/router.ts:
+   * a player of the room's running game gets back in) [R77]: appVersion/gate.ts judgeAppVersion. Absent: nobody
+   * is refused there.
+   */
+  appTooOld?: (req: IncomingMessage) => AppTooOldBody | null;
   /**
    * The QA catalog's JSON for the admin API's /qa routes (default: apps/server/data/qa-catalog.json, bundled; read
    * on first use). Tests pass their own.
@@ -141,17 +156,17 @@ export function configureHttp(app: Application, deps: HttpDeps): void {
   app.use(createAdminSiteRouter(deps.adminSiteDir === undefined ? findAdminSiteDir() : deps.adminSiteDir));
   // The privacy policy, terms of use and account deletion page, public (src/legal).
   app.use(createLegalRouter({ legal: deps.config.legal ?? { contactEmail: null, operatorName: null } }));
-  // Playing with friends (1.0.4): POST /v1/rooms, /v1/rooms/join (only with the service); the room links' page
+  // The permanent rooms (phase A1): the /v1/rooms/… routes (only with the service); the room links' page
   // GET /r/:code and the app-link files under /.well-known (public, src/friends/links.ts).
-  if (deps.friendRooms !== undefined) {
+  if (deps.rooms !== undefined) {
     app.use(
-      createFriendsRouter({
+      createRoomsRouter({
         db: deps.db,
         now: deps.now,
         tokens,
-        friendRooms: deps.friendRooms,
-        limits: deps.config.friends?.limits,
-        floodLimit: deps.friendsFloodLimit,
+        rooms: deps.rooms,
+        floodLimit: deps.roomsFloodLimit,
+        ...(deps.appTooOld === undefined ? null : { appTooOld: deps.appTooOld }),
       }),
     );
   }

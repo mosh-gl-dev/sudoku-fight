@@ -8,7 +8,12 @@ import {
   type RoomMethodName,
   ServerError,
 } from '@colyseus/core';
-import type { MatchmakingError, MatchmakingServerMessage } from '@sudoku-fight/protocol';
+import {
+  inRoomRefusalText,
+  type MatchmakingError,
+  type MatchmakingInRoom,
+  type MatchmakingServerMessage,
+} from '@sudoku-fight/protocol';
 
 import { IdentityError, type IdentityVerifier, isIdentity } from '../auth';
 import { reportError } from '../monitoring/report';
@@ -27,8 +32,20 @@ import { MatchmakingRefusal, type MatchmakingService, type MatchSession } from '
  * searching cancels the search; after "found" it changes nothing [D32].
  */
 
+/**
+ * Permanent rooms (rooms spec 9.7) [R18]: one place per account. An account in a room is refused `inRoom` unless
+ * its join says `leaveRoom: true`; then it leaves the room first (an owner's room closes). Absent: no rooms.
+ */
+export interface MatchmakingRoomPlaces {
+  /** The account's room (its role, and the others in it), or null. */
+  roomOf(userId: string): MatchmakingInRoom | null;
+  /** Takes the account out of its room (`leaveRoom`). */
+  leaveForQueue(userId: string): void;
+}
+
 export interface MatchmakingRoomDeps {
   service: MatchmakingService;
+  rooms?: MatchmakingRoomPlaces;
   identity: IdentityVerifier;
   log: GameRoomLog;
   /** Connections per room (Colyseus opens another room beyond it). */
@@ -88,7 +105,15 @@ export abstract class MatchmakingRoom extends Room {
     const joinOptions = (typeof options === 'object' && options !== null ? options : {}) as {
       queueKey?: unknown;
       interferenceKinds?: unknown;
+      leaveRoom?: unknown;
     };
+    // One place per account (rooms spec 9.7): a room first, unless the app asked to leave it.
+    const inRoom = this.deps.rooms?.roomOf(identity.userId) ?? null;
+    if (inRoom !== null) {
+      if (joinOptions.leaveRoom !== true)
+        throw refuse(ErrorCode.APPLICATION_ERROR, 'inRoom', inRoomRefusalText(inRoom));
+      this.deps.rooms?.leaveForQueue(identity.userId);
+    }
     const session: MatchSession = {
       id: client.sessionId,
       send: (message) => this.sendTo(client, message),

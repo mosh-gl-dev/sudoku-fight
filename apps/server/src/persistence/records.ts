@@ -94,6 +94,16 @@ export interface GameStartRecord {
    * XP within the daily practice cap. Absent: the config's own mode.
    */
   friends?: boolean;
+  /** A permanent room's game (rooms spec §16.5): games.room_id and games.room_public. */
+  room?: GameRoomLink;
+}
+
+/** The permanent room a game was played in (rooms spec §9.4, §16.5). */
+export interface GameRoomLink {
+  /** rooms.id. */
+  roomId: string;
+  /** The room's session was public when the game started (A1: always false). */
+  roomPublic: boolean;
 }
 
 /** The rating key a start record really moves: none for a friends game. */
@@ -141,6 +151,7 @@ async function writeStart(db: Db, start: GameStartRecord): Promise<Set<string>> 
       rules: config.rules,
       startedAt: at,
       stealth: personaIds.size > 0,
+      ...(start.room ? { roomId: start.room.roomId, roomPublic: start.room.roomPublic } : null),
     })
     .onConflictDoNothing();
   await db

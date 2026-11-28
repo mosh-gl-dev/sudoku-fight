@@ -106,8 +106,22 @@ export interface ResultsScreenProps {
   onOpenPlayer?: (playerId: string, gameId: string) => void;
   /** The game was just played here: it gets its sounds (motion.md §7, "Win"; the score's count ticks). */
   celebrate?: boolean;
+  /**
+   * A permanent room's game (rooms spec 9.6 [R17]): "חזרה לחדר" the gold one and "משחק חדש" the secondary; or,
+   * the room closed or I was taken out, its line ("החדר נסגר", "בעל החדר הוציא אותך מהחדר.") over "לחדר שלי".
+   */
+  room?: ResultsRoom | null;
+  /** "חזרה לחדר" / "לחדר שלי". */
+  onRoom?: () => void;
   testID?: string;
 }
+
+/** The room part of a room game's results (rooms spec 9.6). */
+export type ResultsRoom =
+  | { kind: 'backToRoom' }
+  | { kind: 'closed'; kicked: boolean }
+  /** I left the room myself: "לחדר שלי" with no line. */
+  | { kind: 'left' };
 
 const ME = paletteAt(0);
 
@@ -128,6 +142,8 @@ export function ResultsScreen({
   onReplay = openReplay,
   onOpenPlayer = openPlayerCard,
   celebrate = false,
+  room = null,
+  onRoom,
   testID = 'results',
 }: ResultsScreenProps) {
   const { t } = useTranslation('game');
@@ -212,6 +228,8 @@ export function ResultsScreen({
       onReplay={onReplay}
       onOpenPlayer={onOpenPlayer}
       padding={padding}
+      room={room}
+      onRoom={onRoom}
       testID={testID}
     />
   );
@@ -263,8 +281,12 @@ function ResultsBody({
   onReplay,
   onOpenPlayer,
   padding,
+  room,
+  onRoom,
   testID,
 }: {
+  room: ResultsRoom | null;
+  onRoom?: () => void;
   model: ResultsModel;
   /** Drawn in the commit that opened the screen (handed over): the hero is in view from its first frame. */
   arrived: boolean;
@@ -549,14 +571,17 @@ function ResultsBody({
           entering={enter.actions}
           style={[
             styles.actions,
-            stackActions ? styles.actionsStacked : null,
+            stackActions || room ? styles.actionsStacked : null,
             { paddingBottom: padding.paddingBottom },
           ]}
           testID="results-actions"
         >
+          {room ? <RoomAction room={room} onRoom={onRoom} /> : null}
           <Button
             label={t('results.actions.newGame')}
             size="md"
+            variant={room ? 'secondary' : 'primary'}
+            skew={room ? true : undefined}
             onPress={() => void newGame()}
             loading={starting}
             accessibilityHint={newGameHint}
@@ -577,6 +602,30 @@ function ResultsBody({
           />
         </Animated.View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * A room game's own action (rooms spec 9.6): "חזרה לחדר" in gold over the row, or the room's line ("החדר נסגר",
+ * "בעל החדר הוציא אותך מהחדר.") and "לחדר שלי". The whole row's width, so the two secondaries stay side by side.
+ */
+function RoomAction({ room, onRoom }: { room: ResultsRoom; onRoom?: () => void }) {
+  const { t } = useTranslation('rooms');
+  return (
+    <View style={styles.roomAction} testID="results-room">
+      {room.kind === 'closed' ? (
+        <Text style={[text('label'), styles.muted, styles.centered]} testID="results-room-line">
+          {room.kicked ? t('results.kicked') : t('results.closed')}
+        </Text>
+      ) : null}
+      <Button
+        label={room.kind === 'backToRoom' ? t('results.backToRoom') : t('results.myRoom')}
+        icon="door"
+        size="md"
+        onPress={onRoom}
+        testID={room.kind === 'backToRoom' ? 'results-back-to-room' : 'results-my-room'}
+      />
     </View>
   );
 }
@@ -1131,5 +1180,7 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   actionsStacked: { flexWrap: 'wrap' },
+  // A room game's "חזרה לחדר" (or its line and "לחדר שלי") on a row of its own, over the pair.
+  roomAction: { flexBasis: '100%', gap: space[4] },
   action: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
 });

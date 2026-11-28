@@ -30,7 +30,7 @@ import {
   type GameRoomCreateOptions,
   type GameRoomError,
   gameRoomErrorOf,
-  normalizeRoomCode,
+  normalizeDevRoomCode,
   PROTOCOL_VERSION,
   SERVER_MESSAGE_TYPES,
   type ServerMessage,
@@ -226,7 +226,7 @@ const leaveAll = (...players: Player[]) =>
 describe('a private room with a code', () => {
   it('has a 6-character code as its id, is not offered to join(), and shows who is in', async () => {
     const ana = await create('ana');
-    expect(normalizeRoomCode(ana.code)).toBe(ana.code);
+    expect(normalizeDevRoomCode(ana.code)).toBe(ana.code);
     expect(await ana.message('lobby')).toEqual({
       type: 'lobby',
       code: ana.code,

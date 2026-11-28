@@ -38,6 +38,8 @@ export interface ModerationAdminDeps {
   adminOf: (req: Request) => AdminIdentity | null;
   /** The server offers Google sign-in: the actions want a Google session (403 `googleRequired` otherwise). */
   googleRequired: boolean;
+  /** An account was suspended now (the permanent rooms put it out: rooms spec §15, [R53]). */
+  onSuspended?: (userId: string) => void;
 }
 
 const MAX_ID_LENGTH = 200;
@@ -61,6 +63,7 @@ export function moderationAdminRoutes({
   tools,
   adminOf,
   googleRequired,
+  onSuspended,
 }: ModerationAdminDeps): Router {
   const router = Router();
 
@@ -136,7 +139,17 @@ export function moderationAdminRoutes({
   router.post(
     '/users/:id/suspend',
     ...jsonAction,
-    accountAction((id, admin) => setSuspended(db, id, true, admin, now())),
+    accountAction(async (id, admin) => {
+      const result = await setSuspended(db, id, true, admin, now());
+      if (result.ok) {
+        try {
+          onSuspended?.(id);
+        } catch (error) {
+          console.error('[moderation] the rooms did not take a suspension', error);
+        }
+      }
+      return result;
+    }),
   );
   router.post(
     '/users/:id/unsuspend',

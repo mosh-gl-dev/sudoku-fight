@@ -1,0 +1,276 @@
+{
+  "join": {
+    "title": "コードで参加",
+    "prompt_other": "受け取った{{count}}文字を入力",
+    "hint": "コードには英字と数字があります · 6文字目で自動的に入室",
+    "codeLabel": "ルームコード",
+    "charLabel": "{{total}}文字中{{n}}文字目",
+    "charEmpty": "空",
+    "paste": "貼り付け",
+    "pasteHint": "コード、リンク、またはメッセージ全体",
+    "pasteNone": "貼り付けた内容にコードが見つかりませんでした。",
+    "rejected": "コードに{{chars}}は使われません",
+    "submit": "ルームに入る",
+    "joining": "ルームに入っています…",
+    "oldCode": "以前のバージョンのコードです。ルームのオーナーに新しいリンクをもらってください。",
+    "oldLink": "このリンクはもう使えません。新しいリンクをもらってください。",
+    "keypad": "コード入力キー",
+    "backspace": "1文字消す"
+  },
+  "errors": {
+    "notOpen": "このルームは今開いていません。オーナーがいるときにもう一度試してください。",
+    "roomFull": "ルームは満員です（{{n}}/{{max}}人）。",
+    "cantJoin": "このルームにいるプレイヤーをブロックしています。",
+    "kicked": "ルームのオーナーにルームから退出させられました。",
+    "suspended": "アカウントが停止中のため、今はルームに入れません。",
+    "roomsBusy": "現在混み合っています。数分後にもう一度試してください。",
+    "tooManyRequests": "試行回数が多すぎます。{{wait}}後にもう一度試してください。",
+    "oldCode": "以前のバージョンのコードです。ルームのオーナーに新しいリンクをもらってください。",
+    "badRequest": "ルームコードではありません。文字を確認してください。",
+    "network": "サーバーに接続できません。インターネットを確認してもう一度試してください。",
+    "notAvailable": "まだ利用できません。",
+    "appTooOld": "アプリのアップデートが必要です。",
+    "unauthorized": "もう一度ログインしてください。",
+    "notRegistered": "もう一度ログインしてください。",
+    "disabled": "このサーバーではルームを利用できません。",
+    "unavailable": "サーバーは現在利用できません。少し待ってからもう一度試してください。",
+    "internal": "問題が発生しました。少し待ってからもう一度試してください。",
+    "other": "今はこのルームに入れません。"
+  },
+  "wait": {
+    "seconds_other": "{{count}}秒",
+    "minutes_other": "{{count}}分"
+  },
+  "visited": {
+    "title": "入ったことのあるルーム",
+    "showAll": "すべて表示（{{n}}）",
+    "sheetFooter_other": "最大{{count}}ルーム。新しいルームが最も古いものと入れ替わります。",
+    "roomOf": "{{name}}のルーム",
+    "state": {
+      "open": "開いています",
+      "playing": "ゲーム中",
+      "full": "満員",
+      "closed": "閉じています"
+    },
+    "rowLabel": "{{name}}のルーム、{{state}}、{{max}}人中{{n}}人",
+    "rowLabelClosed": "{{name}}のルーム、{{state}}",
+    "enter": "入る",
+    "enterHint": "ルームに入ります",
+    "more": "その他",
+    "remove": "リストから削除",
+    "removeHint": "削除後はコードかリンクでしか戻れません",
+    "removeShort": "削除",
+    "removed": "ルームをリストから削除しました",
+    "removeFailed": "削除できませんでした。もう一度試してください。",
+    "closedToast": "このルームは今開いていません。",
+    "fullToast": "ルームは今満員です。",
+    "loading": "入ったことのあるルームを読み込み中",
+    "loadError": "読み込めませんでした。",
+    "retry": "再試行"
+  },
+  "inRoom": {
+    "switchTitle": "{{name}}のルームに移動しますか？",
+    "switchTitleUnknown": "別のルームに移動しますか？",
+    "toMineTitle": "{{name}}のルームを出て自分のルームに入りますか？",
+    "rankedTitle": "ルームを出てランク戦を探しますか？",
+    "guestBody": "{{name}}のルームでのあなたの席は空きます。",
+    "ownerBody": "あなたのルームは閉じます。",
+    "queueBody": "ランク戦の検索はキャンセルされます。",
+    "rankedGameTitle": "ランク戦のプレイ中です",
+    "rankedGameBody": "ゲームが終わったらルームに入れます。",
+    "switch": "移動",
+    "toMine": "はい、自分のルームへ",
+    "ranked": "出て探す",
+    "stay": "残る",
+    "ok": "わかりました"
+  },
+  "closed": {
+    "kicked": "ルームのオーナーにルームから退出させられました。",
+    "removed": "ルームから出ました。",
+    "otherDevice": "ルームが別の端末で開かれました。",
+    "ownerLeft": "オーナーがルームを閉じました。",
+    "ownerAway": "ルームが閉じました。",
+    "serverRestart": "サーバーを更新中です。ルームに戻しています…",
+    "closed": "ルームが閉じました。"
+  },
+  "entry": {
+    "entering": "ルームに入っています…",
+    "failedTitle": "ルームに入れませんでした",
+    "retry": "再試行",
+    "joinWithCode": "コードで参加",
+    "home": "ホーム",
+    "enter": "マイルーム",
+    "enterHint": "自分のルームを開きます",
+    "myRoom": "マイルーム",
+    "myRoomClosed": "閉じています · タップで開く",
+    "myRoomOpen": "開いています · {{n}}人",
+    "myRoomTap": "タップして入る"
+  },
+  "results": {
+    "backToRoom": "ルームに戻る",
+    "closed": "ルームは閉じました",
+    "kicked": "ルームのオーナーにルームから退出させられました。",
+    "myRoom": "マイルームへ"
+  },
+  "settings": {
+    "bans": {
+      "banned": "ブロック中",
+      "count": "{{n}}/{{max}}",
+      "empty": "ルームからブロックした人はいません",
+      "explain": "コードで入った人は、ルームが開いていればワンタップで戻れます。ルームのブロックで防げます。",
+      "full_other": "ブロックが{{count}}人に達しました。別の人をブロックするには解除してください。",
+      "kicked_other": "退出 · あと{{count}}時間",
+      "lift": "解除",
+      "liftHint": "{{name}}のブロックを解除します",
+      "loadError": "読み込めませんでした。",
+      "loading": "ブロック中の人を読み込み中",
+      "retry": "再試行",
+      "rowLabel": "{{name}}、{{state}}",
+      "title": "ブロック中"
+    },
+    "left": {
+      "ban": "ルームからブロック",
+      "empty": "ルームを開いてから退出した人はいません",
+      "title": "今回いた人"
+    },
+    "lift": {
+      "banBody": "コードやリンクで、またあなたのルームに入れるようになります。",
+      "banKeep": "ブロックのまま",
+      "banLift": "ブロック解除",
+      "banTitle": "{{name}}のブロックを解除しますか？",
+      "failed": "解除できませんでした。もう一度お試しください。",
+      "kickKeep": "そのまま",
+      "kickLift": "取り消す",
+      "kickTitle": "{{name}}の退出を取り消しますか？"
+    },
+    "lock": "ルームをロック",
+    "lockClosed": "ルームが開いているときにロックできます",
+    "lockHint": "開けるかルームが閉じるまで、新しい人は入れません",
+    "subtitle": "{{name}}のルーム",
+    "title": "ルーム設定"
+  },
+  "table": {
+    "badge": {
+      "locked": "ロック中",
+      "private": "非公開",
+      "public": "公開"
+    },
+    "badgeHint": "ルーム設定を開きます",
+    "banner": {
+      "closing": "オーナーが退出しました。ゲーム終了後にルームは閉じます。",
+      "gameFailed": "ゲームを開始できませんでした。もう一度お試しください。",
+      "lost": "接続が切れました。再接続中…",
+      "serverUpdating": "サーバーを更新中です。ルームに戻ります…"
+    },
+    "button": {
+      "invite": "友達を招待",
+      "ready": "準備完了",
+      "readyNext": "次のゲームの準備完了",
+      "readyOn": "準備完了 · タップで取り消し",
+      "start": "ゲーム開始",
+      "startCount_other": "開始 · {{count}}人",
+      "starting": "開始します…",
+      "unlock": "ルームを開ける"
+    },
+    "card": {
+      "entering": "ルームに入っています…",
+      "hint": "次のゲームを選ぶ",
+      "label": "次のゲーム：{{type}}",
+      "next": "次のゲーム",
+      "ownerChooses": "オーナーが選びます",
+      "running_other": "ゲーム中 · {{count}}人"
+    },
+    "closed": {
+      "closed": "ルームは閉じました。",
+      "home": "ホームへ",
+      "kicked": "ルームのオーナーにルームから退出させられました。",
+      "myRoom": "マイルームへ",
+      "otherDevice": "ルームが別の端末で開かれました。",
+      "ownerAway": "オーナーが戻りませんでした。ルームは閉じました。",
+      "ownerLeft": "オーナーがルームを閉じました。",
+      "removed": "ルームから退出しました。",
+      "visitedLine": "再び開いたら「入ったことのあるルーム」から戻れます。"
+    },
+    "codeA11y": "ルームコード：{{code}}",
+    "codeHidden": "コードは招待された人だけに表示されます",
+    "codeLabel": "コード",
+    "copied": "コードをコピーしました",
+    "copy": "コードをコピー",
+    "game": {
+      "sitOut": "今回は参加しない",
+      "sitOutHint": "ルームに残って、ほかの人のゲームを始めます",
+      "subtitle": "全員対全員 · 同じ盤面 · レートなし",
+      "title": "次のゲーム"
+    },
+    "hint": {
+      "afterGame": "次のゲームはこのゲームの後に始まります",
+      "allReady": "全員準備完了",
+      "closing": "ゲームの終わりを待つか、退出できます",
+      "locked": "ルームはロック中です。新しい人は入れません。",
+      "needPlayers_other": "開始には準備完了の人が{{count}}人以上必要です",
+      "othersWait": "準備中の人はルームで待ちます",
+      "ownerAway": "オーナーは今いません",
+      "seatKept": "席はそのままです",
+      "starting": "ゲームが始まります",
+      "waitOwner": "オーナーを待っています"
+    },
+    "leave": "退出",
+    "leaveQuestion": {
+      "confirm": "ルームを閉じる",
+      "stay": "残る",
+      "title_other": "ルームを閉じますか？中に{{count}}人います。"
+    },
+    "members": "ルームに{{n}}/{{max}}人",
+    "player": {
+      "afterGame": "ゲーム終了時に有効になります",
+      "ban": "ルームからブロック",
+      "banBody": "ルーム設定でブロックを解除するまで、{{name}}はあなたのルームに入れません。",
+      "banHint": "ずっと有効。ルーム設定で解除できます",
+      "banTitle": "{{name}}をルームからブロックしますか？",
+      "block": "ゲーム全体でブロック",
+      "blockHint": "どのルームでももう会いません",
+      "cancel": "キャンセル",
+      "groupOwner": "オーナー",
+      "groupSafety": "安全",
+      "kick": "ルームから退出させる",
+      "kickBody_other": "{{count}}時間ルームに戻れません。",
+      "kickHint_other": "{{count}}時間戻れません",
+      "kickTitle": "{{name}}をルームから退出させますか？",
+      "report": "報告",
+      "reportHint": "チームに送られ、相手には知らされません",
+      "viaCode": "リンクで入室",
+      "viaList": "リストから入室"
+    },
+    "refused": {
+      "banListFull_other": "ブロックが{{count}}人に達しました。別の人をブロックするには解除してください。",
+      "other": "うまくいきませんでした。もう一度お試しください。",
+      "tooManyRequests": "操作が多すぎます。少し待ってからお試しください。"
+    },
+    "seat": {
+      "actions": "操作を開きます",
+      "emptyLabel": "空席",
+      "emptyLockedLabel": "空席、ルームはロック中",
+      "fromList": "リストから入室",
+      "invite": "招待",
+      "inviteHint": "共有を開きます",
+      "label": "{{name}}、レート{{rating}}、{{status}}",
+      "me": "自分",
+      "meLabel": "{{name}}（自分）、レート{{rating}}、{{status}}",
+      "open": "誰でも参加可",
+      "readyNext": "次のゲームの準備完了",
+      "status": {
+        "away": "今いません",
+        "inGame": "ゲーム中",
+        "inResults": "結果画面",
+        "notReady": "準備中",
+        "owner": "オーナー",
+        "ready": "準備完了"
+      }
+    },
+    "settings": "ルーム設定",
+    "share": "リンクを共有",
+    "shareFailed": "共有を開けませんでした",
+    "shareMessage": "一緒にSudoku Fightで遊ぼう！ルームコード：{{code}}\n{{link}}",
+    "title": "{{name}}のルーム"
+  }
+}

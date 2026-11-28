@@ -54,6 +54,11 @@ describe('database', () => {
       'qa_runs',
       'ratings',
       'retired_names',
+      'room_bans',
+      'room_codes_retired',
+      'room_sessions',
+      'room_visits',
+      'rooms',
       'server_settings',
       'suspended_sign_ins',
       'user_achievements',
@@ -671,6 +676,185 @@ describe('migration 0012: a QA task subtitle (docs/handoff/2026-10-23/qa-module/
       rmSync(dataDir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe('migration 0013: permanent rooms (docs/05-ROOMS-SPEC.md §16.5) [S16]', () => {
+  const ROOM = 'c0ffee00-0000-4000-8000-000000000001';
+
+  it('runs on a database that has 0012: the old games get room_id and room_public null, the new tables empty', async () => {
+    const migrations = foldersBefore(13);
+    const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sudoku-pglite-'));
+    try {
+      const before = await createDb(
+        { database: { kind: 'pglite', dataDir } },
+        { migrationsFolder: migrations },
+      );
+      await insertOldUsers(before.db, [
+        { id: 'ana', avatarId: 'moon' },
+        { id: 'ben', avatarId: null },
+      ]);
+      await before.db
+        .execute(sql`insert into puzzles (id, givens, solution, game_type, givens_count, source, pool)
+                     values ('p1', ${'0'.repeat(81)}, ${'1'.repeat(81)}, 'fast', 0, 'test', 'ranked')`);
+      await before.db
+        .execute(sql`insert into games (id, mode, game_type, player_count, puzzle_id, rules, started_at)
+                     values ('g1', 'friends', 'fast', 2, 'p1', '{}', now())`);
+      await before.close();
+
+      const after = await createDb({ database: { kind: 'pglite', dataDir } });
+      try {
+        expect(await queryRows(after.db, sql`select id, room_id, room_public from games`)).toEqual([
+          { id: 'g1', room_id: null, room_public: null },
+        ]);
+        for (const table of ['rooms', 'room_bans', 'room_visits', 'room_codes_retired', 'room_sessions'])
+          expect(
+            (
+              await queryRows<{ n: number }>(
+                after.db,
+                sql`select count(*)::int as n from ${sql.identifier(table)}`,
+              )
+            )[0]?.n,
+          ).toBe(0);
+      } finally {
+        await after.close();
+      }
+    } finally {
+      rmSync(migrations, { recursive: true, force: true });
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  describe('on an empty database', () => {
+    let t: TestDb;
+    beforeAll(async () => {
+      t = await createTestDb();
+    }, 30_000);
+    beforeEach(async () => {
+      await t.reset();
+      await insertOldUsers(t.db, [
+        { id: 'ana', avatarId: null },
+        { id: 'ben', avatarId: null },
+      ]);
+    });
+    afterAll(() => t.close());
+
+    const room = (id: string, owner: string, code: string) =>
+      t.db.execute(sql`insert into rooms (id, owner_id, code) values (${id}, ${owner}, ${code})`);
+
+    it('has the indexes of §16.5', async () => {
+      const rows = await queryRows<{ name: string; def: string }>(
+        t.db,
+        sql`select indexname as name, indexdef as def from pg_indexes
+            where schemaname = 'public' and tablename in ('rooms', 'room_bans', 'room_visits',
+              'room_codes_retired', 'room_sessions', 'games')
+            order by indexname`,
+      );
+      const byName = new Map(rows.map((r) => [r.name, r.def]));
+      expect(byName.get('room_bans_room_id_user_id_pk')).toMatch(/\(room_id, user_id\)/);
+      expect(byName.get('room_bans_user_idx')).toMatch(/\(user_id\)/);
+      expect(byName.get('room_visits_user_id_room_id_pk')).toMatch(/\(user_id, room_id\)/);
+      expect(byName.get('room_visits_user_last_idx')).toMatch(/\(user_id, last_visit_at DESC/);
+      expect(byName.get('room_visits_room_via_idx')).toMatch(/\(room_id, via\)/);
+      expect(byName.get('room_sessions_room_opened_idx')).toMatch(/\(room_id, opened_at DESC/);
+      expect(byName.get('games_room_idx')).toMatch(/\(room_id\) WHERE \(room_id IS NOT NULL\)/);
+      expect(byName.get('rooms_owner_id_unique')).toMatch(/\(owner_id\)/);
+      expect(byName.get('rooms_code_unique')).toMatch(/\(code\)/);
+      expect(byName.get('room_codes_retired_pkey')).toMatch(/\(code\)/);
+    });
+
+    it("a room: one per account, a unique canonical code, the later phases' columns at their defaults", async () => {
+      await room(ROOM, 'ana', 'K7M4QX');
+      expect(
+        await queryRows(
+          t.db,
+          sql`select owner_id, code, visibility, game_type, gate, settled_only, tagline, language,
+                     voice_enabled, last_opened_at from rooms`,
+        ),
+      ).toEqual([
+        {
+          owner_id: 'ana',
+          code: 'K7M4QX',
+          visibility: 'private',
+          game_type: 'normal',
+          gate: {},
+          settled_only: false,
+          tagline: null,
+          language: null,
+          voice_enabled: true,
+          last_opened_at: null,
+        },
+      ]);
+      await expect(room('c0ffee00-0000-4000-8000-000000000002', 'ana', '7KM4Q9')).rejects.toThrow();
+      await expect(room('c0ffee00-0000-4000-8000-000000000003', 'ben', 'K7M4QX')).rejects.toThrow();
+      for (const bad of ['k7m4qx', 'K7M4Q', 'K7M4Q0', 'K7M 4Q'])
+        await expect(room('c0ffee00-0000-4000-8000-000000000004', 'ben', bad)).rejects.toThrow();
+      await expect(
+        t.db.execute(sql`update rooms set visibility = 'secret' where owner_id = 'ana'`),
+      ).rejects.toThrow();
+      await expect(
+        t.db.execute(sql`update rooms set game_type = 'blitz' where owner_id = 'ana'`),
+      ).rejects.toThrow();
+    });
+
+    it('bans: kind kick (with an end) or ban (none), one row per room and player', async () => {
+      await room(ROOM, 'ana', 'K7M4QX');
+      const ban = (kind: string, until: Date | null, via = 'code') =>
+        t.db.execute(sql`insert into room_bans (room_id, user_id, kind, until, via)
+                         values (${ROOM}, 'ben', ${kind}, ${until}, ${via})`);
+      await expect(ban('kick', null)).rejects.toThrow();
+      await expect(ban('ban', new Date())).rejects.toThrow();
+      await expect(ban('mute', null)).rejects.toThrow();
+      await expect(ban('ban', null, 'friend')).rejects.toThrow();
+      await ban('ban', null);
+      await expect(ban('kick', new Date())).rejects.toThrow();
+    });
+
+    it("visits: via code or list; deleting a room or an account takes its rows; a room's games keep their rows", async () => {
+      await room(ROOM, 'ana', 'K7M4QX');
+      await expect(
+        t.db.execute(sql`insert into room_visits (user_id, room_id, via, last_visit_at)
+                         values ('ben', ${ROOM}, 'link', now())`),
+      ).rejects.toThrow();
+      await t.db.execute(sql`insert into room_visits (user_id, room_id, via, last_visit_at)
+                             values ('ben', ${ROOM}, 'code', now())`);
+      await t.db.execute(sql`insert into room_bans (room_id, user_id, kind, until, via)
+                             values (${ROOM}, 'ben', 'ban', null, 'code')`);
+      await t.db.execute(sql`insert into room_sessions (id, room_id) values ('s1', ${ROOM})`);
+      await t.db.execute(sql`insert into puzzles (id, givens, solution, game_type, givens_count, source, pool)
+                     values ('p1', ${'0'.repeat(81)}, ${'1'.repeat(81)}, 'fast', 0, 'test', 'ranked')`);
+      await t.db
+        .execute(sql`insert into games (id, mode, game_type, player_count, puzzle_id, rules, started_at, room_id,
+                                        room_public)
+                     values ('g1', 'friends', 'fast', 2, 'p1', '{}', now(), ${ROOM}, false)`);
+      await t.db.execute(sql`delete from rooms where id = ${ROOM}`);
+      const count = async (table: string) =>
+        (
+          await queryRows<{ n: number }>(t.db, sql`select count(*)::int as n from ${sql.identifier(table)}`)
+        )[0]?.n;
+      expect([await count('room_visits'), await count('room_bans'), await count('room_sessions')]).toEqual([
+        0, 0, 0,
+      ]);
+      expect(await queryRows(t.db, sql`select id, room_id, room_public from games`)).toEqual([
+        { id: 'g1', room_id: null, room_public: false },
+      ]);
+    });
+
+    it('a retired code: one row per code, rotated or deleted', async () => {
+      await t.db.execute(
+        sql`insert into room_codes_retired (code, retired_at, reason) values ('K7M4QX', now(), 'deleted')`,
+      );
+      await expect(
+        t.db.execute(
+          sql`insert into room_codes_retired (code, retired_at, reason) values ('K7M4QX', now(), 'rotated')`,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        t.db.execute(
+          sql`insert into room_codes_retired (code, retired_at, reason) values ('7KM4Q9', now(), 'expired')`,
+        ),
+      ).rejects.toThrow();
+    });
+  });
 });
 
 describe('one process per PGlite folder', () => {

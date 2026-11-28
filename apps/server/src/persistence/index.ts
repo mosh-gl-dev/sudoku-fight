@@ -13,6 +13,7 @@ export {
   type EndOutcome,
   eventRow,
   type GameEndRecord,
+  type GameRoomLink,
   type GameSeat,
   type GameStartRecord,
   paceOf,

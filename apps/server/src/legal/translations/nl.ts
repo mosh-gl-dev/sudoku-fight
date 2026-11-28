@@ -89,27 +89,45 @@ export const EVENT_DETAILS_NL: Record<TelemetryEventName, [string, string]> = {
     'De uitleg “Zo speel je” van een soort etappe wordt getoond',
     'De soort, en of je de uitleg hebt overgeslagen',
   ],
-  friends_room_open: [
-    'Er wordt een kamer geopend om met vrienden te spelen',
-    'Het speltype, en hoe de kamer is geopend',
-  ],
-  friends_room_join: [
-    'Een poging om deel te nemen aan een kamer met vrienden',
-    'Hoe (met een code of een link), en hoe het afliep (gelukt, of waarom het mislukte)',
-  ],
   friends_invite_share: [
     'De link van een kamer wordt gedeeld',
     'Of de host of een gast die heeft gedeeld (niet de code, en ook niet met wie)',
   ],
   friends_link_open: ['Een kamerlink opent de app', 'Of je was ingelogd'],
-  friends_room_start: [
-    'Een spel met vrienden begint',
-    'Het aantal spelers, en hoeveel seconden je in de kamer hebt gewacht',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Het scherm dat vraagt de app bij te werken wordt getoond',
+    'De minimale versie die de server vraagt',
   ],
-  friends_room_close: [
-    'Je zit niet meer in een kamer voordat het spel daarin begint',
-    'De reden, hoeveel spelers er in de kamer waren, en hoeveel seconden je hebt gewacht',
+  room_enter: [
+    'Een poging een kamer binnen te gaan',
+    'Hoe (je eigen kamer, een code, een link, ‘Kamers waar ik was’ of terug) en hoe het afliep (gelukt, of waarom het mislukte)',
   ],
+  room_open: ['Je kamer gaat open', 'Of hij privé of openbaar is'],
+  room_close: [
+    'Je bent niet meer in een kamer',
+    'De reden, hoeveel seconden je erin was, hoeveel spellen je er speelde en het grootste aantal spelers tegelijk',
+  ],
+  room_game_start: [
+    'Een spel in een kamer begint',
+    'Het aantal spelers, hoeveel er aan tafel zaten en hoeveel seconden je wachtte',
+  ],
+  room_game_back: ['Je gaat na een spel terug naar de kamer', 'Hoeveel seconden na het einde van het spel'],
+  room_kick: [
+    'De eigenaar van de kamer zet een speler eruit of blokkeert hem',
+    'Eruit gezet of geblokkeerd, en van waaruit (niet wie)',
+  ],
+  room_ban_lift: [
+    'De eigenaar van de kamer heft een verwijdering of blokkade op',
+    'Verwijdering of blokkade (niet wie)',
+  ],
+  room_lock: ['De eigenaar doet de kamer op slot of van het slot', 'Op slot of open'],
+  room_ready: ['Je zet ‘klaar’ aan of uit', 'Aan of uit, en of er op dat moment een spel bezig was'],
+  rooms_visited: [
+    'De lijst ‘Kamers waar ik was’ wordt getoond',
+    'Hoeveel kamers erop staan en hoeveel je er nu in kunt',
+  ],
+  rooms_visited_remove: ['Een kamer wordt verwijderd uit ‘Kamers waar ik was’', '—'],
 };
 
 const eventRows = () =>
@@ -168,7 +186,7 @@ export const PRIVACY_NL: LegalDoc = {
         {
           list: [
             '**Ranked spellen** (bewaard op de server): het bord, elke zet met de timing ervan, de verstoringen en reacties die je hebt gestuurd, je score, fouten, plaats, rating ervoor en erna, en hoe het spel eindigde. Daaruit bestaan je geschiedenis, herhalingen en statistieken.',
-            '**Spellen met vrienden** (in een kamer met een code; bewaard op de server zoals een ranked spel, maar zonder rating): dezelfde gegevens, behalve de rating. Ze verschijnen in je geschiedenis en herhalingen, en de spelers met wie je hebt gespeeld, verschijnen onder “Je recente tegenstanders”. De kamercode, wie er in de kamer is en wie eruit is verwijderd, worden alleen in het geheugen van de server bewaard, tot de kamer sluit.',
+            '**Spellen met vrienden** (in een kamer met een code; bewaard op de server zoals een ranked spel, maar zonder rating): dezelfde gegevens, behalve de rating. Ze verschijnen in je geschiedenis en herhalingen, en de spelers met wie je hebt gespeeld, verschijnen onder “Je recente tegenstanders”. De code en de instellingen van je kamer, de spelers die je uit je kamer hebt gezet of erin hebt geblokkeerd (tot je dat opheft) en je lijst “Kamers waar ik was” (tot 20 kamers, elk met wanneer en hoe je er het laatst binnenkwam; je kunt er een kamer uit verwijderen) worden op de server bewaard tot je je account verwijdert, en wie er op dit moment in een kamer is, wordt alleen in het geheugen van de server bewaard.',
             '**Ratings, XP, niveau en prestaties.**',
             '**Welke puzzels je hebt gespeeld, en tegen wie:** zodat je niet steeds dezelfde puzzel of tegenstander krijgt.',
             '**Je tempo:** aan het einde van elk ranked spel berekenen we uit je zetten je gemiddelde tijd per zet (rekening houdend met hoe moeilijk elk vakje was), en bewaren we die bij het spel, met het aantal zetten waarop die is gemeten. Op basis daarvan, van je foutpercentage en van je resultaten tegen computergestuurde tegenstanders stellen we het tempo in van een computergestuurde tegenstander als er geen spelers beschikbaar zijn (zie de [Gebruiksvoorwaarden](terms)). Je tempo wordt niet aan andere spelers getoond.',

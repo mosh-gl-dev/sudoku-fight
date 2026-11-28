@@ -20,7 +20,9 @@ export const NAMESPACES = [
   'player',
   'progress',
   'replay',
+  'rooms',
   'ui',
+  'update',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
@@ -49,7 +51,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/en/player.json'),
     progress: require('./locales/en/progress.json'),
     replay: require('./locales/en/replay.json'),
+    rooms: require('./locales/en/rooms.json'),
     ui: require('./locales/en/ui.json'),
+    update: require('./locales/en/update.json'),
   }),
   ar: () => ({
     account: require('./locales/ar/account.json'),
@@ -68,7 +72,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/ar/player.json'),
     progress: require('./locales/ar/progress.json'),
     replay: require('./locales/ar/replay.json'),
+    rooms: require('./locales/ar/rooms.json'),
     ui: require('./locales/ar/ui.json'),
+    update: require('./locales/ar/update.json'),
   }),
   de: () => ({
     account: require('./locales/de/account.json'),
@@ -87,7 +93,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/de/player.json'),
     progress: require('./locales/de/progress.json'),
     replay: require('./locales/de/replay.json'),
+    rooms: require('./locales/de/rooms.json'),
     ui: require('./locales/de/ui.json'),
+    update: require('./locales/de/update.json'),
   }),
   es: () => ({
     account: require('./locales/es/account.json'),
@@ -106,7 +114,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/es/player.json'),
     progress: require('./locales/es/progress.json'),
     replay: require('./locales/es/replay.json'),
+    rooms: require('./locales/es/rooms.json'),
     ui: require('./locales/es/ui.json'),
+    update: require('./locales/es/update.json'),
   }),
   fr: () => ({
     account: require('./locales/fr/account.json'),
@@ -125,7 +135,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/fr/player.json'),
     progress: require('./locales/fr/progress.json'),
     replay: require('./locales/fr/replay.json'),
+    rooms: require('./locales/fr/rooms.json'),
     ui: require('./locales/fr/ui.json'),
+    update: require('./locales/fr/update.json'),
   }),
   he: () => ({
     account: require('./locales/he/account.json'),
@@ -144,7 +156,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/he/player.json'),
     progress: require('./locales/he/progress.json'),
     replay: require('./locales/he/replay.json'),
+    rooms: require('./locales/he/rooms.json'),
     ui: require('./locales/he/ui.json'),
+    update: require('./locales/he/update.json'),
   }),
   id: () => ({
     account: require('./locales/id/account.json'),
@@ -163,7 +177,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/id/player.json'),
     progress: require('./locales/id/progress.json'),
     replay: require('./locales/id/replay.json'),
+    rooms: require('./locales/id/rooms.json'),
     ui: require('./locales/id/ui.json'),
+    update: require('./locales/id/update.json'),
   }),
   it: () => ({
     account: require('./locales/it/account.json'),
@@ -182,7 +198,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/it/player.json'),
     progress: require('./locales/it/progress.json'),
     replay: require('./locales/it/replay.json'),
+    rooms: require('./locales/it/rooms.json'),
     ui: require('./locales/it/ui.json'),
+    update: require('./locales/it/update.json'),
   }),
   ja: () => ({
     account: require('./locales/ja/account.json'),
@@ -201,7 +219,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/ja/player.json'),
     progress: require('./locales/ja/progress.json'),
     replay: require('./locales/ja/replay.json'),
+    rooms: require('./locales/ja/rooms.json'),
     ui: require('./locales/ja/ui.json'),
+    update: require('./locales/ja/update.json'),
   }),
   ko: () => ({
     account: require('./locales/ko/account.json'),
@@ -220,7 +240,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/ko/player.json'),
     progress: require('./locales/ko/progress.json'),
     replay: require('./locales/ko/replay.json'),
+    rooms: require('./locales/ko/rooms.json'),
     ui: require('./locales/ko/ui.json'),
+    update: require('./locales/ko/update.json'),
   }),
   nl: () => ({
     account: require('./locales/nl/account.json'),
@@ -239,7 +261,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/nl/player.json'),
     progress: require('./locales/nl/progress.json'),
     replay: require('./locales/nl/replay.json'),
+    rooms: require('./locales/nl/rooms.json'),
     ui: require('./locales/nl/ui.json'),
+    update: require('./locales/nl/update.json'),
   }),
   pl: () => ({
     account: require('./locales/pl/account.json'),
@@ -258,7 +282,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/pl/player.json'),
     progress: require('./locales/pl/progress.json'),
     replay: require('./locales/pl/replay.json'),
+    rooms: require('./locales/pl/rooms.json'),
     ui: require('./locales/pl/ui.json'),
+    update: require('./locales/pl/update.json'),
   }),
   'pt-BR': () => ({
     account: require('./locales/pt-BR/account.json'),
@@ -277,7 +303,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/pt-BR/player.json'),
     progress: require('./locales/pt-BR/progress.json'),
     replay: require('./locales/pt-BR/replay.json'),
+    rooms: require('./locales/pt-BR/rooms.json'),
     ui: require('./locales/pt-BR/ui.json'),
+    update: require('./locales/pt-BR/update.json'),
   }),
   ru: () => ({
     account: require('./locales/ru/account.json'),
@@ -296,7 +324,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/ru/player.json'),
     progress: require('./locales/ru/progress.json'),
     replay: require('./locales/ru/replay.json'),
+    rooms: require('./locales/ru/rooms.json'),
     ui: require('./locales/ru/ui.json'),
+    update: require('./locales/ru/update.json'),
   }),
   th: () => ({
     account: require('./locales/th/account.json'),
@@ -315,7 +345,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/th/player.json'),
     progress: require('./locales/th/progress.json'),
     replay: require('./locales/th/replay.json'),
+    rooms: require('./locales/th/rooms.json'),
     ui: require('./locales/th/ui.json'),
+    update: require('./locales/th/update.json'),
   }),
   tr: () => ({
     account: require('./locales/tr/account.json'),
@@ -334,7 +366,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/tr/player.json'),
     progress: require('./locales/tr/progress.json'),
     replay: require('./locales/tr/replay.json'),
+    rooms: require('./locales/tr/rooms.json'),
     ui: require('./locales/tr/ui.json'),
+    update: require('./locales/tr/update.json'),
   }),
   vi: () => ({
     account: require('./locales/vi/account.json'),
@@ -353,7 +387,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/vi/player.json'),
     progress: require('./locales/vi/progress.json'),
     replay: require('./locales/vi/replay.json'),
+    rooms: require('./locales/vi/rooms.json'),
     ui: require('./locales/vi/ui.json'),
+    update: require('./locales/vi/update.json'),
   }),
   'zh-Hans': () => ({
     account: require('./locales/zh-Hans/account.json'),
@@ -372,7 +408,9 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/zh-Hans/player.json'),
     progress: require('./locales/zh-Hans/progress.json'),
     replay: require('./locales/zh-Hans/replay.json'),
+    rooms: require('./locales/zh-Hans/rooms.json'),
     ui: require('./locales/zh-Hans/ui.json'),
+    update: require('./locales/zh-Hans/update.json'),
   }),
   'zh-Hant': () => ({
     account: require('./locales/zh-Hant/account.json'),
@@ -391,6 +429,8 @@ export const LOCALE_LOADERS: Readonly<Record<string, () => LocaleBundle>> = {
     player: require('./locales/zh-Hant/player.json'),
     progress: require('./locales/zh-Hant/progress.json'),
     replay: require('./locales/zh-Hant/replay.json'),
+    rooms: require('./locales/zh-Hant/rooms.json'),
     ui: require('./locales/zh-Hant/ui.json'),
+    update: require('./locales/zh-Hant/update.json'),
   }),
 };

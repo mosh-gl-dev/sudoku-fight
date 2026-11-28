@@ -101,17 +101,21 @@ describe('01-SPEC.md', () => {
     expect(FRIENDS_UI.rankedChip).toBe(false);
   });
 
-  it('§5.4 has its eight parts, and every FRIENDS_UI value it quotes is the app’s', () => {
-    const friends = section(spec, '### 5.4', '## 6.');
-    for (let part = 1; part <= 8; part++)
-      expect({ part, found: friends.includes(`\n#### 5.4.${part} `) }).toEqual({ part, found: true });
+  it('§5.4 is "חדרים" since phase A1; 1.0.4 is its history (5.4.10); every FRIENDS_UI value quoted is the app’s', () => {
+    // [D1] Rewritten for the permanent rooms (rooms spec 22.1; its parts are checked by roomsDocs.test.ts).
+    const rooms = section(spec, '### 5.4', '## 6.');
+    expect(rooms.split('\n')[1]).toMatch(/^### 5\.4 חדרים \[D135–D153\]/);
+    const history = section(rooms, '#### 5.4.10 ', '## 6.');
+    expect(history).toContain('כן כן כן, לך עם ברירות המחדל, תמשיך לבנות');
+    // Each 1.0.4 decision it replaced, by name.
+    for (const id of ['D80a', 'D83', 'D84a', 'D84b', 'D85a', 'D86', 'D87', 'D100'])
+      expect({ id, named: history.includes(id) }).toEqual({ id, named: true });
     const quoted = [...spec.matchAll(/`FRIENDS_UI\.(\w+) = '?(\w+)'?`/g)];
     expect(quoted.length).toBeGreaterThan(0);
     for (const [, key, value] of quoted)
       expect({ key, value }).toEqual({ key, value: String(FRIENDS_UI[key as keyof typeof FRIENDS_UI]) });
-    // D84a: no time limit, and a held seat for 6 h.
-    expect(friends).toContain('`FRIENDS_RULES.lobbyAwayHoldMs = 21600000`');
-    expect(friends).toContain('`FRIENDS_RULES.lobbyMaxMs = null`');
+    // The server's FRIENDS_RULES went with the 1.0.4 room (apps/server/src/friends/options.ts): §5.4 quotes it no more.
+    expect(rooms).not.toMatch(/`FRIENDS_RULES\./);
   });
 
   it('room codes in the spec’s Hebrew are LTR-isolated', () => {
@@ -159,7 +163,8 @@ describe('01-SPEC.md', () => {
   it('§22 lists every friends event the app sends (generation 3), with no code and no id', () => {
     const events = section(spec, '## 22.', '## 23.');
     const friends = TELEMETRY_EVENT_NAMES.filter((name) => TELEMETRY_EVENT_GENERATION[name] === 3);
-    expect(friends).toHaveLength(6);
+    // Two since phase A1 closed the four room events of 1.0.4 (rooms spec §18.1): sharing and opening a link.
+    expect(friends).toHaveLength(2);
     for (const name of friends)
       expect({ name, listed: events.includes(`\`${name}{`) }).toEqual({ name, listed: true });
     expect(events).not.toMatch(/`friends_[a-z_]+\{[^}]*(code|Id|id)\b/);
@@ -273,17 +278,11 @@ describe('FRIENDS-DEVICE-CHECKS.md', () => {
     }
   });
 
-  it('the QA checklist, the release checklist, the work plan and the decisions point at it', () => {
-    for (const other of [
-      'QA-CHECKLIST.md',
-      'RELEASE-CHECKLIST.md',
-      '02-WORK-PLAN.md',
-      'DECISIONS-PENDING.md',
-    ])
-      expect({ other, links: read(other).includes('FRIENDS-DEVICE-CHECKS.md') }).toEqual({
-        other,
-        links: true,
-      });
+  it('[D2] is superseded by ROOMS-DEVICE-CHECKS.md (phase A1), and says so at the top', () => {
+    // The four documents that pointed at it point at ROOMS-DEVICE-CHECKS.md now (roomsDocs.test.ts).
+    const top = doc.slice(0, doc.indexOf('## בדיקה 1:'));
+    expect(top).toContain('[`ROOMS-DEVICE-CHECKS.md`](ROOMS-DEVICE-CHECKS.md)');
+    expect(top).toContain('**הוחלף**');
   });
 });
 

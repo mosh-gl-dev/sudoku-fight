@@ -1,0 +1,11 @@
+{
+  "title": "The app needs an update",
+  "body": "The version on your phone is too old and no longer connects to the game server. The update is quick.",
+  "versions": "Your version {{yours}} · Required {{required}}",
+  "button": "Update in the store",
+  "buttonHint": "Opens the app’s page in the store",
+  "storeFailed": "The store didn’t open. Open it on your phone and update the app.",
+  "noStore": "Open the store on your phone and update the app.",
+  "practice": "Continue to practice",
+  "practiceHint": "Practice works on this version; online play needs the update"
+}

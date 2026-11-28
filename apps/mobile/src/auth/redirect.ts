@@ -1,4 +1,4 @@
-import { isFriendCode } from '@sudoku-fight/protocol';
+import { isRoomCode } from '@sudoku-fight/protocol';
 
 import { roomPath } from '../config/links';
 import type { AuthStatus } from './authStore';
@@ -94,6 +94,6 @@ export function redirectFor(
     case 'ready':
       if (nameReset) return OPEN_WHILE_NAME_RESET.includes(path) ? null : ROUTES.chooseName;
       if (!isSignInPath(path)) return null;
-      return isFriendCode(invite) ? roomPath(invite) : ROUTES.home;
+      return isRoomCode(invite) ? roomPath(invite) : ROUTES.home;
   }
 }

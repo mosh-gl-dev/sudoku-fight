@@ -32,5 +32,8 @@ export const ROOM_PAGE_TEXTS_VI: PageTexts = {
   badTitle: 'Liên kết bị lỗi · Sudoku Fight',
   badHeading: 'Liên kết này không đầy đủ',
   badText:
-    'Liên kết này không có mã phòng hợp lệ. Hãy xin mã phòng (6 chữ số) từ người bạn đã gửi liên kết, rồi trong ứng dụng: {path}.',
+    'Liên kết này không có mã phòng hợp lệ. Hãy xin mã phòng (6 ký tự) từ người bạn đã gửi liên kết, rồi trong ứng dụng: {path}.',
+  oldTitle: 'Liên kết cũ · Sudoku Fight',
+  oldHeading: 'Liên kết này từ phiên bản trước',
+  oldText: 'Liên kết này từ phiên bản trước của trò chơi. Hãy xin một liên kết mới.',
 };

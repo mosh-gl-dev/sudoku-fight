@@ -123,6 +123,7 @@ const UNIT = 'a unit symbol (s, min, pts), written the same in this language';
 export const SAME_AS_ENGLISH_OK = {
   de: {
     ...keptNames(),
+    ...same('the German word too (rooms spec 17.5, the room sign)', 'rooms:table.codeLabel'),
     ...same(
       'the German word too',
       'avatars:names.toaster',
@@ -214,6 +215,11 @@ export const SAME_AS_ENGLISH_OK = {
   fr: {
     ...keptNames('chef'),
     ...same(
+      'the French word too (rooms spec 17.5, the room sign)',
+      'rooms:table.codeLabel',
+      'rooms:table.badge.public',
+    ),
+    ...same(
       'the French word too',
       'avatars:names.panda',
       'avatars:names.six',
@@ -225,6 +231,7 @@ export const SAME_AS_ENGLISH_OK = {
       'player:league.bronze',
       'friends:wait.minutes_other',
       'match:timeout.minutes_other',
+      'rooms:wait.minutes_other',
     ),
     ...same(
       'point(s) is the French word too',
@@ -251,6 +258,7 @@ export const SAME_AS_ENGLISH_OK = {
   },
   it: {
     ...keptNames(),
+    ...same('the Italian word too (the app says Home)', 'rooms:table.closed.home'),
     ...same(
       'the Italian word too',
       'avatars:names.joystick',
@@ -273,6 +281,7 @@ export const SAME_AS_ENGLISH_OK = {
   },
   id: {
     ...keptNames(),
+    ...same('the Indonesian words too (rating, glossary)', 'rooms:table.seat.label'),
     ...same('the Indonesian word too', 'player:bot'),
   },
   pl: {
@@ -283,6 +292,7 @@ export const SAME_AS_ENGLISH_OK = {
   vi: keptNames(),
   nl: {
     ...keptNames(),
+    ...same('the Dutch words too (code, rating)', 'rooms:table.codeLabel', 'rooms:table.seat.label'),
     ...same('the Dutch word too', 'player:bot'),
     ...same(
       'W, for winst: the Dutch short form too',

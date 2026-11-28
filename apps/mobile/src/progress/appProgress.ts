@@ -12,6 +12,7 @@ import { rankedEndOf, rankedLeftOf } from '../game/rankedEnd';
 import { openLevelsStorage } from '../levels/levelsStorage';
 import { forgetLevels, refreshLevels, useLevels } from '../levels/levelsStore';
 import { LevelsSync } from '../levels/levelsSync';
+import { appFetch } from '../net/appFetch';
 import { useConnectivity } from '../net/connectivity';
 import { crashReporter } from '../services/crashlytics';
 import { createPracticeQueue } from './practiceQueue';
@@ -52,8 +53,7 @@ export function currentOwner(): string | null {
  * The fetch the progress routes go through. Under Jest (NODE_ENV 'test') there is none unless a test sets one:
  * every call is "no connection", and no test reaches for a real server by accident.
  */
-const defaultFetch = (): AccountFetch | null =>
-  process.env.NODE_ENV === 'test' ? null : (url, init) => fetch(url, init);
+const defaultFetch = (): AccountFetch | null => (process.env.NODE_ENV === 'test' ? null : appFetch);
 
 let progressFetch: AccountFetch | null = defaultFetch();
 

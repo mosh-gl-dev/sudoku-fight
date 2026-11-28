@@ -19,6 +19,11 @@ export interface RowButtonProps {
   loading?: boolean;
   /** Chip-like use: gold border and title (components.md §1.2). */
   selected?: boolean;
+  /**
+   * Half of a row (Home's "עוד סיבוב" beside "החדר שלי", rooms spec 20.3): the icon over the words, no chevron,
+   * a smaller inset, so the words get nearly the whole half (T10: a full row's layout left them about 57 dp).
+   */
+  compact?: boolean;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -39,6 +44,7 @@ export function RowButton({
   disabled = false,
   loading = false,
   selected,
+  compact = false,
   accessibilityHint,
   style,
   testID,
@@ -63,20 +69,27 @@ export function RowButton({
       cue={null}
       onPress={loading ? undefined : onPress}
       testID={testID}
-      style={[styles.row, style]}
+      style={[styles.row, compact && styles.compact, style]}
     >
-      <Icon name={icon} size={size.icon.row} color={disabled ? color.iconFaint : color.textMuted} />
-      <View style={styles.texts}>
+      {compact ? (
+        <View style={styles.compactTop}>
+          <Icon name={icon} size={size.icon.row} color={disabled ? color.iconFaint : color.textMuted} />
+          {loading ? <Spinner color={color.text} size={size.icon.chevron} /> : null}
+        </View>
+      ) : (
+        <Icon name={icon} size={size.icon.row} color={disabled ? color.iconFaint : color.textMuted} />
+      )}
+      <View style={[styles.texts, compact && styles.textsCompact]}>
         <Text style={[styles.title, selected && styles.titleSelected, faint]} numberOfLines={ROW_TITLE_LINES}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[styles.subtitle, faint]} numberOfLines={1}>
+          <Text style={[styles.subtitle, faint]} numberOfLines={compact ? COMPACT_SUBTITLE_LINES : 1}>
             {subtitle}
           </Text>
         ) : null}
       </View>
-      {loading ? (
+      {compact ? null : loading ? (
         <Spinner color={color.text} size={size.icon.chevron} />
       ) : (
         <Icon name="chevronForward" size={size.icon.chevron} color={color.iconFaint} />
@@ -91,6 +104,9 @@ export function RowButton({
  */
 export const ROW_TITLE_LINES = 2;
 
+/** A half row's subtitle ("סגור · הקש כדי לפתוח") takes a second line too, rather than "סגור • ה…" (T10). */
+export const COMPACT_SUBTITLE_LINES = 2;
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
@@ -100,12 +116,28 @@ const styles = StyleSheet.create({
     minHeight: size.listRow,
     paddingHorizontal: space[8],
   },
+  // The half row: a column (the icon's line, then the words), the inset and the gap of a card's inside.
+  compact: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    gap: space[3],
+    paddingHorizontal: space[6],
+    paddingVertical: space[5],
+  },
+  compactTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   texts: {
     flex: 1,
     minWidth: 0,
     alignItems: 'flex-start',
     gap: space[2],
   },
+  // In the column the words take their own height (flex 1 there would stretch them, not widen them).
+  textsCompact: { flex: 0 },
   title: {
     ...text('rowTitle'),
     color: color.text,

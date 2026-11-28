@@ -1,8 +1,10 @@
+import { APP_TOO_OLD_STATUS } from '@sudoku-fight/protocol';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
 import { httpBaseUrl } from '../config/server';
+import { appFetch } from './appFetch';
 
 /**
  * Is there a connection before a game (spec §16.1)? The app has no network-state module, so it asks the game
@@ -34,7 +36,7 @@ export const CONNECTIVITY = {
 export type FetchLike = (
   url: string,
   init: { method: 'GET'; signal?: AbortSignal; headers?: Record<string, string> },
-) => Promise<{ ok: boolean }>;
+) => Promise<{ ok: boolean; status?: number }>;
 
 export interface HealthCheckOptions {
   /** The server's health route. */
@@ -43,10 +45,13 @@ export interface HealthCheckOptions {
   timeoutMs?: number;
 }
 
-/** True when the game server answers `GET /health` within the limit. Never throws. */
+/**
+ * True when the game server answers `GET /health` within the limit. Never throws. The request carries the app's
+ * version (net/appFetch.ts), so on Home it is also a check of it every few seconds.
+ */
 export async function checkHealth({
   url = `${httpBaseUrl()}/health`,
-  fetch: fetchFn = (target, init) => fetch(target, init),
+  fetch: fetchFn = appFetch,
   timeoutMs = CONNECTIVITY.timeoutMs,
 }: HealthCheckOptions = {}): Promise<boolean> {
   const controller = typeof AbortController === 'undefined' ? null : new AbortController();
@@ -63,7 +68,9 @@ export async function checkHealth({
       signal: controller?.signal,
       headers: { 'cache-control': 'no-cache' },
     }).then(
-      (res) => res.ok,
+      // The version gate's 426 (protocol appVersion.ts) is an answer too: there is a connection, and the
+      // "update required" screen says the rest (state/appUpdate.ts), not "אין חיבור לאינטרנט".
+      (res) => res.ok || res.status === APP_TOO_OLD_STATUS,
       () => false,
     );
     return await Promise.race([answer, late]);

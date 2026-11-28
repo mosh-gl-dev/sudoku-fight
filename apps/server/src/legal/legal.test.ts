@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { TELEMETRY_EVENT_NAMES } from '@sudoku-fight/protocol';
+import {
+  ROOM_CLOSED_TELEMETRY_EVENTS,
+  ROOM_EVENT_NAMES,
+  TELEMETRY_EVENT_NAMES,
+} from '@sudoku-fight/protocol';
 
 import { ConfigError, loadConfig } from '../config';
 import { createTestDb, fakeClock, startHttp, type TestDb, type TestHttp, testConfig } from '../testing';
@@ -105,32 +109,114 @@ describe('the legal texts', () => {
     }
   });
 
-  it('count the events in the App Store answers as the app has them (docs/store/APP-PRIVACY.md: 26)', () => {
+  it('count the events in the App Store answers as the app has them (docs/store/APP-PRIVACY.md: 34)', () => {
     const doc = readFileSync(
       path.join(__dirname, '..', '..', '..', '..', 'docs', 'store', 'APP-PRIVACY.md'),
       'utf8',
     );
     const counts = [...doc.matchAll(/(\d+) אירועים/g)].map((m) => Number(m[1]));
     expect(counts).toEqual([TELEMETRY_EVENT_NAMES.length]);
-    expect(TELEMETRY_EVENT_NAMES.length).toBe(26);
+    // 26 until 1.2.0 added `app_update_required` [R46]; 34 since phase A1 closed four friends_room_* events and
+    // added the eleven of the permanent rooms (rooms spec §18.1).
+    expect(TELEMETRY_EVENT_NAMES.length).toBe(34);
+  });
+
+  it('[S29] the permanent rooms (A1): their eleven events in the table of every language, and none of the 1.0.4 room ones', () => {
+    expect(EVENT_DETAILS.room_enter.en[0]).toBe('An attempt to enter a room');
+    expect(EVENT_DETAILS.room_kick.he[1]).toBe('הוצאה או חסימה, ומאיפה (לא את מי)');
+    for (const name of ROOM_CLOSED_TELEMETRY_EVENTS) expect(Object.keys(EVENT_DETAILS)).not.toContain(name);
+    for (const name of ROOM_EVENT_NAMES) {
+      const seen = new Set<string>();
+      for (const lang of LEGAL_LANGS) {
+        const html = renderLegalPage('privacy', lang, SET);
+        expect(html).toContain(`<code dir="ltr">${name}</code>`);
+        const [what, carries] = EVENT_DETAILS[name][lang];
+        for (const words of [what, carries]) expect(textOf(html)).toContain(words);
+        // A translation each, not the English words again ("—" carries nothing, in every language).
+        expect({ name, lang, fresh: !seen.has(what) }).toEqual({ name, lang, fresh: true });
+        seen.add(what);
+        // Never a code, an id or who.
+        expect(`${what} ${carries}`).not.toMatch(/K7M|room_id|roomId/);
+      }
+    }
+  });
+
+  it('"update required" (1.2.0) [R46]: its event is in the table of every language, carrying only the minimum', () => {
+    expect(EVENT_DETAILS.app_update_required.en).toEqual([
+      'The screen that asks you to update the app is shown',
+      'The minimum version the server asks for',
+    ]);
+    expect(EVENT_DETAILS.app_update_required.he[1]).toBe('הגרסה המינימלית שהשרת דורש');
+    const seen = new Set<string>();
+    for (const lang of LEGAL_LANGS) {
+      const [what, carries] = EVENT_DETAILS.app_update_required[lang];
+      const html = renderLegalPage('privacy', lang, SET);
+      expect(html).toContain('<code dir="ltr">app_update_required</code>');
+      for (const words of [what, carries]) expect(textOf(html)).toContain(words);
+      // A translation each, not the English words again.
+      expect({ lang, fresh: !seen.has(what) && !seen.has(carries) }).toEqual({ lang, fresh: true });
+      seen.add(what).add(carries);
+    }
+    // The texts changed (a new event is listed), so their date did.
+    expect(LEGAL_UPDATED >= '2026-11-26').toBe(true);
   });
 
   it('say what playing with friends keeps and shows (1.0.4): who sees what in a room, no code in the events', () => {
     const en = textOf(renderLegalPage('privacy', 'en', SET));
     expect(en).toMatch(/Games with friends\s+\(in a room with a code; kept on the server like a ranked game/);
-    expect(en).toMatch(/kept only in the server’s memory, until the room closes/);
+    // [D3] The permanent rooms (A1, rooms spec 13.6): what the server keeps now, until the account is deleted.
+    expect(en).toMatch(
+      /Your room’s code and settings, the players you took out of your room or banned from it \(until you lift that\), and your list “Rooms I’ve been in” \(up to 20 rooms/,
+    );
+    expect(en).toMatch(
+      /are kept on the server until you delete your account, and who is in a room right now is kept only in the server’s memory\./,
+    );
+    expect(en).not.toMatch(/until the room closes/);
     expect(en).toMatch(
       /anyone who has its code or link and enters the room sees the name, avatar, flag and general rating/,
     );
     expect(en).toMatch(/The code and the link themselves carry no personal information\./);
     const he = textOf(renderLegalPage('privacy', 'he', SET));
     expect(he).toMatch(/משחקים עם חברים/);
-    expect(he).toMatch(/נשמרים רק בזיכרון של השרת, עד שהחדר נסגר/);
+    expect(he).toMatch(/הקוד וההגדרות של החדר שלכם, השחקנים שהוצאתם מהחדר שלכם או חסמתם ממנו/);
+    expect(he).toMatch(/"חדרים שהייתי בהם" \(עד 20 חדרים/);
+    expect(he).toMatch(/נשמרים בשרת עד שתמחקו את החשבון, ומי נמצא בחדר ברגע זה נשמר רק בזיכרון של השרת\./);
+    // Every translation says it too, with the list's name as the app shows it, and drops the 1.0.4 sentence.
+    // (The titles are the app's: apps/mobile/src/i18n/locales/<lang>/rooms.json visited.title.)
+    const visitedTitle: Record<string, string> = {
+      he: 'חדרים שהייתי בהם',
+      en: 'Rooms I’ve been in',
+      ar: 'غرف كنت فيها',
+      de: 'Räume, in denen ich war',
+      es: 'Salas en las que estuve',
+      fr: 'Salons où je suis allé',
+      id: 'Ruang yang kukunjungi',
+      it: 'Stanze in cui sono stato',
+      ja: '入ったことのあるルーム',
+      ko: '들어갔던 방',
+      nl: 'Kamers waar ik was',
+      pl: 'Pokoje, w których byłem',
+      'pt-BR': 'Salas em que estive',
+      ru: 'Комнаты, где я был',
+      th: 'ห้องที่ฉันเคยเข้า',
+      tr: 'Bulunduğum odalar',
+      vi: 'Phòng tôi từng vào',
+      'zh-Hans': '我去过的房间',
+      'zh-Hant': '我去過的房間',
+    };
+    for (const lang of LEGAL_LANGS) {
+      const text = textOf(renderLegalPage('privacy', lang, SET));
+      expect({ lang, listed: text.includes(visitedTitle[lang] ?? '?') && text.includes('20') }).toEqual({
+        lang,
+        listed: true,
+      });
+    }
     expect(he).toMatch(/רואה את השם, האווטאר, הדגל והדירוג הכללי של מי שבחדר/);
     expect(he).toMatch(/בקוד ובקישור עצמם אין שום מידע אישי\./);
-    // The six events of generation 3 are in the table, in both languages; none carries a code or who was there.
+    // The two events of generation 3 that stay are in the table, in every language; none carries a code or who
+    // was there (the four room ones of 1.0.4 are closed by A1).
     const friendsEvents = TELEMETRY_EVENT_NAMES.filter((name) => name.startsWith('friends_'));
-    expect(friendsEvents).toHaveLength(6);
+    expect(friendsEvents).toEqual(['friends_invite_share', 'friends_link_open']);
     for (const lang of LEGAL_LANGS) {
       const html = renderLegalPage('privacy', lang, SET);
       for (const name of friendsEvents) {

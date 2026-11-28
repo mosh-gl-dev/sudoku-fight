@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>חדר: קונספט "הבמה"</title>
+<!-- Sudoku Fight · room screen concept "stage" (pre-fight line-up). Self-contained: no external assets.
+     Tokens: docs/design/tokens.json (direction C). Avatars: packages/avatars renderAvatar(), inlined as symbols.
+     ?rm = no motion · ?only=f1..f8 = one frame · ?measure = sizes of the controls as JSON. -->
+<style>
+@font-face{font-family:"SF Num FB";src:local("Bahnschrift");font-weight:300 700;font-stretch:75% 100%;size-adjust:92%}
+:root{
+  /* docs/design/tokens.json, direction C, dark only */
+  --bg:#0f1218;--surface:#171b24;--surface2:#1f2430;--border:#2a3140;--borderLit:#343c4e;
+  --text:#eef1f6;--muted:#9aa3b5;--faint:#828ba1;--iconFaint:#677086;
+  --accent:#ffcf3f;--accentHover:#ffe08a;--accentPressed:#f5c21f;--accentShadow:#b88f00;--onAccent:#241a00;--accentSubtle:rgba(255,207,63,.1);
+  --danger:#ff4d5e;--dangerSubtle:rgba(255,77,94,.08);--success:#40e29f;--successBg:rgba(64,226,159,.16);--scrim:rgba(7,9,12,.72);
+  --p1:#36c9f0;--p2:#ff9440;--p3:#a2e28e;--p4:#a57af0;
+  --ui:Rubik,"Segoe UI","Arial Hebrew","Noto Sans Hebrew",Arial,system-ui,sans-serif;
+  --num:Teko,"SF Num FB","Bahnschrift","DIN Condensed","Arial Narrow","Segoe UI",sans-serif;
+  --page:#07090c;
+}
+*{box-sizing:border-box}
+html{background:var(--page)}
+body{margin:0;padding:28px 28px 60px;background:var(--page);color:var(--text);font:400 14px/20px var(--ui)}
+bdi{unicode-bidi:isolate}
+h1,h2,h4,p,figure{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+.top{max-width:1640px;margin:0 auto 24px}
+.top h1{font:700 26px/32px var(--ui)}
+.top p{margin-top:6px;color:var(--muted);max-width:900px}
+.grid{max-width:1640px;margin:0 auto;display:flex;flex-wrap:wrap;gap:32px 24px;align-items:flex-start}
+.board{width:376px;flex:none}
+.board figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:8px}
+.board figcaption b{font:700 15px/22px var(--ui)}
+.board figcaption .he{flex-basis:100%;min-height:36px;color:var(--muted);font:400 13px/18px var(--ui)}
+.vb{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;background:var(--text);color:var(--bg);font:700 13px/1 var(--ui)}
+.notes{margin:10px 2px 0;padding:0 18px 0 0;color:var(--muted);font:400 12.5px/18px var(--ui)}
+.notes li{margin-bottom:3px}
+.panel{background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:16px 0 18px;display:flex;flex-direction:column}
+.panel h4{font:500 12px/1 var(--ui);color:var(--muted);margin:18px 16px 8px}
+.panel h4:first-child{margin-top:0}
+.panel .cta,.panel .vrow,.panel .tkt{margin-top:10px}
+.panel h4+.cta,.panel h4+.vrow,.panel h4+.tkt{margin-top:0}
+.bezel{padding:7px;border-radius:30px;border:1px solid var(--border);background:#0a0c11}
+.phone{position:relative;width:360px;height:800px;overflow:hidden;border-radius:23px;background:var(--bg);color:var(--text);font:400 14px/18px var(--ui);display:flex;flex-direction:column;padding-top:32px}
+.sb{position:absolute;top:0;left:0;right:0;height:32px;padding:10px 22px 0;display:flex;justify-content:space-between;direction:ltr;font:500 12px/1 var(--ui);color:var(--iconFaint)}
+.sb i{display:inline-block;width:18px;height:9px;border:1px solid var(--iconFaint);border-radius:3px}
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.gl{flex:none;display:block;fill:var(--c)}
+.gl.o{fill:none;stroke:var(--iconFaint);stroke-width:2.6;stroke-linejoin:round}
+.num{font-family:var(--num);font-weight:600;font-stretch:75%;font-variant-numeric:tabular-nums;line-height:1;direction:ltr;unicode-bidi:isolate;display:inline-block;white-space:nowrap}
+.p1{--c:var(--p1)}.p2{--c:var(--p2)}.p3{--c:var(--p3)}.p4{--c:var(--p4)}
+
+/* ---------- top bar: leave · room name + private/public · settings ---------- */
+.tb{flex:none;height:52px;display:flex;align-items:center;padding:0 6px}
+.ib{flex:none;width:56px;height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);border-radius:12px}
+.ib span{font:500 11.5px/1 var(--ui)}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px}
+.ttl b{font:700 16px/18px var(--ui);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vis{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 9px;border-radius:999px;border:1px solid var(--border);color:var(--muted);font:500 12px/1 var(--ui)}
+.vis.pub{border-color:var(--borderLit);background:var(--surface2);color:var(--text)}
+.vis i{font-style:normal;color:var(--iconFaint)}
+
+/* ---------- marquee: the next game, as the sign over the arena ---------- */
+.marq{flex:none;position:relative;margin:6px 16px 0;height:76px;padding:0 14px;display:flex;align-items:center;gap:12px;border-radius:14px;
+  background:linear-gradient(180deg,var(--surface2),var(--surface));border:1px solid var(--borderLit);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.marq::before,.marq::after{content:"";position:absolute;left:12px;right:12px;top:5px;bottom:5px;pointer-events:none;
+  background:radial-gradient(circle,var(--accentHover) 1.4px,transparent 1.9px) 0 0/16px 4px repeat-x,
+             radial-gradient(circle,var(--accentHover) 1.4px,transparent 1.9px) 0 100%/16px 4px repeat-x;opacity:.55;animation:bulbA 1.8s steps(1) infinite}
+.marq::after{background-position:8px 0,8px 100%;opacity:.18;animation-name:bulbB}
+@keyframes bulbA{50%{opacity:.18}}
+@keyframes bulbB{50%{opacity:.55}}
+.mi{flex:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--border);color:var(--text)}
+.mt{flex:1;min-width:0;display:flex;flex-direction:column}
+.mt small{font:500 11.5px/14px var(--ui);color:var(--muted)}
+.mt b{font:700 21px/24px var(--ui);white-space:nowrap}
+.mt b em{font:500 14px/1 var(--ui);font-style:normal;color:var(--muted)}
+.mt .sub{font:400 12px/15px var(--ui);font-style:normal;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chg{flex:none;display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 6px 0 12px;border-radius:999px;border:1px solid var(--borderLit);background:var(--bg);font:500 13px/1 var(--ui);color:var(--text)}
+.by{flex:none;display:inline-flex;align-items:center;gap:4px;font:500 12px/1 var(--ui);color:var(--muted)}
+.by .ic{color:var(--accent)}
+.marq.run .mi{color:var(--p1)}
+.clock{flex:none;display:flex;align-items:center}
+.clock .num{font-size:38px;padding-top:5px;color:var(--text)}
+
+/* ---------- the stage ---------- */
+.stage{flex:none;position:relative;height:332px;margin:8px 8px 0;padding:0 8px;display:flex;border-radius:18px 18px 6px 6px;
+  background:linear-gradient(180deg,var(--surface) 0,var(--bg) 62%)}
+.rig{position:absolute;top:8px;left:22px;right:22px;height:5px;border-radius:3px;background:var(--border)}
+.riser{position:absolute;left:0;right:0;bottom:8px;height:16px;border-radius:5px;background:linear-gradient(180deg,var(--surface2),var(--surface));
+  border:1px solid var(--border);border-top:2px solid var(--borderLit)}
+.ftr{position:relative;flex:1 1 0;min-width:0;height:100%;padding:0 2px 24px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;z-index:1;border-radius:12px}
+.lamp{position:absolute;top:10px;left:50%;width:18px;height:11px;margin-left:-9px;border-radius:2px 2px 7px 7px;background:var(--borderLit)}
+.cone{position:absolute;top:21px;bottom:108px;left:0;right:0;clip-path:polygon(41% 0,59% 0,100% 100%,0 100%);
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012))}
+.ftr.lit .lamp{background:var(--c)}
+.ftr.lit .cone{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 34%,transparent),color-mix(in srgb,var(--c) 7%,transparent));animation:cone 4.2s ease-in-out infinite}
+.ftr.empty .cone{transform-origin:50% 0;animation:sweep 6s ease-in-out infinite}
+@keyframes cone{50%{opacity:.72}}
+@keyframes sweep{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.crown{position:relative;z-index:2;color:var(--accent);margin-bottom:-1px}
+.av{position:relative;flex:none;display:block;width:76px;height:76px;padding:2px;border:2px solid var(--c,var(--border));border-radius:20px;background:var(--bg);animation:bob 3.4s ease-in-out infinite}
+.av>svg:first-child{display:block;width:100%;height:100%;border-radius:15px}
+.p2 .av{animation-delay:-.9s}.p3 .av{animation-delay:-1.8s}.p4 .av{animation-delay:-2.6s}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.av.ghost{border:2px dashed var(--iconFaint);background:transparent;display:flex;align-items:center;justify-content:center;color:var(--muted);animation:ghost 2.6s ease-in-out infinite}
+.av.ghost>svg:first-child{width:26px;height:26px;border-radius:0}
+@keyframes ghost{50%{opacity:.5}}
+.av.s48{width:48px;height:48px;border-radius:14px;padding:1px;animation:none}.av.s48>svg:first-child{border-radius:10px}
+.me{position:absolute;top:-8px;inset-inline-start:-6px;height:18px;padding:0 7px;border-radius:999px;background:var(--p1);color:var(--bg);font:700 11.5px/18px var(--ui)}
+.vm{position:absolute;bottom:-6px;inset-inline-end:-6px;width:22px;height:22px;border-radius:999px;background:var(--bg);border:1px solid var(--borderLit);display:flex;align-items:center;justify-content:center;color:var(--text)}
+.vm.open{background:var(--c);border-color:var(--bg);color:var(--bg)}
+.vm.cut{color:var(--danger)}
+.wv{position:absolute;top:-7px;inset-inline-end:-7px;width:22px;height:22px;border-radius:999px;background:var(--c);color:var(--bg);border:2px solid var(--bg);display:flex;align-items:center;justify-content:center}
+.spk .av{box-shadow:0 0 0 3px var(--c)}
+.spk .av::after{content:"";position:absolute;inset:-5px;border-radius:24px;border:4px solid var(--c);opacity:.28;animation:ring 1.6s ease-in-out infinite}
+@keyframes ring{0%{transform:scale(.98);opacity:.5}100%{transform:scale(1.12);opacity:0}}
+.away .av{opacity:.45;animation:none}
+.pod{position:relative;flex:none;width:100%;height:84px;padding:7px 2px 0;display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:linear-gradient(180deg,var(--surface2),var(--surface));border:1px solid var(--border);border-top:3px solid var(--borderLit);border-radius:7px 7px 2px 2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.lit .pod{border-top-color:var(--c)}
+.nm{max-width:100%;font:700 14px/18px var(--ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt{display:flex;align-items:center;gap:4px;direction:ltr;height:16px}
+.rt .num{font-size:17px;padding-top:3px;color:var(--muted)}
+.st{display:inline-flex;align-items:center;gap:3px;height:24px;margin-top:2px;padding:0 8px;border-radius:999px;font:700 12px/1 var(--ui);white-space:nowrap}
+.st.ok{background:var(--successBg);color:var(--success)}
+.st.no{color:var(--faint);font-weight:500}
+.st.own{color:var(--accent);padding:0;font-size:11.5px}
+.st.game{color:var(--text);font-weight:500;border:1px solid var(--border)}
+.away .nm{color:var(--muted)}
+.empty .pod{justify-content:center;gap:8px;padding-top:0;border-style:dashed;border-top-style:solid;background:none;box-shadow:none}
+.free{display:flex;align-items:center;gap:3px;font:500 11.5px/1 var(--ui);color:var(--faint);white-space:nowrap}
+.inv{display:inline-flex;align-items:center;height:28px;padding:0 14px;border-radius:999px;border:1px solid var(--borderLit);background:var(--surface2);font:700 13px/1 var(--ui);color:var(--text)}
+
+/* ---------- ticket: code + share ---------- */
+.tkt{flex:none;margin:10px 16px 0;height:48px;display:flex;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.tk-code{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--muted);border-inline-end:1px dashed var(--borderLit);position:relative}
+.tk-code::before,.tk-code::after{content:"";position:absolute;inset-inline-end:-6px;width:10px;height:10px;border-radius:999px;background:var(--bg);border:1px solid var(--border)}
+.tk-code::before{top:-6px}.tk-code::after{bottom:-6px}
+.tk-code small{font:500 12px/1 var(--ui)}
+.tk-code .num{flex:1;text-align:center;font-size:27px;letter-spacing:.07em;padding-top:4px;color:var(--text)}
+.tk-share{flex:none;display:flex;align-items:center;gap:7px;padding:0 14px;font:500 13.5px/1 var(--ui);color:var(--text)}
+.tkt.none{align-items:center;justify-content:center;gap:8px;color:var(--muted);font:400 13px/1 var(--ui);border-style:dashed}
+
+/* ---------- voice row ---------- */
+.vrow{flex:none;margin:8px 16px 0;height:56px;display:flex;align-items:center;gap:10px;padding:0 6px 0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.vt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.vt b{font:700 15px/17px var(--ui);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.vt small{font:400 12px/14px var(--ui);color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
+.vi{flex:none;width:36px;height:36px;border-radius:999px;border:1px solid var(--borderLit);background:var(--surface2);display:flex;align-items:center;justify-content:center}
+.vrow.join{padding-inline:10px 12px}
+.vrow.talk{border-color:var(--borderLit);background:var(--surface2);padding-inline:12px 0}
+.vw{flex:none;color:var(--text);animation:wv 1.2s ease-in-out infinite}
+@keyframes wv{50%{transform:scaleY(.6)}}
+.vbtn{flex:none;height:44px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border-radius:12px;border:1px solid var(--borderLit);background:var(--bg);font:700 14px/1 var(--ui)}
+.vx{flex:none;width:44px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.vrow.on{padding-inline:4px 4px}
+.mic{flex:none;width:48px;height:48px;border-radius:999px;border:1px solid var(--borderLit);background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.open .mic{background:var(--p1);border-color:var(--p1);color:var(--bg)}
+.dot{flex:none;width:8px;height:8px;border-radius:999px;background:var(--p1)}
+.vleave{flex:none;height:44px;padding:0 12px;border-radius:10px;font:500 13px/1 var(--ui);color:var(--muted)}
+.vrow.none{justify-content:center;gap:8px;border-style:dashed;background:none;color:var(--muted);font:400 13px/1 var(--ui)}
+
+/* ---------- the one primary action ---------- */
+.cta{flex:none;position:relative;margin:14px 16px 4px;height:60px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;font:700 19px/1 var(--ui)}
+.cta.gold{background:linear-gradient(180deg,var(--accentHover),var(--accent) 45%,var(--accentPressed));color:var(--onAccent);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 4px 0 var(--accentShadow)}
+.cta.dis{background:var(--surface2);border:1px solid var(--border);color:var(--faint)}
+.cta.on{background:linear-gradient(180deg,var(--surface2),var(--surface));border:1px solid var(--success);color:var(--success);box-shadow:0 4px 0 var(--border)}
+.cta small{font:400 12.5px/1 var(--ui);color:var(--muted);margin-inline-start:4px}
+.hint{flex:none;margin:8px 16px 0;text-align:center;font:400 13px/18px var(--ui);color:var(--muted)}
+
+/* ---------- player sheet ---------- */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:5}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:8px 12px 20px;border-radius:24px 24px 0 0;background:var(--surface);border:1px solid var(--border);border-bottom:0;display:flex;flex-direction:column}
+.grab{align-self:center;width:40px;height:4px;border-radius:2px;background:var(--border);margin-bottom:10px}
+.sh{display:flex;align-items:center;gap:12px;padding:4px 6px 12px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.shx{display:flex;flex-direction:column;gap:5px}
+.shx b{font:700 18px/20px var(--ui)}
+.shx small{display:flex;align-items:center;gap:5px;font:400 12.5px/1 var(--ui);color:var(--muted)}
+.shx small i{font-style:normal;color:var(--iconFaint)}
+.shx .num{font-size:17px;padding-top:3px}
+.srow{height:56px;display:flex;align-items:center;gap:12px;padding:0 6px;border-radius:12px;width:100%}
+.si{flex:none;width:40px;height:40px;border-radius:12px;background:var(--surface2);display:flex;align-items:center;justify-content:center}
+.stx{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.stx b{font:500 15.5px/18px var(--ui)}
+.stx small{font:400 12px/14px var(--ui);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow.dg b,.srow.dg .si{color:var(--danger)}
+.srow.dg .si{background:var(--dangerSubtle)}
+.sclose{margin-top:8px;height:48px;border-radius:12px;background:linear-gradient(180deg,var(--surface2),var(--surface));border:1px solid var(--border);text-align:center;font:700 15px/1 var(--ui);box-shadow:0 2px 0 var(--border)}
+
+/* ---------- reduced motion: every loop stops, the states stay readable ---------- */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important}}
+html.rm *,html.rm *::before,html.rm *::after{animation:none !important}
+html.rm .spk .av::after{display:none}
+@media (prefers-reduced-motion:reduce){.spk .av::after{display:none}}
+[hidden]{display:none !important}
+#measure{direction:ltr;text-align:left;white-space:pre-wrap;color:var(--muted);font:12px/16px monospace;max-width:1640px;margin:24px auto 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+<symbol id="i-fwd" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="currentColor"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6l-1 7.5 8-10.5h-6l1-7.5z"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></symbol>
+<symbol id="i-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></symbol>
+<symbol id="i-swords" viewBox="0 0 24 24"><path d="M4 4l10 10M4 4v4M4 4h4M20 4L10 14M20 4v4M20 4h-4M6 16l-2 4M18 16l2 4M8 14l-3 3M16 14l3 3"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.8 2.6 4 5.6 4 9s-1.2 6.4-4 9c-2.8-2.6-4-5.6-4-9s1.2-6.4 4-9z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M9 21h6"/></symbol>
+<symbol id="i-micOff" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M9 21h6"/><path d="M4 3l16 18"/></symbol>
+<symbol id="i-ear" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="i-speakerOff" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+<symbol id="i-waves" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></symbol>
+<symbol id="g-0" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16z"/></symbol>
+<symbol id="g-1" viewBox="0 0 24 24"><path d="M12 4l8 15H4z"/></symbol>
+<symbol id="g-2" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></symbol>
+<symbol id="g-3" viewBox="0 0 24 24"><path d="M12 3l9 9-9 9-9-9z"/></symbol>
+<symbol id="av-noam-smile" viewBox="0 0 100 100"><defs><clipPath id="av-noam-smile-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#3fa59b"/><g clip-path="url(#av-noam-smile-clip)"><g id="av-noam-smile-body" class="sfa-body"><g class="sfa-back"><circle cx="25.5" cy="43" r="8.5" fill="#2b2427"/><circle cx="26.5" cy="31" r="10" fill="#2b2427"/><circle cx="35" cy="19.5" r="11" fill="#2b2427"/><circle cx="50" cy="15" r="12" fill="#2b2427"/><circle cx="65" cy="19.5" r="11" fill="#2b2427"/><circle cx="73.5" cy="31" r="10" fill="#2b2427"/><circle cx="74.5" cy="43" r="8.5" fill="#2b2427"/><path d="M3 150V112C3 90 21 80 50 80S97 90 97 112V150Z" fill="#e0b23a"/><path d="M30 83.5C36 81 42 80 50 80S64 81 70 83.5C64 92.5 36 92.5 30 83.5Z" fill="#c39424"/><path d="M41 64V80a9 7 0 0 0 18 0V64Z" fill="#e2aa7b"/><path d="M41 69Q50 78 59 69V64H41Z" fill="#c98c5b"/><circle cx="26" cy="52" r="5.8" fill="#e2aa7b"/><circle cx="74" cy="52" r="5.8" fill="#e2aa7b"/><circle cx="26.9" cy="52.4" r="2.8" fill="#c98c5b"/><circle cx="73.1" cy="52.4" r="2.8" fill="#c98c5b"/><ellipse cx="50" cy="49" rx="24" ry="25.5" fill="#e2aa7b"/><ellipse cx="50" cy="59.5" rx="2.6" ry="2" fill="#c98c5b"/></g><g id="av-noam-smile-face" class="sfa-face"><g id="av-noam-smile-cheeks" class="sfa-cheeks"><ellipse cx="37.4" cy="58" rx="3.8" ry="2.36" fill="#ff8f86" opacity="0.6"/><ellipse cx="62.6" cy="58" rx="3.8" ry="2.36" fill="#ff8f86" opacity="0.6"/></g><g id="av-noam-smile-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:41px 52px"><path d="M43.61 54.2A3.12 4 0 1 0 38.39 54.2Z" fill="#2b2230"/><circle cx="41.94" cy="50.56" r="1.2" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:59px 52px"><path d="M61.61 54.2A3.12 4 0 1 0 56.39 54.2Z" fill="#2b2230"/><circle cx="59.94" cy="50.56" r="1.2" fill="#ffffff"/></g></g><g id="av-noam-smile-brows" class="sfa-brows"><path d="M36.4 43.56Q41 41.4 45.6 44.04" fill="none" stroke="#2b2427" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M63.6 43.56Q59 41.4 54.4 44.04" fill="none" stroke="#2b2427" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-noam-smile-mouth" class="sfa-mouth"><path d="M44.12 65.52Q50 72.1 55.88 65.52" fill="none" stroke="#2b2230" stroke-width="1.54" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="sfa-front"><circle cx="29" cy="36.5" r="6.5" fill="#2b2427"/><circle cx="36" cy="29" r="7.5" fill="#2b2427"/><circle cx="45.5" cy="25.5" r="8" fill="#2b2427"/><circle cx="55" cy="25.5" r="8" fill="#2b2427"/><circle cx="64" cy="29" r="7.5" fill="#2b2427"/><circle cx="71" cy="36.5" r="6.5" fill="#2b2427"/><path d="M25.38 35.46A3.7699999999999996 3.7699999999999996 0 0 1 28.09 32.84" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M31.82 27.80A4.35 4.35 0 0 1 34.95 24.78" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M41.04 24.22A4.64 4.64 0 0 1 44.38 21.00" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M50.54 24.22A4.64 4.64 0 0 1 53.88 21.00" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M59.82 27.80A4.35 4.35 0 0 1 62.95 24.78" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M67.38 35.46A3.7699999999999996 3.7699999999999996 0 0 1 70.09 32.84" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/></g><g id="av-noam-smile-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-dana-laugh" viewBox="0 0 100 100"><defs><clipPath id="av-dana-laugh-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#b87ad6"/><g clip-path="url(#av-dana-laugh-clip)"><g id="av-dana-laugh-body" class="sfa-body"><g class="sfa-back"><path d="M5 150V113C5 93 22 82 50 82S95 93 95 113V150Z" fill="#4f74b3"/><path d="M37 83.2C42 82.3 46 82 50 82S58 82.3 63 83.2C60 92 40 92 37 83.2Z" fill="#3c5d95"/><path d="M42 64V80a8 6 0 0 0 16 0V64Z" fill="#6c4229"/><path d="M42 69Q50 77 58 69V64H42Z" fill="#55321d"/><circle cx="26" cy="53" r="5.4" fill="#6c4229"/><circle cx="74" cy="53" r="5.4" fill="#6c4229"/><circle cx="26.9" cy="53.4" r="2.5" fill="#55321d"/><circle cx="73.1" cy="53.4" r="2.5" fill="#55321d"/><g fill="none" stroke="#ffcf3f" stroke-width="1.9"><circle cx="25" cy="63.5" r="4.6"/><circle cx="75" cy="63.5" r="4.6"/></g><ellipse cx="50" cy="50" rx="23.5" ry="25.5" fill="#6c4229"/><ellipse cx="50" cy="60" rx="3" ry="2.2" fill="#55321d"/><path d="M23 48C17 30 24 9 50 8C76 9 83 30 77 48C73 41 63 36.5 50 36.5S27 41 23 48Z" fill="#f28b30"/><path d="M50 8C76 9 83 30 77 48C75 43 72 40 69 38.5C70 24 63 12 50 8Z" fill="#d6701a"/><path d="M23.5 45C27 35 37 29 49 28C57 22 61 16 62 10.5C66 14 66 20 62 25C58 30 53 33 49 33.5C38 34.5 29 38.5 23.5 45Z" fill="#d6701a"/><path d="M27 30C33 21 43 16 55 14M34 23C40 18 46 15.5 52 14.5M64 36C68 30 70 24 69 18" fill="none" stroke="#ffcf3f" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="40" cy="10.5" rx="9.5" ry="5.5" transform="rotate(-18 40 10.5)" fill="#d6701a"/><ellipse cx="39.3" cy="9.8" rx="8.6" ry="4.7" transform="rotate(-18 39.3 9.8)" fill="#f28b30"/><ellipse cx="60.5" cy="9.5" rx="9.5" ry="5.8" transform="rotate(22 60.5 9.5)" fill="#d6701a"/><circle cx="50.5" cy="13" r="5.2" fill="#d6701a"/><circle cx="49.8" cy="12.3" r="4.3" fill="#f28b30"/><path d="M29.87 24.24A6.38 6.38 0 0 1 34.46 19.81" fill="none" stroke="#f7a85f" stroke-width="1.8" stroke-linecap="round"/></g><g id="av-dana-laugh-face" class="sfa-face"><g id="av-dana-laugh-cheeks" class="sfa-cheeks"><ellipse cx="37.22" cy="59.3" rx="3.99" ry="2.47" fill="#ff8a98" opacity="0.75"/><ellipse cx="62.78" cy="59.3" rx="3.99" ry="2.47" fill="#ff8a98" opacity="0.75"/></g><g id="av-dana-laugh-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:41px 53px"><path d="M37.01 54.34Q41 49.01 44.99 54.34" fill="none" stroke="#2b2230" stroke-width="1.93" stroke-linecap="round"/></g><g class="sfa-eye" style="--sfa-eyes:59px 53px"><path d="M55.01 54.34Q59 49.01 62.99 54.34" fill="none" stroke="#2b2230" stroke-width="1.93" stroke-linecap="round"/></g></g><g id="av-dana-laugh-brows" class="sfa-brows"><path d="M36.38 43.34Q41 39.98 45.62 43.34" fill="none" stroke="#2b2427" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M63.62 43.34Q59 39.98 54.38 43.34" fill="none" stroke="#2b2427" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-dana-laugh-mouth" class="sfa-mouth"><path d="M44.06 66.42A5.94 6.75 0 0 0 55.94 66.42Z" fill="#6e2436"/><path d="M45.4 70.47A5.82 6.62 0 0 0 54.6 70.47Z" fill="#ff8a98"/></g></g><g id="av-dana-laugh-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-fox-neutral" viewBox="0 0 100 100"><defs><clipPath id="av-fox-neutral-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#4a9fd8"/><g clip-path="url(#av-fox-neutral-clip)"><g id="av-fox-neutral-body" class="sfa-body"><g class="sfa-back"><path d="M24.5 46L20.72 12.4Q20 6 24.16 9.36L46 27Z" fill="#5a3a2a"/><path d="M24.5 46L21.89 22.8L30.92 14.82L46 27Z" fill="#f0823a"/><path d="M29.23 41.82L27.63 21.25L43.42 29.28Z" fill="#e1dbd0"/><path d="M75.5 46L79.28 12.4Q80 6 75.84 9.36L54 27Z" fill="#5a3a2a"/><path d="M75.5 46L78.11 22.8L69.08 14.82L54 27Z" fill="#f0823a"/><path d="M70.77 41.82L72.38 21.25L56.58 29.28Z" fill="#e1dbd0"/><path d="M4 150V108C4 89 25 79 50 79S96 89 96 108V150Z" fill="#f0823a"/><path d="M29 79Q50 93 71 79Z" fill="#d06523"/><path d="M33 80Q50 86 67 80Q64 99 50 113Q36 99 33 80Z" fill="#f7f4ee"/><path d="M33.5 80Q50 91 66.5 80Z" fill="#e1dbd0"/><path d="M50 23C64 23 74 30 77 42Q80 54 87 63C78 67 68 79 50 80C32 79 22 67 13 63Q20 54 23 42C26 30 36 23 50 23Z" fill="#f0823a"/><path d="M13 63C22 57 32 59 38.5 61.5Q45 63.5 50 56Q55 63.5 61.5 61.5C68 59 78 57 87 63C78 67 68 79 50 80C32 79 22 67 13 63Z" fill="#f7f4ee"/><ellipse cx="50" cy="59.5" rx="3.7" ry="2.7" fill="#2e2a30"/><ellipse cx="48.8" cy="58.6" rx="1.2" ry="0.7" fill="#48424b"/></g><g id="av-fox-neutral-face" class="sfa-face"><g id="av-fox-neutral-cheeks" class="sfa-cheeks"><ellipse cx="34.82" cy="57.8" rx="4.94" ry="3.06" fill="#ff8f86" opacity="0.35"/><ellipse cx="65.18" cy="57.8" rx="4.94" ry="3.06" fill="#ff8f86" opacity="0.35"/></g><g id="av-fox-neutral-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:39.5px 50px"><path d="M35.34 50a4.16 5.2 0 1 0 8.32 0a4.16 5.2 0 1 0 -8.32 0Z" fill="#ffffff"/><path d="M36.9 50a2.6 3.22 0 1 0 5.2 0a2.6 3.22 0 1 0 -5.2 0Z" fill="#2b2230"/><circle cx="40.33" cy="48.77" r="0.88" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:60.5px 50px"><path d="M56.34 50a4.16 5.2 0 1 0 8.32 0a4.16 5.2 0 1 0 -8.32 0Z" fill="#ffffff"/><path d="M57.9 50a2.6 3.22 0 1 0 5.2 0a2.6 3.22 0 1 0 -5.2 0Z" fill="#2b2230"/><circle cx="61.33" cy="48.77" r="0.88" fill="#ffffff"/></g></g><g id="av-fox-neutral-brows" class="sfa-brows"><path d="M34.3 40.64Q39.5 38.56 44.7 40.64" fill="none" stroke="#5a3a2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M65.7 40.64Q60.5 38.56 55.3 40.64" fill="none" stroke="#5a3a2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-fox-neutral-mouth" class="sfa-mouth"><path d="M46.36 66.22Q50 68.32 53.64 66.22" fill="none" stroke="#2b2230" stroke-width="1.54" stroke-linecap="round" stroke-linejoin="round"/></g></g><g id="av-fox-neutral-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-dana-smile" viewBox="0 0 100 100"><defs><clipPath id="av-dana-smile-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#b87ad6"/><g clip-path="url(#av-dana-smile-clip)"><g id="av-dana-smile-body" class="sfa-body"><g class="sfa-back"><path d="M5 150V113C5 93 22 82 50 82S95 93 95 113V150Z" fill="#4f74b3"/><path d="M37 83.2C42 82.3 46 82 50 82S58 82.3 63 83.2C60 92 40 92 37 83.2Z" fill="#3c5d95"/><path d="M42 64V80a8 6 0 0 0 16 0V64Z" fill="#6c4229"/><path d="M42 69Q50 77 58 69V64H42Z" fill="#55321d"/><circle cx="26" cy="53" r="5.4" fill="#6c4229"/><circle cx="74" cy="53" r="5.4" fill="#6c4229"/><circle cx="26.9" cy="53.4" r="2.5" fill="#55321d"/><circle cx="73.1" cy="53.4" r="2.5" fill="#55321d"/><g fill="none" stroke="#ffcf3f" stroke-width="1.9"><circle cx="25" cy="63.5" r="4.6"/><circle cx="75" cy="63.5" r="4.6"/></g><ellipse cx="50" cy="50" rx="23.5" ry="25.5" fill="#6c4229"/><ellipse cx="50" cy="60" rx="3" ry="2.2" fill="#55321d"/><path d="M23 48C17 30 24 9 50 8C76 9 83 30 77 48C73 41 63 36.5 50 36.5S27 41 23 48Z" fill="#f28b30"/><path d="M50 8C76 9 83 30 77 48C75 43 72 40 69 38.5C70 24 63 12 50 8Z" fill="#d6701a"/><path d="M23.5 45C27 35 37 29 49 28C57 22 61 16 62 10.5C66 14 66 20 62 25C58 30 53 33 49 33.5C38 34.5 29 38.5 23.5 45Z" fill="#d6701a"/><path d="M27 30C33 21 43 16 55 14M34 23C40 18 46 15.5 52 14.5M64 36C68 30 70 24 69 18" fill="none" stroke="#ffcf3f" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="40" cy="10.5" rx="9.5" ry="5.5" transform="rotate(-18 40 10.5)" fill="#d6701a"/><ellipse cx="39.3" cy="9.8" rx="8.6" ry="4.7" transform="rotate(-18 39.3 9.8)" fill="#f28b30"/><ellipse cx="60.5" cy="9.5" rx="9.5" ry="5.8" transform="rotate(22 60.5 9.5)" fill="#d6701a"/><circle cx="50.5" cy="13" r="5.2" fill="#d6701a"/><circle cx="49.8" cy="12.3" r="4.3" fill="#f28b30"/><path d="M29.87 24.24A6.38 6.38 0 0 1 34.46 19.81" fill="none" stroke="#f7a85f" stroke-width="1.8" stroke-linecap="round"/></g><g id="av-dana-smile-face" class="sfa-face"><g id="av-dana-smile-cheeks" class="sfa-cheeks"><ellipse cx="37.22" cy="59.3" rx="3.99" ry="2.47" fill="#ff8a98" opacity="0.6"/><ellipse cx="62.78" cy="59.3" rx="3.99" ry="2.47" fill="#ff8a98" opacity="0.6"/></g><g id="av-dana-smile-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:41px 53px"><path d="M44.51 55.31A4.2 4.2 0 1 0 37.49 55.31Z" fill="#ffffff"/><path d="M41.44 55.31A2.35 2.35 0 1 0 40.56 55.31Z" fill="#2b2230"/><circle cx="41.75" cy="52.11" r="0.8" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:59px 53px"><path d="M62.51 55.31A4.2 4.2 0 1 0 55.49 55.31Z" fill="#ffffff"/><path d="M59.44 55.31A2.35 2.35 0 1 0 58.56 55.31Z" fill="#2b2230"/><circle cx="59.75" cy="52.11" r="0.8" fill="#ffffff"/></g></g><g id="av-dana-smile-brows" class="sfa-brows"><path d="M36.38 44.15Q41 41.87 45.62 44.63" fill="none" stroke="#2b2427" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M63.62 44.15Q59 41.87 54.38 44.63" fill="none" stroke="#2b2427" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-dana-smile-mouth" class="sfa-mouth"><path d="M44.33 66.56Q50 72.9 55.67 66.56" fill="none" stroke="#da787c" stroke-width="1.49" stroke-linecap="round" stroke-linejoin="round"/></g></g><g id="av-dana-smile-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-fox-laugh" viewBox="0 0 100 100"><defs><clipPath id="av-fox-laugh-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#4a9fd8"/><g clip-path="url(#av-fox-laugh-clip)"><g id="av-fox-laugh-body" class="sfa-body"><g class="sfa-back"><path d="M24.5 46L20.72 12.4Q20 6 24.16 9.36L46 27Z" fill="#5a3a2a"/><path d="M24.5 46L21.89 22.8L30.92 14.82L46 27Z" fill="#f0823a"/><path d="M29.23 41.82L27.63 21.25L43.42 29.28Z" fill="#e1dbd0"/><path d="M75.5 46L79.28 12.4Q80 6 75.84 9.36L54 27Z" fill="#5a3a2a"/><path d="M75.5 46L78.11 22.8L69.08 14.82L54 27Z" fill="#f0823a"/><path d="M70.77 41.82L72.38 21.25L56.58 29.28Z" fill="#e1dbd0"/><path d="M4 150V108C4 89 25 79 50 79S96 89 96 108V150Z" fill="#f0823a"/><path d="M29 79Q50 93 71 79Z" fill="#d06523"/><path d="M33 80Q50 86 67 80Q64 99 50 113Q36 99 33 80Z" fill="#f7f4ee"/><path d="M33.5 80Q50 91 66.5 80Z" fill="#e1dbd0"/><path d="M50 23C64 23 74 30 77 42Q80 54 87 63C78 67 68 79 50 80C32 79 22 67 13 63Q20 54 23 42C26 30 36 23 50 23Z" fill="#f0823a"/><path d="M13 63C22 57 32 59 38.5 61.5Q45 63.5 50 56Q55 63.5 61.5 61.5C68 59 78 57 87 63C78 67 68 79 50 80C32 79 22 67 13 63Z" fill="#f7f4ee"/><ellipse cx="50" cy="59.5" rx="3.7" ry="2.7" fill="#2e2a30"/><ellipse cx="48.8" cy="58.6" rx="1.2" ry="0.7" fill="#48424b"/></g><g id="av-fox-laugh-face" class="sfa-face"><g id="av-fox-laugh-cheeks" class="sfa-cheeks"><ellipse cx="34.82" cy="57.8" rx="4.94" ry="3.06" fill="#ff8f86" opacity="0.75"/><ellipse cx="65.18" cy="57.8" rx="4.94" ry="3.06" fill="#ff8f86" opacity="0.75"/></g><g id="av-fox-laugh-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:39.5px 50px"><path d="M34.56 51.66Q39.5 45.06 44.44 51.66" fill="none" stroke="#2b2230" stroke-width="2.39" stroke-linecap="round"/></g><g class="sfa-eye" style="--sfa-eyes:60.5px 50px"><path d="M55.56 51.66Q60.5 45.06 65.44 51.66" fill="none" stroke="#2b2230" stroke-width="2.39" stroke-linecap="round"/></g></g><g id="av-fox-laugh-brows" class="sfa-brows"><path d="M34.3 38.56Q39.5 34.4 44.7 38.56" fill="none" stroke="#5a3a2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M65.7 38.56Q60.5 34.4 55.3 38.56" fill="none" stroke="#5a3a2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-fox-laugh-mouth" class="sfa-mouth"><path d="M43.84 65.38A6.16 7 0 0 0 56.16 65.38Z" fill="#6e2436"/><path d="M45.23 69.58A6.04 6.86 0 0 0 54.77 69.58Z" fill="#ff8a98"/></g></g><g id="av-fox-laugh-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-coffee-cup-smile" viewBox="0 0 100 100"><defs><clipPath id="av-coffee-cup-smile-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#ef6f61"/><g clip-path="url(#av-coffee-cup-smile-clip)"><g id="av-coffee-cup-smile-body" class="sfa-body"><g class="sfa-back"><path d="M35.5 29C32 25 39.5 21.5 36 16" fill="none" stroke="#fbfbfd" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 28C42.5 23 50 19 46.5 12" fill="none" stroke="#fbfbfd" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M56.5 29C53 25 60.5 21.5 57 16" fill="none" stroke="#fbfbfd" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="49" cy="88.5" rx="31" ry="6" fill="#e6d5b6"/><ellipse cx="48.4" cy="86.9" rx="30.2" ry="4.7" fill="#f7ecd8"/><ellipse cx="47.5" cy="86" rx="22" ry="3.2" fill="#e6d5b6"/><path d="M68.5 47C83 44.5 85.5 70 66 72" fill="none" stroke="#e6d5b6" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M68 46.6C80.8 44.6 83 67.5 66 70" fill="none" stroke="#f7ecd8" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.5 36L25.6 76.5Q26.8 85 35.5 85H56.5Q65.2 85 66.4 76.5L71.5 36Z" fill="#e6d5b6"/><path d="M20.5 36L25.6 76.5Q26.8 85 35.5 85H56.5Q65.2 85 66.4 76.5L71.5 36Z" fill="#f7ecd8" transform="translate(-2.2 -0.8)"/><ellipse cx="45" cy="36" rx="26.6" ry="6.2" fill="#fdf7ec"/><ellipse cx="45" cy="36.4" rx="23.4" ry="4.6" fill="#e6d5b6"/><ellipse cx="45" cy="37.6" rx="21.6" ry="3.5" fill="#6b4430"/><ellipse cx="38.5" cy="37" rx="5.5" ry="1.3" fill="#8a5d44"/><ellipse cx="25.6" cy="56" rx="2.2" ry="7.5" transform="rotate(-7 25.6 56)" fill="#fdf7ec"/></g><g id="av-coffee-cup-smile-face" class="sfa-face"><g id="av-coffee-cup-smile-cheeks" class="sfa-cheeks"><ellipse cx="35.03" cy="65.53" rx="3.38" ry="2.09" fill="#ff8f86" opacity="0.6"/><ellipse cx="55.98" cy="65.53" rx="3.38" ry="2.09" fill="#ff8f86" opacity="0.6"/></g><g id="av-coffee-cup-smile-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:37.5px 59px"><path d="M40.43 61.48A3.51 4.5 0 1 0 34.57 61.48Z" fill="#2b2230"/><circle cx="38.55" cy="57.38" r="1.35" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:53.5px 59px"><path d="M56.43 61.48A3.51 4.5 0 1 0 50.57 61.48Z" fill="#2b2230"/><circle cx="54.55" cy="57.38" r="1.35" fill="#ffffff"/></g></g><g id="av-coffee-cup-smile-brows" class="sfa-brows"><path d="M32.55 49.52Q37.5 47.08 42.45 50.03" fill="none" stroke="#2b2230" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M58.45 49.52Q53.5 47.08 48.55 50.03" fill="none" stroke="#2b2230" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-coffee-cup-smile-mouth" class="sfa-mouth"><path d="M39.62 71.52Q45.5 78.1 51.38 71.52" fill="none" stroke="#2b2230" stroke-width="1.54" stroke-linecap="round" stroke-linejoin="round"/></g></g><g id="av-coffee-cup-smile-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-dana-neutral" viewBox="0 0 100 100"><defs><clipPath id="av-dana-neutral-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#b87ad6"/><g clip-path="url(#av-dana-neutral-clip)"><g id="av-dana-neutral-body" class="sfa-body"><g class="sfa-back"><path d="M5 150V113C5 93 22 82 50 82S95 93 95 113V150Z" fill="#4f74b3"/><path d="M37 83.2C42 82.3 46 82 50 82S58 82.3 63 83.2C60 92 40 92 37 83.2Z" fill="#3c5d95"/><path d="M42 64V80a8 6 0 0 0 16 0V64Z" fill="#6c4229"/><path d="M42 69Q50 77 58 69V64H42Z" fill="#55321d"/><circle cx="26" cy="53" r="5.4" fill="#6c4229"/><circle cx="74" cy="53" r="5.4" fill="#6c4229"/><circle cx="26.9" cy="53.4" r="2.5" fill="#55321d"/><circle cx="73.1" cy="53.4" r="2.5" fill="#55321d"/><g fill="none" stroke="#ffcf3f" stroke-width="1.9"><circle cx="25" cy="63.5" r="4.6"/><circle cx="75" cy="63.5" r="4.6"/></g><ellipse cx="50" cy="50" rx="23.5" ry="25.5" fill="#6c4229"/><ellipse cx="50" cy="60" rx="3" ry="2.2" fill="#55321d"/><path d="M23 48C17 30 24 9 50 8C76 9 83 30 77 48C73 41 63 36.5 50 36.5S27 41 23 48Z" fill="#f28b30"/><path d="M50 8C76 9 83 30 77 48C75 43 72 40 69 38.5C70 24 63 12 50 8Z" fill="#d6701a"/><path d="M23.5 45C27 35 37 29 49 28C57 22 61 16 62 10.5C66 14 66 20 62 25C58 30 53 33 49 33.5C38 34.5 29 38.5 23.5 45Z" fill="#d6701a"/><path d="M27 30C33 21 43 16 55 14M34 23C40 18 46 15.5 52 14.5M64 36C68 30 70 24 69 18" fill="none" stroke="#ffcf3f" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="40" cy="10.5" rx="9.5" ry="5.5" transform="rotate(-18 40 10.5)" fill="#d6701a"/><ellipse cx="39.3" cy="9.8" rx="8.6" ry="4.7" transform="rotate(-18 39.3 9.8)" fill="#f28b30"/><ellipse cx="60.5" cy="9.5" rx="9.5" ry="5.8" transform="rotate(22 60.5 9.5)" fill="#d6701a"/><circle cx="50.5" cy="13" r="5.2" fill="#d6701a"/><circle cx="49.8" cy="12.3" r="4.3" fill="#f28b30"/><path d="M29.87 24.24A6.38 6.38 0 0 1 34.46 19.81" fill="none" stroke="#f7a85f" stroke-width="1.8" stroke-linecap="round"/></g><g id="av-dana-neutral-face" class="sfa-face"><g id="av-dana-neutral-cheeks" class="sfa-cheeks"><ellipse cx="37.22" cy="59.3" rx="3.99" ry="2.47" fill="#ff8a98" opacity="0.35"/><ellipse cx="62.78" cy="59.3" rx="3.99" ry="2.47" fill="#ff8a98" opacity="0.35"/></g><g id="av-dana-neutral-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:41px 53px"><path d="M36.8 53a4.2 4.2 0 1 0 8.4 0a4.2 4.2 0 1 0 -8.4 0Z" fill="#ffffff"/><path d="M38.65 53a2.35 2.35 0 1 0 4.7 0a2.35 2.35 0 1 0 -4.7 0Z" fill="#2b2230"/><circle cx="41.75" cy="52.11" r="0.8" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:59px 53px"><path d="M54.8 53a4.2 4.2 0 1 0 8.4 0a4.2 4.2 0 1 0 -8.4 0Z" fill="#ffffff"/><path d="M56.65 53a2.35 2.35 0 1 0 4.7 0a2.35 2.35 0 1 0 -4.7 0Z" fill="#2b2230"/><circle cx="59.75" cy="52.11" r="0.8" fill="#ffffff"/></g></g><g id="av-dana-neutral-brows" class="sfa-brows"><path d="M36.38 45.02Q41 43.34 45.62 45.02" fill="none" stroke="#2b2427" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M63.62 45.02Q59 43.34 54.38 45.02" fill="none" stroke="#2b2427" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-dana-neutral-mouth" class="sfa-mouth"><path d="M46.49 67.23Q50 69.26 53.51 67.23" fill="none" stroke="#da787c" stroke-width="1.49" stroke-linecap="round" stroke-linejoin="round"/></g></g><g id="av-dana-neutral-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-noam-neutral" viewBox="0 0 100 100"><defs><clipPath id="av-noam-neutral-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#3fa59b"/><g clip-path="url(#av-noam-neutral-clip)"><g id="av-noam-neutral-body" class="sfa-body"><g class="sfa-back"><circle cx="25.5" cy="43" r="8.5" fill="#2b2427"/><circle cx="26.5" cy="31" r="10" fill="#2b2427"/><circle cx="35" cy="19.5" r="11" fill="#2b2427"/><circle cx="50" cy="15" r="12" fill="#2b2427"/><circle cx="65" cy="19.5" r="11" fill="#2b2427"/><circle cx="73.5" cy="31" r="10" fill="#2b2427"/><circle cx="74.5" cy="43" r="8.5" fill="#2b2427"/><path d="M3 150V112C3 90 21 80 50 80S97 90 97 112V150Z" fill="#e0b23a"/><path d="M30 83.5C36 81 42 80 50 80S64 81 70 83.5C64 92.5 36 92.5 30 83.5Z" fill="#c39424"/><path d="M41 64V80a9 7 0 0 0 18 0V64Z" fill="#e2aa7b"/><path d="M41 69Q50 78 59 69V64H41Z" fill="#c98c5b"/><circle cx="26" cy="52" r="5.8" fill="#e2aa7b"/><circle cx="74" cy="52" r="5.8" fill="#e2aa7b"/><circle cx="26.9" cy="52.4" r="2.8" fill="#c98c5b"/><circle cx="73.1" cy="52.4" r="2.8" fill="#c98c5b"/><ellipse cx="50" cy="49" rx="24" ry="25.5" fill="#e2aa7b"/><ellipse cx="50" cy="59.5" rx="2.6" ry="2" fill="#c98c5b"/></g><g id="av-noam-neutral-face" class="sfa-face"><g id="av-noam-neutral-cheeks" class="sfa-cheeks"><ellipse cx="37.4" cy="58" rx="3.8" ry="2.36" fill="#ff8f86" opacity="0.35"/><ellipse cx="62.6" cy="58" rx="3.8" ry="2.36" fill="#ff8f86" opacity="0.35"/></g><g id="av-noam-neutral-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:41px 52px"><path d="M37.88 52a3.12 4 0 1 0 6.24 0a3.12 4 0 1 0 -6.24 0Z" fill="#2b2230"/><circle cx="41.94" cy="50.56" r="1.2" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:59px 52px"><path d="M55.88 52a3.12 4 0 1 0 6.24 0a3.12 4 0 1 0 -6.24 0Z" fill="#2b2230"/><circle cx="59.94" cy="50.56" r="1.2" fill="#ffffff"/></g></g><g id="av-noam-neutral-brows" class="sfa-brows"><path d="M36.4 44.4Q41 42.8 45.6 44.4" fill="none" stroke="#2b2427" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M63.6 44.4Q59 42.8 54.4 44.4" fill="none" stroke="#2b2427" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-noam-neutral-mouth" class="sfa-mouth"><path d="M46.36 66.22Q50 68.32 53.64 66.22" fill="none" stroke="#2b2230" stroke-width="1.54" stroke-linecap="round" stroke-linejoin="round"/></g></g><g class="sfa-front"><circle cx="29" cy="36.5" r="6.5" fill="#2b2427"/><circle cx="36" cy="29" r="7.5" fill="#2b2427"/><circle cx="45.5" cy="25.5" r="8" fill="#2b2427"/><circle cx="55" cy="25.5" r="8" fill="#2b2427"/><circle cx="64" cy="29" r="7.5" fill="#2b2427"/><circle cx="71" cy="36.5" r="6.5" fill="#2b2427"/><path d="M25.38 35.46A3.7699999999999996 3.7699999999999996 0 0 1 28.09 32.84" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M31.82 27.80A4.35 4.35 0 0 1 34.95 24.78" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M41.04 24.22A4.64 4.64 0 0 1 44.38 21.00" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M50.54 24.22A4.64 4.64 0 0 1 53.88 21.00" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M59.82 27.80A4.35 4.35 0 0 1 62.95 24.78" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/><path d="M67.38 35.46A3.7699999999999996 3.7699999999999996 0 0 1 70.09 32.84" fill="none" stroke="#463b40" stroke-width="1.4" stroke-linecap="round"/></g><g id="av-noam-neutral-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-fox-smile" viewBox="0 0 100 100"><defs><clipPath id="av-fox-smile-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#4a9fd8"/><g clip-path="url(#av-fox-smile-clip)"><g id="av-fox-smile-body" class="sfa-body"><g class="sfa-back"><path d="M24.5 46L20.72 12.4Q20 6 24.16 9.36L46 27Z" fill="#5a3a2a"/><path d="M24.5 46L21.89 22.8L30.92 14.82L46 27Z" fill="#f0823a"/><path d="M29.23 41.82L27.63 21.25L43.42 29.28Z" fill="#e1dbd0"/><path d="M75.5 46L79.28 12.4Q80 6 75.84 9.36L54 27Z" fill="#5a3a2a"/><path d="M75.5 46L78.11 22.8L69.08 14.82L54 27Z" fill="#f0823a"/><path d="M70.77 41.82L72.38 21.25L56.58 29.28Z" fill="#e1dbd0"/><path d="M4 150V108C4 89 25 79 50 79S96 89 96 108V150Z" fill="#f0823a"/><path d="M29 79Q50 93 71 79Z" fill="#d06523"/><path d="M33 80Q50 86 67 80Q64 99 50 113Q36 99 33 80Z" fill="#f7f4ee"/><path d="M33.5 80Q50 91 66.5 80Z" fill="#e1dbd0"/><path d="M50 23C64 23 74 30 77 42Q80 54 87 63C78 67 68 79 50 80C32 79 22 67 13 63Q20 54 23 42C26 30 36 23 50 23Z" fill="#f0823a"/><path d="M13 63C22 57 32 59 38.5 61.5Q45 63.5 50 56Q55 63.5 61.5 61.5C68 59 78 57 87 63C78 67 68 79 50 80C32 79 22 67 13 63Z" fill="#f7f4ee"/><ellipse cx="50" cy="59.5" rx="3.7" ry="2.7" fill="#2e2a30"/><ellipse cx="48.8" cy="58.6" rx="1.2" ry="0.7" fill="#48424b"/></g><g id="av-fox-smile-face" class="sfa-face"><g id="av-fox-smile-cheeks" class="sfa-cheeks"><ellipse cx="34.82" cy="57.8" rx="4.94" ry="3.06" fill="#ff8f86" opacity="0.6"/><ellipse cx="65.18" cy="57.8" rx="4.94" ry="3.06" fill="#ff8f86" opacity="0.6"/></g><g id="av-fox-smile-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:39.5px 50px"><path d="M42.97 52.86A4.16 5.2 0 1 0 36.03 52.86Z" fill="#ffffff"/><path d="M40.7 52.86A2.6 3.22 0 1 0 38.3 52.86Z" fill="#2b2230"/><circle cx="40.33" cy="48.77" r="0.88" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:60.5px 50px"><path d="M63.97 52.86A4.16 5.2 0 1 0 57.03 52.86Z" fill="#ffffff"/><path d="M61.7 52.86A2.6 3.22 0 1 0 59.3 52.86Z" fill="#2b2230"/><circle cx="61.33" cy="48.77" r="0.88" fill="#ffffff"/></g></g><g id="av-fox-smile-brows" class="sfa-brows"><path d="M34.3 39.59Q39.5 36.74 44.7 40.13" fill="none" stroke="#5a3a2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M65.7 39.59Q60.5 36.74 55.3 40.13" fill="none" stroke="#5a3a2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-fox-smile-mouth" class="sfa-mouth"><path d="M44.12 65.52Q50 72.1 55.88 65.52" fill="none" stroke="#2b2230" stroke-width="1.54" stroke-linecap="round" stroke-linejoin="round"/></g></g><g id="av-fox-smile-extras" class="sfa-extras"></g></g></g></symbol>
+<symbol id="av-owl-neutral" viewBox="0 0 100 100"><defs><clipPath id="av-owl-neutral-clip"><rect x="0" y="0" width="100" height="100" rx="18"/></clipPath></defs><rect x="0" y="0" width="100" height="100" rx="18" class="sfa-tile" fill="#3fa883"/><g clip-path="url(#av-owl-neutral-clip)"><g id="av-owl-neutral-body" class="sfa-body"><g class="sfa-back"><path d="M19 150V66C19 50 20 38 23 30L17.5 12.5Q16.5 9 19.5 10.5L33.5 23.5Q50 30 66.5 23.5L80.5 10.5Q83.5 9 82.5 12.5L77 30C80 38 81 50 81 66V150Z" fill="#c98a4b"/><path d="M21 58C12 72 12 100 18 150H33C30 118 31 88 31 70C29 63 25 59 21 58Z" fill="#a86e35"/><path d="M79 58C88 72 88 100 82 150H67C70 118 69 88 69 70C71 63 75 59 79 58Z" fill="#a86e35"/><ellipse cx="50" cy="101" rx="19" ry="27" fill="#f6e7cf"/><path d="M40.2 81Q43 85 45.8 81Q43 82.8 40.2 81Z" fill="#e3cfae"/><path d="M47.2 81Q50 85 52.8 81Q50 82.8 47.2 81Z" fill="#e3cfae"/><path d="M54.2 81Q57 85 59.8 81Q57 82.8 54.2 81Z" fill="#e3cfae"/><path d="M36.7 87Q39.5 91 42.3 87Q39.5 88.8 36.7 87Z" fill="#e3cfae"/><path d="M43.7 87Q46.5 91 49.3 87Q46.5 88.8 43.7 87Z" fill="#e3cfae"/><path d="M50.7 87Q53.5 91 56.3 87Q53.5 88.8 50.7 87Z" fill="#e3cfae"/><path d="M57.7 87Q60.5 91 63.3 87Q60.5 88.8 57.7 87Z" fill="#e3cfae"/><path d="M40.2 93Q43 97 45.8 93Q43 94.8 40.2 93Z" fill="#e3cfae"/><path d="M47.2 93Q50 97 52.8 93Q50 94.8 47.2 93Z" fill="#e3cfae"/><path d="M54.2 93Q57 97 59.8 93Q57 94.8 54.2 93Z" fill="#e3cfae"/><path d="M36.7 99Q39.5 103 42.3 99Q39.5 100.8 36.7 99Z" fill="#e3cfae"/><path d="M43.7 99Q46.5 103 49.3 99Q46.5 100.8 43.7 99Z" fill="#e3cfae"/><path d="M50.7 99Q53.5 103 56.3 99Q53.5 100.8 50.7 99Z" fill="#e3cfae"/><path d="M57.7 99Q60.5 103 63.3 99Q60.5 100.8 57.7 99Z" fill="#e3cfae"/><ellipse cx="39" cy="49" rx="12" ry="13.5" fill="#f6e7cf"/><ellipse cx="61" cy="49" rx="12" ry="13.5" fill="#f6e7cf"/><path d="M50 52.5C53 54.5 56.5 57.5 56.5 61.5C56.5 66 53.8 69.5 50 69.5C46.2 69.5 43.5 66 43.5 61.5C43.5 57.5 47 54.5 50 52.5Z" fill="#f28b30"/></g><g id="av-owl-neutral-face" class="sfa-face"><g id="av-owl-neutral-cheeks" class="sfa-cheeks"><ellipse cx="37.26" cy="58.46" rx="4.48" ry="2.78" fill="#ff8f86" opacity="0.35"/><ellipse cx="62.74" cy="58.46" rx="4.48" ry="2.78" fill="#ff8f86" opacity="0.35"/></g><g id="av-owl-neutral-eyes" class="sfa-eyes"><g class="sfa-eye" style="--sfa-eyes:39.5px 49.5px"><path d="M33.9 49.5a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0 -11.2 0Z" fill="#ffcf3f"/><path d="M36.36 49.5a3.14 3.14 0 1 0 6.27 0a3.14 3.14 0 1 0 -6.27 0Z" fill="#2b2230"/><circle cx="40.5" cy="48.31" r="1.07" fill="#ffffff"/></g><g class="sfa-eye" style="--sfa-eyes:60.5px 49.5px"><path d="M54.9 49.5a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0 -11.2 0Z" fill="#ffcf3f"/><path d="M57.36 49.5a3.14 3.14 0 1 0 6.27 0a3.14 3.14 0 1 0 -6.27 0Z" fill="#2b2230"/><circle cx="61.5" cy="48.31" r="1.07" fill="#ffffff"/></g></g><g id="av-owl-neutral-brows" class="sfa-brows"><path d="M33.62 39.7Q39.5 37.46 45.38 39.7" fill="none" stroke="#6d4429" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M66.38 39.7Q60.5 37.46 54.62 39.7" fill="none" stroke="#6d4429" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g id="av-owl-neutral-mouth" class="sfa-mouth"><path d="M46.88 61.76Q50 63.56 53.12 61.76" fill="none" stroke="#2b2230" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g></g><g id="av-owl-neutral-extras" class="sfa-extras"></g></g></g></symbol>
+</defs></svg>
+<div class="top">
+  <h1>החדר כבמה: שורת מתמודדים לפני הקרב</h1>
+  <p>כל שחקן עומד על מעמד משלו, מתחת לזרקור. זרקור דולק פירושו "מוכן". המשחק הבא כתוב על השלט שמעל הבמה, ומתחת לבמה יש רק שלושה דברים: הקוד, הקול והכפתור הראשי. כל השאר במרחק לחיצה אחת.</p>
+</div>
+<div class="grid">
+<figure class="board" data-f="f1">
+  <figcaption><span class="vb">1</span><b>בעל החדר לבד</b><span class="he">החדר נפתח עכשיו. שלושה מעמדים ריקים מזמינים.</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>חדר פרטי<i>·</i><bdi dir="ltr">1/4</bdi></span></div>
+    <button class="ib" aria-label="הגדרות החדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>הגדרות</span></button>
+  </header><button class="marq" aria-label="המשחק הבא: מהיר. שנה">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span class="mt"><small>המשחק הבא</small><b>מהיר</b><em class="sub">כולם נגד כולם · אותו לוח</em></span>
+      <span class="chg">שנה<svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fwd"/></svg></span>
+    </button><div class="stage"><span class="rig"></span><button class="ftr p1 lit" aria-label="MosheG (אני), בעל החדר, מוכן להתחיל">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-smile"/></svg><span class="me">אני</span></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st own"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg>בעל החדר</span>
+      </span>
+    </button><button class="ftr empty p2" aria-label="מקום פנוי, הזמן חבר">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="av ghost"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="pod">
+        <span class="free"><svg class="gl p2 o" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg>מקום פנוי</span>
+        <span class="inv">הזמן</span>
+      </span>
+    </button><button class="ftr empty p3" aria-label="מקום פנוי, הזמן חבר">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="av ghost"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="pod">
+        <span class="free"><svg class="gl p3 o" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg>מקום פנוי</span>
+        <span class="inv">הזמן</span>
+      </span>
+    </button><button class="ftr empty p4" aria-label="מקום פנוי, הזמן חבר">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="av ghost"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="pod">
+        <span class="free"><svg class="gl p4 o" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg>מקום פנוי</span>
+        <span class="inv">הזמן</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><button class="vrow join" aria-label="הצטרף לשיחה">
+    <span class="vi"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg></span><span class="vt"><b>הצטרף לשיחה</b><small>מצטרפים כמאזין · המיקרופון סגור</small></span></button><button class="cta gold"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>הזמן חברים</span></button><p class="hint">צריך לפחות <bdi dir="ltr">2</bdi> שחקנים מוכנים כדי להתחיל</p></div></div>
+  <ul class="notes"><li>הזהב הוא "הזמן חברים": זה הדבר היחיד שיש לעשות עכשיו. "התחל משחק" מחליף אותו כשיש שני מוכנים.</li><li>כל מעמד ריק הוא כפתור הזמנה (פותח שיתוף).</li></ul>
+</figure>
+<figure class="board" data-f="f2">
+  <figcaption><span class="vb">2</span><b>בעל החדר ושני אורחים</b><span class="he">אחת מוכנה. הקול כבוי אצלי, ויש רמז שמדברים.</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>חדר פרטי<i>·</i><bdi dir="ltr">3/4</bdi></span></div>
+    <button class="ib" aria-label="הגדרות החדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>הגדרות</span></button>
+  </header><button class="marq" aria-label="המשחק הבא: מהיר. שנה">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span class="mt"><small>המשחק הבא</small><b>מהיר</b><em class="sub">כולם נגד כולם · אותו לוח</em></span>
+      <span class="chg">שנה<svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fwd"/></svg></span>
+    </button><div class="stage"><span class="rig"></span><button class="ftr p1 lit" aria-label="MosheG (אני), בעל החדר, מוכן להתחיל">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-smile"/></svg><span class="me">אני</span></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st own"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg>בעל החדר</span>
+      </span>
+    </button><button class="ftr p2 lit spk" aria-label="Dana, מוכן, מיקרופון פתוח, מדבר עכשיו">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-dana-laugh"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="wv"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Dana</bdi></b>
+        <span class="rt"><svg class="gl p2" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><bdi dir="ltr" class="num">1195</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p3 spk" aria-label="Avi, לא מוכן, מיקרופון פתוח, מדבר עכשיו">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-fox-neutral"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="wv"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Avi</bdi></b>
+        <span class="rt"><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1342</bdi></span>
+        <span class="st no">לא מוכן</span>
+      </span>
+    </button><button class="ftr empty p4" aria-label="מקום פנוי, הזמן חבר">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="av ghost"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="pod">
+        <span class="free"><svg class="gl p4 o" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg>מקום פנוי</span>
+        <span class="inv">הזמן</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><div class="vrow talk" role="status">
+    <span class="vw"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span>
+    <span class="vt"><b><span><bdi>Dana</bdi> ו־<bdi>Avi</bdi></span></b><small><svg class="gl p2" width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><svg class="gl p3" width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg>מדברים בחדר</small></span>
+    <button class="vbtn"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg>הצטרף</button>
+    <button class="vx" aria-label="סגור את הרמז"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div><button class="cta gold"><span>התחל משחק · <bdi dir="ltr">2</bdi> שחקנים</span></button><p class="hint"><bdi>Avi</bdi> עוד לא מוכן, ויישאר לחכות בחדר</p></div></div>
+  <ul class="notes"><li>זרקור דולק = מוכן. מי שלא מוכן עומד בחושך, עם "לא מוכן" על המעמד.</li><li>הרמז מחליף את שורת הקול, באותו מקום: "הצטרף" או ✕.</li></ul>
+</figure>
+<figure class="board" data-f="f3">
+  <figcaption><span class="vb">3</span><b>חדר מלא, כולם מוכנים</b><span class="he">בעל החדר רגע לפני ההתחלה. הקול פועל, Avi מדבר.</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>חדר פרטי<i>·</i><bdi dir="ltr">4/4</bdi></span></div>
+    <button class="ib" aria-label="הגדרות החדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>הגדרות</span></button>
+  </header><button class="marq" aria-label="המשחק הבא: מהיר. שנה">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span class="mt"><small>המשחק הבא</small><b>מהיר</b><em class="sub">כולם נגד כולם · אותו לוח</em></span>
+      <span class="chg">שנה<svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fwd"/></svg></span>
+    </button><div class="stage"><span class="rig"></span><button class="ftr p1 lit" aria-label="MosheG (אני), בעל החדר, מוכן להתחיל, מיקרופון פתוח">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-smile"/></svg><span class="me">אני</span><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st own"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg>בעל החדר</span>
+      </span>
+    </button><button class="ftr p2 lit" aria-label="Dana, מוכן, מיקרופון פתוח">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-dana-smile"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Dana</bdi></b>
+        <span class="rt"><svg class="gl p2" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><bdi dir="ltr" class="num">1195</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p3 lit spk" aria-label="Avi, מוכן, מיקרופון פתוח, מדבר עכשיו">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-fox-laugh"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="wv"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Avi</bdi></b>
+        <span class="rt"><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1342</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p4 lit" aria-label="Noa, מוכן, מאזין">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-coffee-cup-smile"/></svg><span class="vm"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Noa</bdi></b>
+        <span class="rt"><svg class="gl p4" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg><bdi dir="ltr" class="num">1104</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><div class="vrow on open">
+    <button class="mic" aria-pressed="true" aria-label="סגור מיקרופון"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></button>
+    <span class="vt"><b><i class="dot"></i>המיקרופון פתוח</b><small>הקש כדי להשתיק</small></span>
+    <button class="vleave">צא מהשיחה</button>
+  </div><button class="cta gold"><span>התחל משחק · <bdi dir="ltr">4</bdi> שחקנים</span></button><p class="hint">כולם מוכנים</p></div></div>
+  <ul class="notes"><li>טבעת פועמת וסימן גלים סביב מי שמדבר, בצבע המושב.</li><li>סימן הקול על האווטאר: אוזנייה = מאזין, מיקרופון = פתוח.</li></ul>
+</figure>
+<figure class="board" data-f="f4">
+  <figcaption><span class="vb">4</span><b>אורח</b><span class="he">Dana רואה את החדר. הכפתור הראשי שלה הוא "אני מוכנה".</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>חדר פרטי<i>·</i><bdi dir="ltr">3/4</bdi></span></div>
+    <span class="ib sp"></span>
+  </header><div class="marq" role="status">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span class="mt"><small>המשחק הבא</small><b>מהיר</b><em class="sub">כולם נגד כולם · אותו לוח</em></span>
+      <span class="by"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg><bdi>MosheG</bdi> בוחר</span>
+    </div><div class="stage"><span class="rig"></span><button class="ftr p1" aria-label="Dana (אני), לא מוכן, מאזין">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-dana-neutral"/></svg><span class="me">אני</span><span class="vm"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Dana</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1195</bdi></span>
+        <span class="st no">לא מוכן</span>
+      </span>
+    </button><button class="ftr p2 lit" aria-label="MosheG, בעל החדר, מוכן להתחיל, מיקרופון פתוח">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-smile"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p2" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st own"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg>בעל החדר</span>
+      </span>
+    </button><button class="ftr p3 lit spk" aria-label="Avi, מוכן, מיקרופון פתוח, מדבר עכשיו">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-fox-laugh"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="wv"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Avi</bdi></b>
+        <span class="rt"><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1342</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr empty p4" aria-label="מקום פנוי, הזמן חבר">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="av ghost"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="pod">
+        <span class="free"><svg class="gl p4 o" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg>מקום פנוי</span>
+        <span class="inv">הזמן</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><div class="vrow on">
+    <button class="mic" aria-pressed="false" aria-label="פתח מיקרופון"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-micOff"/></svg></button>
+    <span class="vt"><b>מאזין</b><small>המיקרופון סגור · הקש לדיבור</small></span>
+    <button class="vleave">צא מהשיחה</button>
+  </div><button class="cta gold"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>אני מוכנה</span></button><p class="hint">מחכים ש־<bdi>MosheG</bdi> יתחיל</p></div></div>
+  <ul class="notes"><li>אני תמיד ראשונה, בתכלת וב־●. הכתר עובר למעמד של בעל החדר.</li><li>אין הגדרות, והשלט למעלה לא נלחץ: "MosheG בוחר".</li></ul>
+</figure>
+<figure class="board" data-f="f5">
+  <figcaption><span class="vb">5</span><b>אורח מחכה, משחק רץ</b><span class="he">Noa נכנסה באמצע משחק וסימנה "מוכנה" לבא.</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>חדר פרטי<i>·</i><bdi dir="ltr">4/4</bdi></span></div>
+    <span class="ib sp"></span>
+  </header><div class="marq run" role="status">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swords"/></svg></span>
+      <span class="mt"><small>משחק רץ עכשיו</small><b>מהיר <em>· <bdi dir="ltr">3</bdi> שחקנים</em></b></span>
+      <span class="clock"><bdi dir="ltr" class="num">04:12</bdi></span>
+    </div><div class="stage"><span class="rig"></span><button class="ftr p1 lit" aria-label="Noa (אני), מוכן">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-coffee-cup-smile"/></svg><span class="me">אני</span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Noa</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1104</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p2 away" aria-label="MosheG, בעל החדר, במשחק">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-neutral"/></svg></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p2" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st game"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swords"/></svg>במשחק</span>
+      </span>
+    </button><button class="ftr p3 away" aria-label="Dana, במשחק">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-dana-neutral"/></svg></span>
+      <span class="pod">
+        <b class="nm"><bdi>Dana</bdi></b>
+        <span class="rt"><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1195</bdi></span>
+        <span class="st game"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swords"/></svg>במשחק</span>
+      </span>
+    </button><button class="ftr p4 away" aria-label="Avi, במשחק">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-fox-neutral"/></svg></span>
+      <span class="pod">
+        <b class="nm"><bdi>Avi</bdi></b>
+        <span class="rt"><svg class="gl p4" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg><bdi dir="ltr" class="num">1342</bdi></span>
+        <span class="st game"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swords"/></svg>במשחק</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><button class="vrow join" aria-label="הצטרף לשיחה">
+    <span class="vi"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg></span><span class="vt"><b>הצטרף לשיחה</b><small>רק עם מי שמחכה בחדר</small></span></button><button class="cta on" aria-pressed="true"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>מוכנה למשחק הבא</span><small>הקש לביטול</small></button><p class="hint">המשחק הבא יתחיל אחרי שהמשחק הזה ייגמר</p></div></div>
+  <ul class="notes"><li>השלט הופך לשעון המשחק. מי שמשחק מעומעם, עם "במשחק" על המעמד.</li><li>"מוכן" דולק: הכפתור כבר לא זהב, ולחיצה מבטלת.</li></ul>
+</figure>
+<figure class="board" data-f="f6">
+  <figcaption><span class="vb">6</span><b>לחיצה על שחקן</b><span class="he">חלון הפעולות, אצל בעל החדר: השתקה, הוצאה, חסימה, דיווח.</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>חדר פרטי<i>·</i><bdi dir="ltr">4/4</bdi></span></div>
+    <button class="ib" aria-label="הגדרות החדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>הגדרות</span></button>
+  </header><button class="marq" aria-label="המשחק הבא: מהיר. שנה">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span class="mt"><small>המשחק הבא</small><b>מהיר</b><em class="sub">כולם נגד כולם · אותו לוח</em></span>
+      <span class="chg">שנה<svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fwd"/></svg></span>
+    </button><div class="stage"><span class="rig"></span><button class="ftr p1 lit" aria-label="MosheG (אני), בעל החדר, מוכן להתחיל, מיקרופון פתוח">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-smile"/></svg><span class="me">אני</span><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st own"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg>בעל החדר</span>
+      </span>
+    </button><button class="ftr p2 lit" aria-label="Dana, מוכן, מיקרופון פתוח">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-dana-smile"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Dana</bdi></b>
+        <span class="rt"><svg class="gl p2" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><bdi dir="ltr" class="num">1195</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p3 lit spk" aria-label="Avi, מוכן, מיקרופון פתוח, מדבר עכשיו">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-fox-laugh"/></svg><span class="vm open"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="wv"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Avi</bdi></b>
+        <span class="rt"><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1342</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p4 lit" aria-label="Noa, מוכן, מאזין">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-coffee-cup-smile"/></svg><span class="vm"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg></span></span>
+      <span class="pod">
+        <b class="nm"><bdi>Noa</bdi></b>
+        <span class="rt"><svg class="gl p4" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg><bdi dir="ltr" class="num">1104</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><div class="vrow on open">
+    <button class="mic" aria-pressed="true" aria-label="סגור מיקרופון"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></button>
+    <span class="vt"><b><i class="dot"></i>המיקרופון פתוח</b><small>הקש כדי להשתיק</small></span>
+    <button class="vleave">צא מהשיחה</button>
+  </div><button class="cta gold"><span>התחל משחק · <bdi dir="ltr">4</bdi> שחקנים</span></button><p class="hint">כולם מוכנים</p><div class="scrim"></div>
+  <div class="sheet p3" role="dialog" aria-label="פעולות על Avi">
+    <span class="grab"></span>
+    <div class="sh"><span class="av s48"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-fox-smile"/></svg></span>
+      <span class="shx"><b><bdi>Avi</bdi></b><small><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1342</bdi><i>·</i>מיקרופון פתוח</small></span></div>
+    <button class="srow "><span class="si"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-speakerOff"/></svg></span><span class="stx"><b>השתק אצלי</b><small>רק אני לא אשמע את <bdi>Avi</bdi>, עד סוף הביקור</small></span></button>
+    <button class="srow "><span class="si"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-micOff"/></svg></span><span class="stx"><b>השתק לכולם</b><small>המיקרופון של <bdi>Avi</bdi> ייסגר בחדר</small></span></button>
+    <button class="srow dg"><span class="si"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg></span><span class="stx"><b>הוצא מהחדר</b><small>לא יוכל לחזור <bdi dir="ltr">24</bdi> שעות</small></span></button>
+    <button class="srow dg"><span class="si"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-block"/></svg></span><span class="stx"><b>חסום</b><small>לא ייכנס שוב לחדר שלך · ביטול בהגדרות החדר</small></span></button>
+    <button class="srow "><span class="si"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alert"/></svg></span><span class="stx"><b>דווח</b><small>על התנהגות, שם או קול</small></span></button>
+    <button class="sclose">סגור</button>
+  </div></div></div>
+  <ul class="notes"><li>אצל אורח יש שלוש שורות: "השתק אצלי", "חסום" ו"דווח".</li><li>לחיצה על המעמד שלי פותחת את החלון שלי ("אני לא משחק הפעם").</li></ul>
+</figure>
+<figure class="board" data-f="f7">
+  <figcaption><span class="vb">7</span><b>חדר ציבורי</b><span class="he">גלובוס ומילה למעלה, שער הכניסה בשלט, ובלי קול.</span></figcaption>
+  <div class="bezel"><div class="phone"><div class="sb"><span>9:41</span><i></i></div><header class="tb">
+    <button class="ib" aria-label="יציאה מהחדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logout"/></svg><span>יציאה</span></button>
+    <div class="ttl"><b>החדר של <bdi>MosheG</bdi></b>
+      <span class="vis pub"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-globe"/></svg>חדר ציבורי<i>·</i><bdi dir="ltr">3/4</bdi></span></div>
+    <button class="ib" aria-label="הגדרות החדר"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>הגדרות</span></button>
+  </header><button class="marq" aria-label="המשחק הבא: מהיר. שנה">
+      <span class="mi"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span class="mt"><small>המשחק הבא</small><b>מהיר</b><em class="sub">כניסה מהרשימה: <bdi dir="ltr">1100–1400</bdi></em></span>
+      <span class="chg">שנה<svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fwd"/></svg></span>
+    </button><div class="stage"><span class="rig"></span><button class="ftr p1 lit" aria-label="MosheG (אני), בעל החדר, מוכן להתחיל">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="crown"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-noam-smile"/></svg><span class="me">אני</span></span>
+      <span class="pod">
+        <b class="nm"><bdi>MosheG</bdi></b>
+        <span class="rt"><svg class="gl p1" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-0"/></svg><bdi dir="ltr" class="num">1280</bdi></span>
+        <span class="st own"><svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg>בעל החדר</span>
+      </span>
+    </button><button class="ftr p2 lit" aria-label="Dana, מוכן">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-dana-smile"/></svg></span>
+      <span class="pod">
+        <b class="nm"><bdi>Dana</bdi></b>
+        <span class="rt"><svg class="gl p2" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><bdi dir="ltr" class="num">1195</bdi></span>
+        <span class="st ok"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>מוכן</span>
+      </span>
+    </button><button class="ftr p3" aria-label="Lior, לא מוכן">
+      <span class="lamp"></span><span class="cone"></span>
+      
+      <span class="av"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#av-owl-neutral"/></svg></span>
+      <span class="pod">
+        <b class="nm"><bdi>Lior</bdi></b>
+        <span class="rt"><svg class="gl p3" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg><bdi dir="ltr" class="num">1231</bdi></span>
+        <span class="st no">לא מוכן</span>
+      </span>
+    </button><button class="ftr empty p4" aria-label="מקום פנוי, הזמן חבר">
+      <span class="lamp"></span><span class="cone"></span>
+      <span class="av ghost"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="pod">
+        <span class="free"><svg class="gl p4 o" width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-3"/></svg>פתוח לכולם</span>
+        <span class="inv">הזמן</span>
+      </span>
+    </button><span class="riser"></span></div><div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><div class="vrow none"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-micOff"/></svg><span>אין שיחה קולית בחדר ציבורי</span></div><button class="cta gold"><span>התחל משחק · <bdi dir="ltr">2</bdi> שחקנים</span></button><p class="hint"><bdi>Lior</bdi> עוד לא מוכן, ויישאר לחכות בחדר</p></div></div>
+  <ul class="notes"><li>הסימון הוא צורה ומילה (גלובוס + "חדר ציבורי"), לא רק צבע.</li><li>המעמד הריק אומר "פתוח לכולם": מי שעומד בשער יכול להיכנס מהרשימה.</li></ul>
+</figure>
+<figure class="board" data-f="f8"><figcaption><span class="vb">+</span><b>מצבי הפקדים</b><span class="he">מה שמתחלף באותו מקום, בלי להזיז את הבמה.</span></figcaption>
+  <div class="panel">
+    <h4>הכפתור הראשי</h4>
+    <button class="cta gold"><span>התחל משחק · <bdi dir="ltr">3</bdi> שחקנים</span></button>
+    <button class="cta dis" disabled><span>התחל משחק</span></button>
+    <button class="cta gold"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>אני מוכן</span></button>
+    <button class="cta on" aria-pressed="true"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg><span>אני מוכן</span><small>הקש לביטול</small></button>
+    <h4>שורת הקול</h4>
+    <button class="vrow join" aria-label="הצטרף לשיחה">
+    <span class="vi"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg></span><span class="vt"><b>הצטרף לשיחה</b><small>מצטרפים כמאזין · המיקרופון סגור</small></span></button><div class="vrow talk" role="status">
+    <span class="vw"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-waves"/></svg></span>
+    <span class="vt"><b><span><bdi>Dana</bdi> ו־<bdi>Avi</bdi></span></b><small><svg class="gl p2" width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-1"/></svg><svg class="gl p3" width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-2"/></svg>מדברים בחדר</small></span>
+    <button class="vbtn"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ear"/></svg>הצטרף</button>
+    <button class="vx" aria-label="סגור את הרמז"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div><div class="vrow on">
+    <button class="mic" aria-pressed="false" aria-label="פתח מיקרופון"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-micOff"/></svg></button>
+    <span class="vt"><b>מאזין</b><small>המיקרופון סגור · הקש לדיבור</small></span>
+    <button class="vleave">צא מהשיחה</button>
+  </div><div class="vrow on open">
+    <button class="mic" aria-pressed="true" aria-label="סגור מיקרופון"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mic"/></svg></button>
+    <span class="vt"><b><i class="dot"></i>המיקרופון פתוח</b><small>הקש כדי להשתיק</small></span>
+    <button class="vleave">צא מהשיחה</button>
+  </div><div class="vrow none"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-micOff"/></svg><span>אין שיחה קולית בחדר ציבורי</span></div>
+    <h4>הקוד</h4>
+    <div class="tkt">
+    <button class="tk-code" aria-label="העתק את קוד החדר"><small>קוד</small><bdi dir="ltr" class="num">K7M-4QX</bdi><svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button class="tk-share" aria-label="שתף קישור לחדר"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>שתף קישור</span></button>
+  </div><div class="tkt none"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg><span>הקוד מוצג רק למוזמנים</span></div>
+  </div></figure>
+</div>
+<script>
+(function(){var q=new URLSearchParams(location.search),h=document.documentElement;
+if(q.has('rm'))h.classList.add('rm');
+var o=q.get('only');if(o){document.querySelectorAll('.board').forEach(function(b){b.hidden=b.dataset.f!==o});document.querySelector('.top').hidden=true;document.body.style.cssText='padding:8px;width:392px;position:absolute;left:0;top:0'}
+if(q.has('measure')){var out={},S=function(e){var r=e.getBoundingClientRect();return Math.round(r.width)+'x'+Math.round(r.height)};
+document.querySelectorAll('.board').forEach(function(b){var f=b.dataset.f,p=b.querySelector('.phone'),m={};
+['.tb .ib','.marq','.ftr','.ftr.empty','.av','.tk-code','.tk-share','.vrow.join','.vbtn','.vx','.mic','.vleave','.cta','.srow','.sclose'].forEach(function(s){var e=b.querySelector(s);if(e)m[s]=S(e)});
+if(p){var pr=p.getBoundingClientRect(),mx=0;p.querySelectorAll(':scope>*:not(.scrim):not(.sheet)').forEach(function(e){mx=Math.max(mx,e.getBoundingClientRect().bottom-pr.top)});m.contentBottom=Math.round(mx);m.scrollH=p.scrollHeight;m.scrollW=p.scrollWidth;
+var sh=p.querySelector('.sheet');if(sh)m.sheet=S(sh)}
+var cl=[];b.querySelectorAll('.nm,.ttl b,.vt b,.vt small,.stx small,.mt .sub,.mt b,.cta,.hint,.pod,.tk-code,.vrow').forEach(function(e){if(e.scrollWidth>e.clientWidth+1)cl.push(e.className+':'+e.textContent.trim().slice(0,30))});m.clipped=cl;
+out[f]=m});out.pageH=document.documentElement.scrollHeight;
+var pre=document.createElement('pre');pre.id='measure';pre.textContent=JSON.stringify(out);document.body.appendChild(pre)}})();
+</script>
+</body>
+</html>

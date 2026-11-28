@@ -33,7 +33,7 @@ import { isRetiredName, retireName } from './store';
  * suspended and reset the same way, and marked `persona` for the admins (the reports' tag). A persona has no
  * app to choose a new name in, so a name reset gives it a new invented name at once (ModerationTools
  * personaName), not a temporary one. This file also writes the audit row of the stealth bot's switch
- * (admin/stealth.ts).
+ * (admin/stealth.ts) and of a change of the minimum app version (admin/appVersion.ts).
  */
 
 /** Who did it, as admin_audit and resolved_by keep it: the Google address, or `password`. */
@@ -99,6 +99,30 @@ export async function recordStealthSwitch(
       action: 'stealthSwitch',
       targetUserId: null,
       details: { on },
+      createdAt: new Date(now),
+    })
+    .returning();
+  if (row === undefined) throw new Error('insert into admin_audit returned nothing');
+  return toAuditEntry(row);
+}
+
+/**
+ * The minimum app version of a platform was changed (admin/appVersion.ts): `{ platform, from, to }` (null: no
+ * minimum), no player.
+ */
+export async function recordMinAppVersion(
+  db: Db,
+  admin: string,
+  change: { platform: string; from: string | null; to: string | null },
+  now: number,
+): Promise<AdminAuditEntry> {
+  const [row] = await db
+    .insert(adminAudit)
+    .values({
+      adminEmail: admin,
+      action: 'minAppVersion',
+      targetUserId: null,
+      details: { platform: change.platform, from: change.from, to: change.to },
       createdAt: new Date(now),
     })
     .returning();

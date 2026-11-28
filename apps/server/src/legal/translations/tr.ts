@@ -81,21 +81,45 @@ export const EVENT_DETAILS_TR: Record<TelemetryEventName, [string, string]> = {
     'Kapının ardındaki bölüm, bölümdeki yıldızlar ve kapının açılıp açılmadığı',
   ],
   level_tutorial: ['Bir aşama türünün “Nasıl oynanır” anlatımı gösterilir', 'Tür ve onu atlayıp atlamadığın'],
-  friends_room_open: ['Arkadaşlarla oynamak için bir oda açılır', 'Maç türü ve odanın nasıl açıldığı'],
-  friends_room_join: [
-    'Bir arkadaş odasına katılma denemesi',
-    'Nasıl (kodla ya da bağlantıyla) ve nasıl sonuçlandığı (başarı ya da neden başarısız olduğu)',
-  ],
   friends_invite_share: [
     'Bir odanın bağlantısı paylaşılır',
     'Paylaşanın oda sahibi mi yoksa bir misafir mi olduğu (kod ya da kiminle paylaşıldığı değil)',
   ],
   friends_link_open: ['Bir oda bağlantısı uygulamayı açar', 'Giriş yapmış olup olmadığın'],
-  friends_room_start: ['Arkadaşlarla bir maç başlar', 'Oyuncu sayısı ve odada kaç saniye beklediğin'],
-  friends_room_close: [
-    'Maçı başlamadan önce bir odanın dışında kalırsın',
-    'Sebep, odada kaç oyuncu olduğu ve kaç saniye beklediğin',
+  // 1.2.0: the screen that takes the app's place when the server asks for a newer version [R46].
+  app_update_required: [
+    'Uygulamayı güncellemeni isteyen ekran gösterilir',
+    'Sunucunun istediği en düşük sürüm',
   ],
+  room_enter: [
+    'Bir odaya girme denemesi',
+    'Nasıl (kendi odan, bir kod, bir bağlantı, "Bulunduğum odalar" ya da geri dönüş) ve nasıl sonuçlandığı (başarılı ya da neden başarısız olduğu)',
+  ],
+  room_open: ['Odan açılır', 'Özel mi, herkese açık mı olduğu'],
+  room_close: [
+    'Artık bir odada değilsin',
+    'Nedeni, odada kaç saniye kaldığın, orada kaç maç oynadığın ve aynı anda en fazla kaç oyuncu olduğu',
+  ],
+  room_game_start: ['Bir odada maç başlar', 'Oyuncu sayısı, masada kaç kişi olduğu ve kaç saniye beklediğin'],
+  room_game_back: ['Maçtan sonra odaya dönersin', 'Maçın bitişinden kaç saniye sonra'],
+  room_kick: [
+    'Oda sahibi bir oyuncuyu odadan çıkarır ya da engeller',
+    'Çıkarma mı engelleme mi ve nereden yapıldığı (kim olduğu değil)',
+  ],
+  room_ban_lift: [
+    'Oda sahibi bir çıkarmayı ya da engellemeyi kaldırır',
+    'Çıkarma mı engelleme mi (kim olduğu değil)',
+  ],
+  room_lock: ['Oda sahibi odayı kilitler ya da kilidi açar', 'Kilitli ya da açık'],
+  room_ready: [
+    '"Hazırım" seçeneğini açar ya da kapatırsın',
+    'Açık mı kapalı mı ve o sırada bir maç sürüyor muydu',
+  ],
+  rooms_visited: [
+    '"Bulunduğum odalar" listesi gösterilir',
+    'Listede kaç oda olduğu ve şu anda kaçına girebileceğin',
+  ],
+  rooms_visited_remove: ['Bir oda "Bulunduğum odalar" listesinden kaldırılır', '—'],
 };
 
 const eventRows = () =>
@@ -154,7 +178,7 @@ export const PRIVACY_TR: LegalDoc = {
         {
           list: [
             '**Dereceli maçlar** (sunucuda saklanır): tablo, zamanlamasıyla birlikte her hamle, gönderdiğin sabotajlar ve tepkiler, puanın, hataların, kaçıncı olduğun, maçtan önceki ve sonraki derecen ve maçın nasıl bittiği. Bunlar geçmişini, maç tekrarlarını ve istatistiklerini oluşturur.',
-            '**Arkadaşlarla maçlar** (kodlu bir odada; sunucuda dereceli bir maç gibi saklanır, ama derece olmadan): derece dışında aynı bilgiler. Bunlar geçmişinde ve maç tekrarlarında görünür; birlikte oynadığın oyuncular da “Son rakiplerin” altında görünür. Odanın kodu, odada kimlerin olduğu ve odadan kimlerin çıkarıldığı yalnızca sunucunun belleğinde, oda kapanana kadar tutulur.',
+            '**Arkadaşlarla maçlar** (kodlu bir odada; sunucuda dereceli bir maç gibi saklanır, ama derece olmadan): derece dışında aynı bilgiler. Bunlar geçmişinde ve maç tekrarlarında görünür; birlikte oynadığın oyuncular da “Son rakiplerin” altında görünür. Odanın kodu ve ayarları, odandan çıkardığın veya odanda engellediğin oyuncular (sen kaldırana kadar) ve “Bulunduğum odalar” listen (her biri için en son ne zaman ve nasıl girdiğinle birlikte en fazla 20 oda; listeden bir odayı kaldırabilirsin) hesabını silene kadar sunucuda saklanır; bir odada şu anda kimlerin olduğu ise yalnızca sunucunun belleğinde tutulur.',
             '**Dereceler, XP, seviye ve başarımlar.**',
             '**Hangi bulmacaları kimlere karşı oynadığın:** böylece aynı bulmaca ya da aynı rakip tekrar tekrar karşına çıkmaz.',
             '**Oynama hızın:** her dereceli maçın sonunda, hamlelerinden hamle başına ortalama süreni (her hücrenin ne kadar zor olduğunu hesaba katarak) hesaplar ve bunu, ölçüldüğü hamle sayısıyla birlikte maçla saklarız. Bundan, hata oranından ve bilgisayar kontrollü rakiplere karşı sonuçlarından yola çıkarak, müsait oyuncu olmadığında bilgisayar kontrollü bir rakibin hızını belirleriz ([Kullanım Koşulları](terms) sayfasına bak). Oynama hızın diğer oyunculara gösterilmez.',

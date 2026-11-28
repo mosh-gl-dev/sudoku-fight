@@ -14,13 +14,13 @@ import {
   appleAppSiteAssociation,
   assetLinks,
   createFriendsLinksRouter,
-  FRIENDS_MIN_APP_VERSION,
   intentLink,
   IOS_BUNDLE_ID,
   langFromAcceptLanguage,
   LINK_LANGS,
   platformOf,
   renderRoomPage,
+  ROOM_LINK_MIN_APP_VERSION,
   ROOM_PAGE_CSP,
   ROOM_PAGE_CSS_HASH,
   ROOM_PAGE_TEXTS,
@@ -28,9 +28,10 @@ import {
 } from './links';
 
 /**
- * friends-room.md §6, §10 (links.test.ts): a room's link outside the app. The page in the app's 19 languages, the
- * same for every well-formed code (it never asks whether the room exists), a general page for a code that is
- * not one; the app-link files from the settings only. Localization (plan 0יב, D113): words per language,
+ * friends-room.md §6, §10; the permanent rooms' codes (rooms spec §3.3, §3.5) [S27]: a room's link outside the app.
+ * The page in the app's 19 languages, the same for every well-formed code in any case (it never asks whether the
+ * room exists), its own page (410) for an old link of six digits, a general page for a code that is not one; the
+ * app-link files from the settings only. Localization (plan 0יב, D113): words per language,
  * the way to the code quoted as the app's own labels, any other language in English.
  */
 
@@ -46,6 +47,9 @@ const ANDROID_UA =
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 
+/** Not a code: the general page (404). None is six digits (an old link: its own page). */
+const BAD_LINKS = ['/r/12345', '/r/1234567', '/r/abcdef', '/r/12a456', '/r/K7M4Q', '/r', '/r/', '/r/123/456'];
+
 const textOf = (html: string) =>
   html
     .replace(/<style>[\s\S]*?<\/style>/, '')
@@ -57,10 +61,10 @@ const textOf = (html: string) =>
 
 const page = (overrides: Partial<RoomPageInput> = {}): string =>
   renderRoomPage({
-    code: '123456',
+    code: 'K7M4QX',
     lang: 'he',
     platform: 'other',
-    pageUrl: 'https://sudoku-fight-staging.fly.dev/r/123456?lang=he',
+    pageUrl: 'https://sudoku-fight-staging.fly.dev/r/K7M4QX?lang=he',
     storeUrls: { android: null, ios: null },
     ...overrides,
   });
@@ -94,7 +98,7 @@ describe('the app-link files', () => {
         details: [
           {
             appIDs: ['ABCDE12345.com.mosheg.sudokufight'],
-            components: [{ '/': '/r/*', comment: 'A room link: /r/<6 digits>' }],
+            components: [{ '/': '/r/*', comment: 'A room link: /r/<6 characters>' }],
           },
         ],
       },
@@ -103,40 +107,40 @@ describe('the app-link files', () => {
 });
 
 describe('the page of a room link', () => {
-  it('Hebrew: right to left, the code "123 456" left to right (isolated), and read digit by digit', () => {
+  it('Hebrew: right to left, the code "K7M 4QX" left to right (isolated), and read character by character', () => {
     const html = page();
     expect(html.startsWith('<!doctype html>\n<html lang="he" dir="rtl">')).toBe(true);
-    // In the <title>, where no markup can isolate it: LRI…PDI (without them "123 456" shows as "456 123").
-    expect(html).toContain(`<title>הזמנה לחדר ${LRI}123 456${PDI} · סודוקו פייט</title>`);
-    expect(html).toContain('<span dir="ltr" aria-hidden="true">123 456</span>');
-    expect(html).toContain('<span class="sr">קוד החדר: 1 2 3 4 5 6</span>');
+    // In the <title>, where no markup can isolate it: LRI…PDI (without them "K7M 4QX" shows as "456 123").
+    expect(html).toContain(`<title>הזמנה לחדר ${LRI}K7M 4QX${PDI} · סודוקו פייט</title>`);
+    expect(html).toContain('<span dir="ltr" aria-hidden="true">K7M 4QX</span>');
+    expect(html).toContain('<span class="sr">קוד החדר: K 7 M 4 Q X</span>');
     expect(textOf(html)).toContain('הוזמנת למשחק סודוקו פייט');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
   });
 
   it('English: left to right, the same parts', () => {
-    const html = page({ lang: 'en', pageUrl: 'https://x.example/r/123456?lang=en' });
+    const html = page({ lang: 'en', pageUrl: 'https://x.example/r/K7M4QX?lang=en' });
     expect(html.startsWith('<!doctype html>\n<html lang="en" dir="ltr">')).toBe(true);
-    expect(html).toContain(`<title>Invitation to room ${LRI}123 456${PDI} · Sudoku Fight</title>`);
+    expect(html).toContain(`<title>Invitation to room ${LRI}K7M 4QX${PDI} · Sudoku Fight</title>`);
     expect(textOf(html)).toContain('You’re invited to a game of Sudoku Fight');
-    expect(html).toContain('<span class="sr">Room code: 1 2 3 4 5 6</span>');
+    expect(html).toContain('<span class="sr">Room code: K 7 M 4 Q X</span>');
     expect(html).toContain('href="/legal/privacy?lang=en"');
   });
 
   it('"open in the app": Chrome’s intent on Android (back to this page without the app), the app’s link elsewhere', () => {
-    const pageUrl = 'https://sudoku-fight-staging.fly.dev/r/123456?lang=he';
-    const intent = intentLink('123456', `${pageUrl}#get-app`);
+    const pageUrl = 'https://sudoku-fight-staging.fly.dev/r/K7M4QX?lang=he';
+    const intent = intentLink('K7M4QX', `${pageUrl}#get-app`);
     expect(intent).toBe(
-      'intent://room/123456#Intent;scheme=sudokufight;package=com.mosheg.sudokufight;' +
+      'intent://room/K7M4QX#Intent;scheme=sudokufight;package=com.mosheg.sudokufight;' +
         `S.browser_fallback_url=${encodeURIComponent(`${pageUrl}#get-app`)};end`,
     );
     expect(page({ platform: 'android' })).toContain(
       `<a class="button" href="${intent.replace(/&/g, '&amp;')}">`,
     );
     expect(page({ platform: 'ios' })).toContain(
-      '<a class="button" href="sudokufight://room/123456">פתח באפליקציה</a>',
+      '<a class="button" href="sudokufight://room/K7M4QX">פתח באפליקציה</a>',
     );
-    expect(page({ platform: 'other' })).toContain('href="sudokufight://room/123456"');
+    expect(page({ platform: 'other' })).toContain('href="sudokufight://room/K7M4QX"');
     // With a store, an Android phone without the app goes straight to it.
     expect(page({ platform: 'android', storeUrls: { android: PLAY, ios: null } })).toContain(
       `S.browser_fallback_url=${encodeURIComponent(PLAY)};end`,
@@ -144,16 +148,16 @@ describe('the page of a room link', () => {
   });
 
   it('without a store (staging): "still in testing", how to type the code, and the version it needs', () => {
-    expect(FRIENDS_MIN_APP_VERSION).toBe('1.0.4');
+    expect(ROOM_LINK_MIN_APP_VERSION).toBe('1.2.0');
     const he = page();
     expect(textOf(he)).toContain(
-      'האפליקציה עדיין בבדיקות. אם היא מותקנת אצלך: משחק חדש ← הצטרף עם קוד ← 123 456 . צריך גרסה 1.0.4 ומעלה.',
+      'האפליקציה עדיין בבדיקות. אם היא מותקנת אצלך: משחק חדש ← הצטרף עם קוד ← K7M 4QX . צריך גרסה 1.2.0 ומעלה.',
     );
-    expect(he).toContain('<bdi dir="ltr">123 456</bdi>');
+    expect(he).toContain('<bdi dir="ltr">K7M 4QX</bdi>');
     expect(he).not.toContain('play.google.com');
     const en = page({ lang: 'en' });
     expect(textOf(en)).toContain(
-      'The app is still in testing. If you have it: New game → Join with code → 123 456 . You need version 1.0.4 or later.',
+      'The app is still in testing. If you have it: New game → Join with code → K7M 4QX . You need version 1.2.0 or later.',
     );
   });
 
@@ -169,7 +173,7 @@ describe('the page of a room link', () => {
     expect(computer).toContain(PLAY);
     expect(computer).toContain(APPLE);
     expect(textOf(computer)).toContain('אין לך את האפליקציה?');
-    expect(textOf(computer)).toContain('משחק חדש ← הצטרף עם קוד ← 123 456 .');
+    expect(textOf(computer)).toContain('משחק חדש ← הצטרף עם קוד ← K7M 4QX .');
     expect(textOf(computer)).not.toContain('עדיין בבדיקות');
     // An iPhone when only Google Play has the app: the "testing" way, with the code.
     expect(textOf(page({ platform: 'ios', storeUrls: { android: PLAY, ios: null } }))).toContain(
@@ -211,7 +215,7 @@ describe('the page of a room link', () => {
       for (const key of ['typeCode', 'testing', 'badText'] as const)
         expect({ lang, key, quotes: t[key].includes('{path}') }).toEqual({ lang, key, quotes: true });
       const html = page({ lang, storeUrls: { android: PLAY, ios: APPLE } });
-      expect(textOf(html)).toContain(`${t.path} ${t.path.includes('←') ? '←' : '→'} 123 456`);
+      expect(textOf(html)).toContain(`${t.path} ${t.path.includes('←') ? '←' : '→'} K7M 4QX`);
       expect(textOf(page({ lang, code: null, pageUrl: '' }))).toContain(t.path);
     }
     expect(ROOM_PAGE_TEXTS.he.path).toBe('משחק חדש ← הצטרף עם קוד');
@@ -307,7 +311,7 @@ describe('GET /r/:code and /.well-known', () => {
   afterAll(() => Promise.all([none.close(), set.close()]));
 
   it('the page: Hebrew by default, English by the browser or ?lang=en; locked down and never cached', async () => {
-    const he = await fetch(`${none.url}/r/123456`);
+    const he = await fetch(`${none.url}/r/K7M4QX`);
     expect(he.status).toBe(200);
     expect(he.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(he.headers.get('content-language')).toBe('he');
@@ -319,65 +323,99 @@ describe('GET /r/:code and /.well-known', () => {
     expect(he.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(await he.text()).toContain('<html lang="he" dir="rtl">');
 
-    const byBrowser = await fetch(`${none.url}/r/123456`, {
+    const byBrowser = await fetch(`${none.url}/r/K7M4QX`, {
       headers: { 'accept-language': 'en-GB,en;q=0.9' },
     });
     expect(byBrowser.headers.get('content-language')).toBe('en');
     expect(await byBrowser.text()).toContain('<html lang="en" dir="ltr">');
-    const asked = await fetch(`${none.url}/r/123456?lang=en`, { headers: { 'accept-language': 'he' } });
+    const asked = await fetch(`${none.url}/r/K7M4QX?lang=en`, { headers: { 'accept-language': 'he' } });
     expect(await asked.text()).toContain('<html lang="en" dir="ltr">');
     // Every language of the app has its words (1.1.0); not a language of the app: the browser's.
-    const french = await fetch(`${none.url}/r/123456?lang=fr`, { headers: { 'accept-language': 'he' } });
+    const french = await fetch(`${none.url}/r/K7M4QX?lang=fr`, { headers: { 'accept-language': 'he' } });
     expect(french.headers.get('content-language')).toBe('fr');
     expect(await french.text()).toContain('<html lang="fr" dir="ltr">');
-    const arabic = await fetch(`${none.url}/r/123456`, { headers: { 'accept-language': 'ar-EG,ar;q=0.9' } });
+    const arabic = await fetch(`${none.url}/r/K7M4QX`, { headers: { 'accept-language': 'ar-EG,ar;q=0.9' } });
     expect(arabic.headers.get('content-language')).toBe('ar');
     expect(await arabic.text()).toContain('<html lang="ar" dir="rtl">');
-    const unknown = await fetch(`${none.url}/r/123456?lang=xx`, { headers: { 'accept-language': 'he' } });
+    const unknown = await fetch(`${none.url}/r/K7M4QX?lang=xx`, { headers: { 'accept-language': 'he' } });
     expect(unknown.headers.get('content-language')).toBe('he');
-    const head = await fetch(`${none.url}/r/123456`, { method: 'HEAD' });
+    const head = await fetch(`${none.url}/r/K7M4QX`, { method: 'HEAD' });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
   });
 
   it('the same page for every well-formed code: nothing about the room (it is never looked up)', async () => {
-    const a = await (await fetch(`${set.url}/r/123456`, { headers: { 'user-agent': ANDROID_UA } })).text();
-    const b = await (await fetch(`${set.url}/r/987654`, { headers: { 'user-agent': ANDROID_UA } })).text();
+    const a = await (await fetch(`${set.url}/r/K7M4QX`, { headers: { 'user-agent': ANDROID_UA } })).text();
+    const b = await (await fetch(`${set.url}/r/C2D3F4`, { headers: { 'user-agent': ANDROID_UA } })).text();
     expect(b).not.toBe(a);
     const masked = (html: string, code: string) =>
       html
         .replaceAll(code, 'CODE')
         .replaceAll(`${code.slice(0, 3)} ${code.slice(3)}`, 'CODE')
         .replaceAll(code.split('').join(' '), 'CODE');
-    expect(masked(b, '987654')).toBe(masked(a, '123456'));
+    expect(masked(b, 'C2D3F4')).toBe(masked(a, 'K7M4QX'));
     // A code typed with a dash or spaces is the same room's page.
-    const dashed = await fetch(`${set.url}/r/123-456`);
+    const dashed = await fetch(`${set.url}/r/k7m-4qx`);
     expect(dashed.status).toBe(200);
-    expect(await dashed.text()).toContain('<span dir="ltr" aria-hidden="true">123 456</span>');
+    expect(await dashed.text()).toContain('<span dir="ltr" aria-hidden="true">K7M 4QX</span>');
   });
 
   it('on Android: Chrome’s intent, back to the store (when there is one) or to this very page', async () => {
     const withStore = await (
-      await fetch(`${set.url}/r/123456`, { headers: { 'user-agent': ANDROID_UA } })
+      await fetch(`${set.url}/r/K7M4QX`, { headers: { 'user-agent': ANDROID_UA } })
     ).text();
     expect(withStore).toContain(`S.browser_fallback_url=${encodeURIComponent(PLAY)};end`);
     const noStore = await (
-      await fetch(`${none.url}/r/123456?lang=en`, { headers: { 'user-agent': ANDROID_UA } })
+      await fetch(`${none.url}/r/K7M4QX?lang=en`, { headers: { 'user-agent': ANDROID_UA } })
     ).text();
     expect(noStore).toContain(
-      `S.browser_fallback_url=${encodeURIComponent(`${none.url}/r/123456?lang=en#get-app`)};end`,
+      `S.browser_fallback_url=${encodeURIComponent(`${none.url}/r/K7M4QX?lang=en#get-app`)};end`,
     );
     expect(noStore).toContain('<section id="get-app"');
   });
 
   it('a code that is not one: the general page, 404', async () => {
-    for (const bad of ['/r/12345', '/r/1234567', '/r/abcdef', '/r/12a456', '/r', '/r/', '/r/123/456']) {
+    for (const bad of BAD_LINKS) {
       const res = await fetch(`${none.url}${bad}`);
       expect({ bad, status: res.status }).toEqual({ bad, status: 404 });
       expect(res.headers.get('content-security-policy')).toBe(ROOM_PAGE_CSP);
       const html = await res.text();
       expect(html).toContain(ROOM_PAGE_TEXTS.he.badHeading);
       expect(html).not.toContain('sudokufight://');
+    }
+  });
+
+  it('[S27] /r/k7m4qx and /r/K7M4QX show the same page', async () => {
+    const upper = await (await fetch(`${set.url}/r/K7M4QX`)).text();
+    const lower = await fetch(`${set.url}/r/k7m4qx`);
+    expect(lower.status).toBe(200);
+    expect(await lower.text()).toBe(upper);
+  });
+
+  it('[S27] an old link (six digits, 1.0.4 to 1.1.0): its own page, 410, never about a room', async () => {
+    const OLD = ['1', '2', '3', '4', '5', '6'].join('');
+    for (const lang of ['he', 'en'] as const) {
+      const res = await fetch(`${none.url}/r/${OLD}?lang=${lang}`);
+      expect(res.status).toBe(410);
+      expect(res.headers.get('content-security-policy')).toBe(ROOM_PAGE_CSP);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const html = await res.text();
+      expect(textOf(html)).toContain(ROOM_PAGE_TEXTS[lang].oldText);
+      expect(html).toContain(`<title>${ROOM_PAGE_TEXTS[lang].oldTitle}</title>`);
+      expect(html).not.toContain('sudokufight://');
+      expect(html).not.toContain(OLD);
+    }
+    expect(ROOM_PAGE_TEXTS.he.oldText).toBe('הקישור הזה מגרסה קודמת של המשחק. בקשו קישור חדש.');
+    // The same page for every old code, in every language the page has.
+    const a = await (await fetch(`${none.url}/r/${OLD}`)).text();
+    expect(await (await fetch(`${none.url}/r/000999`)).text()).toBe(a);
+    for (const lang of LINK_LANGS) {
+      const t = ROOM_PAGE_TEXTS[lang];
+      expect({ lang, ok: [t.oldTitle, t.oldHeading, t.oldText].every((x) => x.trim() !== '') }).toEqual({
+        lang,
+        ok: true,
+      });
+      expect(textOf(page({ lang, code: null, oldLink: true, pageUrl: '' }))).toContain(t.oldHeading);
     }
   });
 

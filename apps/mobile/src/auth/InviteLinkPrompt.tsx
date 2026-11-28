@@ -1,9 +1,8 @@
-import { formatFriendCode } from '@sudoku-fight/protocol';
+import { formatRoomCode } from '@sudoku-fight/protocol';
 import { type Href, router, useSegments } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState } from 'react-native';
 
 import { needsNewName } from '../api/me';
 import { ltr } from '../components/player/format';
@@ -12,7 +11,8 @@ import { useToast } from '../components/ui/toastStore';
 import { roomPath } from '../config/links';
 import { holdLocalGames } from '../game/backgroundPause';
 import { useGameStore } from '../game/gameStore';
-import { currentFriendsRoomCode, subscribeCurrentFriendsRoom } from '../net/friendsDevice';
+import { currentFriendsRoomCode } from '../net/friendsDevice';
+import { roomCodeOfView, useRoomStore } from '../state/roomStore';
 import { useAuth } from './authStore';
 import {
   activityOf,
@@ -21,13 +21,11 @@ import {
   clearPrompt,
   closePrompt,
   forgetInvite,
-  forgetRoom,
   inviteCodeOf,
   type LinkActivity,
   type LinkPrompt,
   linkStepOf,
   pendingInviteCode,
-  rememberRoom,
   setGoing,
   usePendingInvite,
 } from './pendingInvite';
@@ -41,7 +39,8 @@ import { isSignInPath, pathOf } from './redirect';
  *   - a practice or a stage: "לעזוב את האימון ולהצטרף לחדר?" over the frozen board (holdLocalGames: the
  *     "3", "2", "1" only after "הישאר"); "הצטרף לחדר" leaves it as any way out does (saved);
  *   - a ranked search: "לבטל את החיפוש ולהצטרף?";
- *   - another friends room before its game: "לעבור לחדר ⁦654 321⁩?";
+ *   - another room, at its table (the permanent room, rooms spec 9.7; or a 1.0.4 friends room before its
+ *     game): "לעבור לחדר ⁦K7M 4QX⁩?", and the room's entry then goes in with leaveRoom (no second question);
  *   - an online game: "אתה באמצע משחק" ("חזרה למשחק": no way to leave from here); the invite waits for the
  *     game's end, then asks "יש לך הזמנה לחדר ⁦123 456⁩ · הצטרף".
  *   Signed out, mid-registration, or before a new name: nothing here (the auth gate takes the invite through
@@ -52,11 +51,9 @@ import { isSignInPath, pathOf } from './redirect';
  *   holds goes (a practice saved as on any leaving, a search out of its queue, another room's seat freed), and
  *   then the room's screen (app/room/[code].tsx), with nothing left for it to ask. (Clearing the store while the
  *   game's or the search's screen is still up would send that screen home, or to the modes, over the room.)
- * - "The room I am in" (net/friendsDevice.ts subscribeCurrentFriendsRoom): kept on the phone for the next start
- *   (auth/useAuthGate.ts goes back to it), its time refreshed whenever the app leaves the foreground, forgotten
- *   once the phone is out of the room.
+ * - "The room I am in" is the room store's (state/roomStore.ts: kept as { roomId, back, until }, never the code).
  *
- * The code shows as "123 456", isolated left to right inside Hebrew text. The dialogs are ConfirmModal's (with
+ * The code shows as "K7M 4QX", isolated left to right inside Hebrew text. The dialogs are ConfirmModal's (with
  * Reduced Motion, a fade).
  */
 export function InviteLinkPrompt() {
@@ -71,9 +68,8 @@ export function InviteLinkPrompt() {
   const started = usePendingInvite((s) => s.started);
   const prompt = usePendingInvite((s) => s.prompt);
   const going = usePendingInvite((s) => s.going);
-  const idle = useGameStore((s) => currentActivity(path, s).kind === 'idle');
-
-  useEffect(() => followCurrentRoom(), []);
+  const roomView = useRoomStore((s) => s.view);
+  const idle = useGameStore((s) => currentActivity(path, s, roomView).kind === 'idle');
 
   // On the way into a room: once Home is on screen, the store's game goes, and the room comes.
   useEffect(() => {
@@ -82,7 +78,10 @@ export function InviteLinkPrompt() {
     if (path !== '') return;
     setGoing(null);
     useGameStore.getState().clear();
-    router.push(roomPath(going) as Href);
+    // In a room on this phone: the player already said "עבור לחדר" (or there was nothing to ask), so the entry
+    // leaves it (leaveRoom, 9.7).
+    const leaveRoom = useRoomStore.getState().current !== null;
+    router.push(roomPath(going, { leaveRoom }) as Href);
   }, [going, ready, path]);
 
   // A link while the app runs: in, or a question first (§6.6). Not ready: the auth gate takes it.
@@ -90,7 +89,10 @@ export function InviteLinkPrompt() {
     if (!arrival) return;
     clearArrival();
     if (!ready || isSignInPath(path)) return;
-    const step = linkStepOf(currentActivity(path, useGameStore.getState()), arrival.code);
+    const step = linkStepOf(
+      currentActivity(path, useGameStore.getState(), useRoomStore.getState().view),
+      arrival.code,
+    );
     if (step.kind === 'enter') goToRoom(arrival.code);
     else if (step.kind === 'here') forgetInvite();
     else askAboutLink(step.question, arrival.code);
@@ -177,8 +179,8 @@ function goToRoom(code: string): void {
   router.dismissTo('/');
 }
 
-/** "123 456", left to right inside any text. */
-const codeText = (code: string): string => ltr(formatFriendCode(code));
+/** "K7M 4QX", left to right inside any text. */
+const codeText = (code: string): string => ltr(formatRoomCode(code));
 
 function wordsOf(
   { question, code }: LinkPrompt,
@@ -228,40 +230,18 @@ function wordsOf(
   }
 }
 
-/** What the player is in the middle of, from the game store (and the screen, for a stage). */
+/** What the player is in the middle of, from the game store and the room store (and the screen, for a stage). */
 function currentActivity(
   path: string,
   { session, online, match }: ReturnType<typeof useGameStore.getState>,
+  roomView: ReturnType<typeof useRoomStore.getState>['view'],
 ): LinkActivity {
-  return activityOf({ path, session, online, match, friendsRoom: currentFriendsRoomCode(online) });
-}
-
-/**
- * Keeps "the room I am in" (auth/pendingInvite.ts) with the game store's friends room: remembered when in one,
- * its time refreshed whenever the app leaves the foreground (Android may close it there), and forgotten once
- * the phone is out of it. Nothing is forgotten at the start (no room in the store yet): that is the one to go
- * back to. Returns the unsubscribe function.
- */
-export function followCurrentRoom(): () => void {
-  let code: string | null = null;
-  const remember = () => {
-    const owner = useAuth.getState().user?.uid ?? null;
-    if (code !== null && owner !== null) rememberRoom(code, owner);
-  };
-  const unsubscribeRoom = subscribeCurrentFriendsRoom((next) => {
-    if (next !== null) {
-      code = next;
-      remember();
-    } else if (code !== null) {
-      code = null;
-      forgetRoom();
-    }
+  return activityOf({
+    path,
+    session,
+    online,
+    match,
+    friendsRoom: currentFriendsRoomCode(online),
+    room: roomView ? { code: roomCodeOfView(roomView) } : null,
   });
-  const appState = AppState.addEventListener('change', (state) => {
-    if (state !== 'active') remember();
-  });
-  return () => {
-    unsubscribeRoom();
-    appState.remove();
-  };
 }

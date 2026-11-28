@@ -2,6 +2,7 @@ import { authDeps, useAuth } from '../../auth';
 import { accountConfig } from '../../config/account';
 import { httpBaseUrl } from '../../config/server';
 import { practiceStorageOrNull } from '../../game/storage';
+import { appFetch } from '../../net/appFetch';
 import { useProfile } from '../../state/profile';
 import type { ReplaySourceDeps } from '../replay/replaySource';
 import { createHistoryApi, type HistoryApi } from './historyApi';
@@ -22,7 +23,7 @@ export function signedInHistoryApi(): HistoryApi | null {
       const { provider } = authDeps();
       return provider.currentUser() ? provider.getIdToken(forceRefresh) : null;
     },
-    fetch: (url, init) => fetch(url, init),
+    fetch: appFetch,
     timeoutMs: accountConfig.requestTimeoutMs,
   });
 }

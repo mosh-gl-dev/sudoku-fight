@@ -54,7 +54,8 @@ describe('the online game wired to the phone', () => {
   it('uses the configured server, the wall clock, the JS timers, AppState and analytics', () => {
     fakeSdk();
     const deps = deviceHostDeps();
-    expect(Client).toHaveBeenCalledWith(serverEndpoint);
+    // Made by net/sdkClient.ts, with the app's version headers (none here: nothing says which app this is).
+    expect(Client).toHaveBeenCalledWith(serverEndpoint, { headers: {} });
     expect(deps).toMatchObject({
       clock: systemClock,
       scheduler: timeoutScheduler,

@@ -1,0 +1,11 @@
+{
+  "title": "Hay que actualizar la app",
+  "body": "La versión instalada es demasiado antigua y ya no se conecta al servidor de juego. La actualización es rápida.",
+  "versions": "Tu versión {{yours}} · Requerida {{required}}",
+  "button": "Actualizar en la tienda",
+  "buttonHint": "Abre la página de la app en la tienda",
+  "storeFailed": "No pudimos abrir la tienda. Ábrela en tu teléfono y actualiza la app.",
+  "noStore": "Abre la tienda en tu teléfono y actualiza la app.",
+  "practice": "Seguir practicando",
+  "practiceHint": "La práctica funciona en esta versión; para jugar en línea hace falta actualizar"
+}

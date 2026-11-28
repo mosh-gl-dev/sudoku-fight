@@ -1,10 +1,14 @@
+import { roomCodeOf } from '@sudoku-fight/protocol';
 import * as Clipboard from 'expo-clipboard';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
-import { friendsRooms } from '../../src/net/friendsDevice';
-import { JoinCodeScreen, type JoinOutcome } from '../../src/screens/friends';
+import { useToast } from '../../src/components/ui/toastStore';
+import { ROOM_TABLE_ROUTE } from '../../src/config/rooms';
 import { goBack } from '../../src/screens/home/navigation';
+import { JoinCodeScreen } from '../../src/screens/rooms';
+import { useRoomStore } from '../../src/state/roomStore';
 
 /** The clipboard's text for "הדבק"; null when there is none (or it can't be read). */
 const readClipboard = async (): Promise<string | null> => {
@@ -12,54 +16,52 @@ const readClipboard = async (): Promise<string | null> => {
   return text || null;
 };
 
+const toast = (message: string) => useToast.getState().show({ variant: 'info', message });
+
 /**
- * /friends/join: "הצטרף עם קוד" (friends-room.md §3.3), from "משחק חדש" or a room that closed. `?code=`: prefilled.
- * POST /v1/rooms/join with the typed code (net/friends.ts joinByCode); in, the room replaces this screen. A
- * refusal stays here, said under the boxes. Leaving the screen before the server answered calls the join off
- * (friendsRooms().cancel()): a late ticket enters nothing.
+ * /friends/join: "הצטרף עם קוד" (rooms spec 3.2, 8.8), from "משחק חדש", a room that closed, or a link of before
+ * the permanent room (`?old=1`: "הקישור הזה כבר לא פעיל", no call; `&n=`: one that came while the app ran).
+ * `?code=`: prefilled (any case; the protocol's normaliser reads it). Every entry goes through the room store (state/roomStore.ts): in, the table
+ * replaces this screen. Leaving the screen before the server answered calls the entry off (roomStore.cancel()):
+ * a late ticket enters nothing. The list "חדרים שהייתי בהם" is read again every ROOMS_UI.listRefreshMs while this
+ * screen shows and the app is in front.
  */
-export default function FriendsJoinRoute() {
-  const { code } = useLocalSearchParams<{ code?: string }>();
-  /** A join is waiting for the server. */
-  const pending = useRef(false);
-  const focused = useRef(true);
+export default function RoomJoinRoute() {
+  const { code, old, n } = useLocalSearchParams<{ code?: string; old?: string; n?: string }>();
+  const [focused, setFocused] = useState(true);
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
 
   useFocusEffect(
     useCallback(() => {
-      focused.current = true;
+      setFocused(true);
       return () => {
-        focused.current = false;
-        if (pending.current) {
-          pending.current = false;
-          friendsRooms().cancel();
-        }
+        setFocused(false);
+        if (useRoomStore.getState().entering !== null) useRoomStore.getState().cancel();
       };
     }, []),
   );
-
-  const join = useCallback(async (code: string): Promise<JoinOutcome> => {
-    pending.current = true;
-    const out = await friendsRooms().joinByCode(code, 'code');
-    pending.current = false;
-    if (out.ok) {
-      if (focused.current) router.replace('/friends/room');
-      return { ok: true };
-    }
-    // Called off: this screen is gone (or going); nothing to say.
-    if (out.cancelled) return { ok: true };
-    return {
-      ok: false,
-      failure: out.problem,
-      retryAfterSec: out.retryAfterMs === null ? null : Math.max(1, Math.ceil(out.retryAfterMs / 1000)),
-    };
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setForeground(state === 'active'));
+    return () => sub.remove();
   }, []);
 
+  const store = useRoomStore.getState;
   return (
     <JoinCodeScreen
-      onJoin={join}
+      // A link that arrives while this screen shows (`n`, config/links.ts oldLinkPathNow) starts it over: its
+      // line and empty boxes, not the last refusal (M11).
+      key={`${old ?? ''}|${code ?? ''}|${n ?? ''}`}
+      onJoin={(c, opts) => store().joinByCode(c, opts)}
+      onJoinVisited={(roomId, opts) => store().joinVisited(roomId, opts)}
+      loadVisited={() => store().visited()}
+      removeVisited={(roomId) => store().removeVisited(roomId)}
+      onEntered={() => router.replace(ROOM_TABLE_ROUTE as Href)}
+      toast={toast}
       readClipboard={readClipboard}
       onBack={goBack}
-      initialCode={typeof code === 'string' && /^[0-9]{6}$/.test(code) ? code : null}
+      initialCode={typeof code === 'string' ? roomCodeOf(code) : null}
+      oldLink={old === '1'}
+      active={focused && foreground}
     />
   );
 }

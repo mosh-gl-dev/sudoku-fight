@@ -32,5 +32,8 @@ export const ROOM_PAGE_TEXTS_PT_BR: PageTexts = {
   badTitle: 'Link inválido · Sudoku Fight',
   badHeading: 'Este link está incompleto',
   badText:
-    'Este link não tem um código de sala válido. Peça o código da sala (6 dígitos) a quem enviou o link e depois, no app: {path}.',
+    'Este link não tem um código de sala válido. Peça o código da sala (6 caracteres) a quem enviou o link e depois, no app: {path}.',
+  oldTitle: 'Link antigo · Sudoku Fight',
+  oldHeading: 'Este link é de uma versão anterior',
+  oldText: 'Este link é de uma versão anterior do jogo. Peça um link novo.',
 };

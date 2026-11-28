@@ -1,8 +1,9 @@
-import { Client, type Room } from '@colyseus/sdk';
+import type { Room } from '@colyseus/sdk';
 import { useEffect, useState } from 'react';
 
 import type { ServerEndpoint } from '../config/server';
 import { track } from '../services/analytics';
+import { createSdkClient } from './sdkClient';
 
 export type EchoStatus =
   | { kind: 'connecting' }
@@ -22,7 +23,7 @@ export function useEchoRtt(endpoint: ServerEndpoint, intervalMs = 1000): EchoSta
     let samples = 0;
     let cancelled = false;
 
-    new Client(endpoint)
+    createSdkClient(endpoint)
       .joinOrCreate('echo')
       .then((joined) => {
         if (cancelled) {

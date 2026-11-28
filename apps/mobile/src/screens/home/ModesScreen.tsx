@@ -1,6 +1,6 @@
 import { type GameType, maxLevel } from '@sudoku-fight/engine';
 import type { RatingEntry } from '@sudoku-fight/protocol';
-import { router, useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +18,7 @@ import { Enter } from '../../components/ui/Enter';
 import { PressableCard } from '../../components/ui/tactile';
 import { Text } from '../../components/ui/Text';
 import { FRIENDS_UI } from '../../config/friends';
+import { MY_ROOM_ROUTE } from '../../config/rooms';
 import type { LevelsSummary } from '../../levels/levelsRepo';
 import { refreshLevels, useLevelsSummary } from '../../levels/levelsStore';
 import { useConnectivityWatch } from '../../net/connectivity';
@@ -130,9 +131,10 @@ export function ModesScreen() {
   const friendsFooter = friends === 'footer' && !offline;
   const sections = modesSections(friends === 'list', offline);
   // Its button plays the press cue (the primary's own, or the list's card's).
+  // Rooms spec 11.1 [R21]: "כנס לחדר" in place of "צור חדר": my own room opens at once (the table enters it).
   const createRoom = () => {
     if (offline || suspended) return;
-    router.push({ pathname: '/friends/room', params: { create: '1' } });
+    router.push(MY_ROOM_ROUTE as unknown as Href);
   };
   const joinRoom = () => {
     if (offline || suspended) return;
@@ -402,9 +404,11 @@ function FriendsFooter({
   bottom: number;
 }) {
   const { t } = useTranslation('home');
+  const { t: tr } = useTranslation('rooms');
   const why = suspended ? t('moderation:suspended.chipLabel') : null;
   const spoken = (label: string) => (why ? [label, why].join(t('player:listSep')) : label);
-  const create = t('modes.friends.create');
+  // Rooms spec 11.1: "כנס לחדר" (my permanent room) in place of "צור חדר".
+  const create = tr('entry.enter');
   const join = t('modes.friends.join');
   return (
     <View style={[styles.footer, { paddingBottom: bottom + space[8] }]} testID="modes-group-friends">
@@ -423,7 +427,7 @@ function FriendsFooter({
           disabled={suspended}
           onPress={onCreate}
           accessibilityLabel={spoken(create)}
-          accessibilityHint={suspended ? undefined : t('modes.friends.createHint')}
+          accessibilityHint={suspended ? undefined : tr('entry.enterHint')}
           style={styles.half}
           testID="modes-friends-create"
         />
@@ -464,6 +468,7 @@ function FriendsGroup({
 }) {
   const { t } = useTranslation('home');
   const { t: tm } = useTranslation('match');
+  const { t: tr } = useTranslation('rooms');
   const note = suspended
     ? t('moderation:suspended.chip')
     : offline
@@ -485,8 +490,8 @@ function FriendsGroup({
       />
       <View style={styles.friendsRow}>
         <FriendsButton
-          label={t('modes.friends.create')}
-          hint={t('modes.friends.createHint')}
+          label={tr('entry.enter')}
+          hint={tr('entry.enterHint')}
           why={why}
           primary
           onPress={onCreate}

@@ -1,4 +1,4 @@
-import { normalizeRoomCode, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '@sudoku-fight/protocol';
+import { normalizeDevRoomCode, DEV_ROOM_CODE_ALPHABET, DEV_ROOM_CODE_LENGTH } from '@sudoku-fight/protocol';
 
 import { generateRoomCode } from './roomCode';
 
@@ -6,9 +6,9 @@ describe('room codes', () => {
   it('are 6 characters from the alphabet without look-alikes', () => {
     for (let k = 0; k < 200; k++) {
       const code = generateRoomCode();
-      expect(code).toHaveLength(ROOM_CODE_LENGTH);
-      for (const ch of code) expect(ROOM_CODE_ALPHABET).toContain(ch);
-      expect(normalizeRoomCode(code.toLowerCase())).toBe(code);
+      expect(code).toHaveLength(DEV_ROOM_CODE_LENGTH);
+      for (const ch of code) expect(DEV_ROOM_CODE_ALPHABET).toContain(ch);
+      expect(normalizeDevRoomCode(code.toLowerCase())).toBe(code);
     }
   });
 

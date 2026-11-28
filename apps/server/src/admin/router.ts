@@ -4,7 +4,7 @@ import { createRng } from '@sudoku-fight/engine';
 import {
   ADMIN_API_PREFIX,
   ADMIN_AUTH_METHODS_PATH,
-  ADMIN_FRIEND_ROOMS_PATH,
+  ADMIN_ROOMS_PATH,
   ADMIN_GOOGLE_LOGIN_PATH,
   ADMIN_LOGIN_PATH,
   type AdminAuthMethods,
@@ -16,6 +16,7 @@ import { type CookieOptions, json, type Request, type RequestHandler, type Respo
 import { z } from 'zod';
 
 import { defaultBlockedWords } from '../accounts/blockedWords';
+import { AppVersionGate, dbMinAppVersionStore } from '../appVersion/gate';
 import { MAX_TOKEN_LENGTH, type TokenVerifier } from '../auth/firebaseToken';
 import type { ServerConfig } from '../config';
 import type { Db } from '../db';
@@ -26,6 +27,7 @@ import type { ModerationTools } from '../moderation/admin';
 import { moderationAdminRoutes } from '../moderation/adminRoutes';
 import { bundledQaCatalog, qaCatalogLoader, type QaCatalogSource } from '../qa';
 import { inventPersonaName } from '../stealth/personas';
+import { type AppVersionControl, appVersionAdminRoutes } from './appVersion';
 import {
   ADMIN_COOKIE_NAME,
   ADMIN_GOOGLE_MAX_AUTH_AGE_MS,
@@ -45,7 +47,7 @@ import {
   usersQuerySchema,
 } from './params';
 import { qaAdminRoutes } from './qa';
-import { type FriendRoomsView, getFriendRooms } from './rooms';
+import { getRoomOfOwner, getRooms, type RoomsView } from './rooms';
 import { getScreens } from './screens';
 import {
   type AdminIdentity,
@@ -80,8 +82,9 @@ import { getUser, listUsers } from './users';
  * - POST /logout → 204: clears the cookie and refuses that token from then on.
  * - GET /session → AdminSession, or 401. Every other route needs the cookie too (401 `unauthorized`). A session
  *   ends early when its method is turned off, or its address taken off ADMIN_EMAILS (checked on each request).
- * - Everything else is GET, but the moderation POSTs (JSON `{}` bodies only) and the stealth bot's switch
- *   (POST /stealth/switch `{"on": …}`, ./stealth); any other method or path is 404.
+ * - Everything else is GET, but the moderation POSTs (JSON `{}` bodies only), the stealth bot's switch
+ *   (POST /stealth/switch `{"on": …}`, ./stealth) and the minimum app version (POST /app-version/min
+ *   `{"platform": …, "version": …}`, ./appVersion); any other method or path is 404.
  * - The QA module (/qa, ./qa): before the session check, with a gate of its own that takes the session cookie
  *   or Claude's key (`Authorization: Bearer <QA_AGENT_TOKEN>`), and answers 503 `qaDisabled` with QA_ENABLED
  *   off. The key opens nothing else: every other route still wants the cookie.
@@ -103,15 +106,22 @@ export interface AdminRouterDeps {
   /** The moderation actions' word filter and randomness (default: the server's list, crypto randomInt). */
   moderationTools?: ModerationTools;
   /**
-   * The friends rooms (1.0.4; friends/service.ts), for GET /rooms: the ones open now and their counts. Absent
-   * (a server without them): no open rooms; the games per day still come from the database.
+   * The permanent rooms (phase A1; roomsPermanent/service.ts), for GET /rooms and /rooms/owner/:id (the live
+   * sessions, no codes) and the suspension's effect on them. Absent (a server without them): no live sessions;
+   * the history still comes from the database.
    */
-  friendRooms?: FriendRoomsView;
+  rooms?: RoomsView & { suspended(userId: string): void };
   /**
    * The stealth bot's switch (stealth-bot.md §8; src/stealth/switch.ts), for GET /stealth and POST
    * /stealth/switch. Absent (a server without it): as STEALTH_BOT_ENABLED off, no switch.
    */
   stealthSwitch?: StealthSwitchControl;
+  /**
+   * "The app is too old" [R46]: the server's gate (src/appVersion/gate.ts), which createAppServer shares with the
+   * HTTP guard, for GET /app-version and POST /app-version/min. Absent (a test, a server wired without it): a
+   * gate of this router's own on the same database, with no floor; a guard elsewhere reads what it stores.
+   */
+  appVersionGate?: AppVersionControl;
   /**
    * The QA catalog's JSON (default: apps/server/data/qa-catalog.json, bundled), read and checked on the first
    * /qa route that needs it (src/qa/catalog.ts). Tests pass their own.
@@ -206,8 +216,9 @@ export function createAdminRouter({
   adminLoginLimit = DEFAULT_LOGIN_LIMIT,
   log = console.log,
   moderationTools,
-  friendRooms,
+  rooms,
   stealthSwitch,
+  appVersionGate,
   qaCatalog = bundledQaCatalog,
   qaAgentLimit,
 }: AdminRouterDeps): Router {
@@ -422,10 +433,14 @@ export function createAdminRouter({
     '/levels',
     handle(levelsQuerySchema, (q) => getLevels(db, windowOf(q.days), { allRevs: q.allRevs })),
   );
-  // Friends rooms (1.0.4): the ones open now (no codes) and the games with friends per day.
+  // The permanent rooms (phase A1): the live sessions (no codes), the games and sessions per day; one player's room.
   api.get(
-    ADMIN_FRIEND_ROOMS_PATH,
-    handle(daysQuerySchema, (q) => getFriendRooms(db, friendRooms, windowOf(q.days))),
+    ADMIN_ROOMS_PATH,
+    handle(daysQuerySchema, (q) => getRooms(db, rooms, windowOf(q.days))),
+  );
+  api.get(
+    `${ADMIN_ROOMS_PATH}/owner/:id`,
+    byId((id) => getRoomOfOwner(db, rooms, id, now())),
   );
   api.get(
     '/installs',
@@ -461,6 +476,7 @@ export function createAdminRouter({
       tools: moderationTools ?? defaultModerationTools(),
       adminOf: (req) => sessionOf(req)?.admin ?? null,
       googleRequired: google !== null,
+      ...(rooms === undefined ? null : { onSuspended: (userId: string) => rooms.suspended(userId) }),
     }),
   );
   // The stealth bot's switch (stealth-bot.md §8): GET /stealth, POST /stealth/switch.
@@ -469,6 +485,24 @@ export function createAdminRouter({
       db,
       now,
       control: stealthSwitch,
+      adminOf: (req) => sessionOf(req)?.admin ?? null,
+      googleRequired: google !== null,
+    }),
+  );
+
+  // "The app is too old" [R46]: GET /app-version, POST /app-version/min.
+  api.use(
+    appVersionAdminRoutes({
+      db,
+      now,
+      control:
+        appVersionGate ??
+        new AppVersionGate({
+          store: dbMinAppVersionStore(db),
+          now,
+          log: { error: (message, error) => console.error(message, error) },
+        }),
+      storeUrls: config.friends?.links.storeUrls,
       adminOf: (req) => sessionOf(req)?.admin ?? null,
       googleRequired: google !== null,
     }),

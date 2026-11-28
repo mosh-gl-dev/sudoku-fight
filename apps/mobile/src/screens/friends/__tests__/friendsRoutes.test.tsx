@@ -5,12 +5,10 @@ import { act, fireEvent, screen, waitFor, within } from 'expo-router/testing-lib
 import { useState } from 'react';
 import { AppState, BackHandler, Share, Text } from 'react-native';
 
-import FriendsJoinRoute from '../../../../app/friends/join';
 import FriendsRoomRoute from '../../../../app/friends/room';
-import RoomByCodeRoute from '../../../../app/room/[code]';
 import { RoomsApiError } from '../../../api/roomsApi';
+import { usePendingInvite } from '../../../auth/pendingInvite';
 import { useAuth } from '../../../auth/authStore';
-import { rememberRoom, usePendingInvite } from '../../../auth/pendingInvite';
 import { ltr } from '../../../components/player/format';
 import { useGameStore } from '../../../game/gameStore';
 import { openPracticeRepo } from '../../../game/practiceRepo';
@@ -18,7 +16,7 @@ import { practiceStorageOrNull } from '../../../game/storage';
 import { memoryDb } from '../../../game/testing/sqlJsDb';
 import i18n from '../../../i18n';
 import { createFriendsRooms } from '../../../net/friends';
-import { deviceFriendsDeps, setFriendsRooms } from '../../../net/friendsDevice';
+import { deviceFriendsDeps, friendsRooms, setFriendsRooms } from '../../../net/friendsDevice';
 import { GoCover, useGameOnItsWay } from '../../match/GoCover';
 import { handedGoCover, handGoCover } from '../../match/goHandoff';
 import { DANA, elapse, FakeFriendsTable, FakeRoomsApi, FCODE } from '../../../net/testing/fakeFriends';
@@ -56,8 +54,8 @@ const clipboard = jest.requireMock<{ setStringAsync: jest.Mock; getStringAsync: 
 
 const ROUTES = {
   'friends/room': () => <FriendsRoomRoute />,
-  'friends/join': () => <FriendsJoinRoute />,
-  'room/[code]': () => <RoomByCodeRoute />,
+  // "הצטרף עם קוד" is the permanent room's now (screens/rooms, its own tests): a stand-in.
+  'friends/join': () => <Text testID="screen-join">join</Text>,
   game: () => <StubGame />,
 };
 
@@ -113,7 +111,8 @@ describe('the friends routes', () => {
   it('"צור חדר" → the room at once, my last type; a friend comes in; "התחל" → 3… 2… 1… → the game', async () => {
     useProfile.setState({ lastPlay: { mode: 'ranked', gameType: 'hard', players: 2 } });
     const app = await renderApp('/modes', ROUTES);
-    await fireEvent.press(screen.getByTestId('modes-friends-create'));
+    // New Game's button is the permanent room's now (rooms spec 11.1): the 1.0.4 room by its route.
+    await act(async () => router.push({ pathname: '/friends/room', params: { create: '1' } }));
     expect(app.pathname()).toBe('/friends/room');
     await serve();
     // POST /v1/rooms with my last game type [D82].
@@ -257,7 +256,8 @@ describe('the friends routes', () => {
       friendsGameType: null,
     });
     const app = await renderApp('/modes', ROUTES);
-    await fireEvent.press(screen.getByTestId('modes-friends-create'));
+    // New Game's button is the permanent room's now (rooms spec 11.1): the 1.0.4 room by its route.
+    await act(async () => router.push({ pathname: '/friends/room', params: { create: '1' } }));
     await serve();
     expect(api.calls).toEqual([{ kind: 'create', body: expect.objectContaining({ gameType: 'hard' }) }]);
     await waitFor(() => expect(screen.getByTestId('friends-code')).toBeOnTheScreen());
@@ -279,7 +279,8 @@ describe('the friends routes', () => {
     table = new FakeFriendsTable();
     api = new FakeRoomsApi(table);
     setFriendsRooms(createFriendsRooms(deviceFriendsDeps({ api: () => api, makeHost: () => table.host })));
-    await fireEvent.press(screen.getByTestId('modes-friends-create'));
+    // New Game's button is the permanent room's now (rooms spec 11.1): the 1.0.4 room by its route.
+    await act(async () => router.push({ pathname: '/friends/room', params: { create: '1' } }));
     await serve();
     expect(api.calls).toEqual([{ kind: 'create', body: expect.objectContaining({ gameType: 'fast' }) }]);
   });
@@ -290,9 +291,12 @@ describe('the friends routes', () => {
     table.gameType = 'hard';
     api = new FakeRoomsApi(table);
     setFriendsRooms(createFriendsRooms(deviceFriendsDeps({ api: () => api, makeHost: () => table.host })));
-    const app = await renderApp('/friends/join', ROUTES);
-    for (const [i, d] of [...FCODE].entries())
-      await fireEvent.changeText(screen.getByTestId(`friends-code-input-${i}`), d);
+    // In as a guest (the 1.0.4 join; its code screen is the permanent room's now).
+    const app = await renderApp('/modes', ROUTES);
+    await act(async () => {
+      await friendsRooms().joinByCode(FCODE, 'code');
+      router.push('/friends/room');
+    });
     await serve();
     await waitFor(() => expect(app.pathname()).toBe('/friends/room'));
     await serve();
@@ -315,7 +319,8 @@ describe('the friends routes', () => {
 
   it('"יציאה מהחדר" leaves the room (the seat is freed) and goes back', async () => {
     const app = await renderApp('/modes', ROUTES);
-    await fireEvent.press(screen.getByTestId('modes-friends-create'));
+    // New Game's button is the permanent room's now (rooms spec 11.1): the 1.0.4 room by its route.
+    await act(async () => router.push({ pathname: '/friends/room', params: { create: '1' } }));
     await serve();
     await waitFor(() => expect(screen.getByTestId('friends-code')).toBeOnTheScreen());
     await fireEvent.press(screen.getByRole('button', { name: 'יציאה מהחדר' }));
@@ -343,45 +348,6 @@ describe('the friends routes', () => {
     await waitFor(() => expect(screen.getByTestId('friends-code')).toBeOnTheScreen());
   });
 
-  it('"הצטרף עם קוד": six digits → POST /v1/rooms/join → the room; a wrong code is said under the boxes', async () => {
-    const app = await renderApp('/friends/join', ROUTES);
-    for (const [i, d] of [...'111111'].entries())
-      await fireEvent.changeText(screen.getByTestId(`friends-code-input-${i}`), d);
-    await serve();
-    await waitFor(() =>
-      expect(screen.getByTestId('friends-code-input-error')).toHaveTextContent(
-        `לא מצאנו חדר עם הקוד ${String.fromCharCode(0x2066)}111 111${String.fromCharCode(0x2069)}. בדוק את הספרות.`,
-      ),
-    );
-    expect(app.pathname()).toBe('/friends/join');
-
-    clipboard.getStringAsync.mockResolvedValueOnce(`קוד החדר: ${FCODE} https://x/r/${FCODE}`);
-    await fireEvent.press(screen.getByRole('button', { name: 'הדבק' }));
-    await serve();
-    await waitFor(() => expect(app.pathname()).toBe('/friends/room'));
-    expect(api.calls.map((c) => c.body)).toEqual([
-      expect.objectContaining({ code: '111111' }),
-      expect.objectContaining({ code: FCODE }),
-    ]);
-    await serve();
-    await waitFor(() => expect(screen.getByTestId('friends-code')).toHaveTextContent(ltr('123 456')));
-  });
-
-  it('a link (/room/123456) goes straight in [D88]; a room that is not there is said, with the way on', async () => {
-    const app = await renderApp(`/room/${FCODE}`, ROUTES);
-    await serve();
-    await waitFor(() => expect(app.pathname()).toBe('/friends/room'));
-    expect(api.calls).toEqual([{ kind: 'join', body: expect.objectContaining({ code: FCODE }) }]);
-    await act(async () => useGameStore.getState().clear());
-
-    await renderApp('/room/999999', ROUTES);
-    await serve();
-    await waitFor(() =>
-      expect(screen.getByText(/לא מצאנו חדר עם הקוד .*999 999.*\. בדוק את הספרות\./)).toBeOnTheScreen(),
-    );
-    expect(screen.getByRole('button', { name: 'הצטרף עם קוד' })).toBeOnTheScreen();
-  });
-
   it('back while "פותח חדר…": the late room is never entered, and what the player started meanwhile stays', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -391,7 +357,8 @@ describe('the friends routes', () => {
       return gate.then(() => answer);
     };
     const app = await renderApp('/modes', ROUTES);
-    await fireEvent.press(screen.getByTestId('modes-friends-create'));
+    // New Game's button is the permanent room's now (rooms spec 11.1): the 1.0.4 room by its route.
+    await act(async () => router.push({ pathname: '/friends/room', params: { create: '1' } }));
     await waitFor(() => expect(screen.getByTestId('friends-opening')).toBeOnTheScreen());
     await serve();
     expect(api.calls).toHaveLength(1);
@@ -404,28 +371,6 @@ describe('the friends routes', () => {
     await serve();
     expect(useGameStore.getState().online).toBeNull();
     expect(useGameStore.getState().session).toBe(practice);
-    expect(app.pathname()).toBe('/modes');
-  });
-
-  it('back while "מצטרף לחדר…" (a typed code): the late seat is never taken, nothing navigates', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const join = api.join.bind(api);
-    api.join = (request) => {
-      const answer = join(request);
-      return gate.then(() => answer);
-    };
-    const app = await renderApp('/modes', ROUTES);
-    await act(async () => router.push('/friends/join'));
-    for (const [i, d] of [...FCODE].entries())
-      await fireEvent.changeText(screen.getByTestId(`friends-code-input-${i}`), d);
-    await serve();
-    expect(api.calls).toHaveLength(1);
-    await act(async () => router.back());
-    await serve();
-    await act(async () => release());
-    await serve();
-    expect(useGameStore.getState().online).toBeNull();
     expect(app.pathname()).toBe('/modes');
   });
 
@@ -464,29 +409,6 @@ describe('the friends routes', () => {
     await serve();
     await waitFor(() => expect(app.pathname()).toBe('/game'));
     backs.mockRestore();
-  });
-
-  it('back to my room after the app was closed (?resume=1), the game started without me: "המשחק התחיל בלעדיך" [D83]; the room is forgotten', async () => {
-    rememberRoom(FCODE, 'uid-me');
-    api.refuse = new RoomsApiError('gameStarted', 409, { error: 'gameStarted', rooms: true });
-    await renderApp(`/room/${FCODE}?resume=1`, ROUTES);
-    await serve();
-    await waitFor(() => expect(screen.getByText('המשחק התחיל בלעדיך.')).toBeOnTheScreen());
-    expect(usePendingInvite.getState().room).toBeNull();
-    // A stranger's link to the same room: the stranger's words.
-    await act(async () => useGameStore.getState().clear());
-    await renderApp(`/room/${FCODE}`, ROUTES);
-    await serve();
-    await waitFor(() => expect(screen.getByText('המשחק בחדר הזה כבר התחיל.')).toBeOnTheScreen());
-  });
-
-  it('?resume=1 with no connection: the room is kept for the next start', async () => {
-    rememberRoom(FCODE, 'uid-me');
-    api.refuse = new RoomsApiError('network', 0);
-    await renderApp(`/room/${FCODE}?resume=1`, ROUTES);
-    await serve();
-    await waitFor(() => expect(screen.getByTestId('friends-failed')).toBeOnTheScreen());
-    expect(usePendingInvite.getState().room).toMatchObject({ code: FCODE });
   });
 
   it('put out by the host: "המארח הוציא אותך מהחדר", and a new room is a tap away', async () => {

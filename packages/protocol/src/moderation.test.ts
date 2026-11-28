@@ -91,6 +91,7 @@ describe('the moderation contract', () => {
       'dismissReport',
       // The stealth bot's switch (stealth-bot.md §8).
       'stealthSwitch',
+      'minAppVersion',
     ]);
     expect(ADMIN_ACTION_ERRORS).toEqual([
       'notOpen',

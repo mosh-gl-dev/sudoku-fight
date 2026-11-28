@@ -26,11 +26,7 @@ import {
   type ClientMessage,
   type CountryCode,
   devToken,
-  formatFriendCode,
-  FRIENDS_PATHS,
-  type FriendRoomTicket,
-  friendsErrorOf,
-  type FriendsRoomClosedReason,
+  formatRoomCode,
   GAME_ROOM_NAME,
   type GameRoomCreateOptions,
   type GameRoomJoinOptions,
@@ -42,11 +38,19 @@ import {
   type MatchPlayer,
   type MatchSeatReservation,
   type Me,
-  isFriendRoomTicket,
+  normalizeDevRoomCode,
   normalizeRoomCode,
   parseQueueKey,
   type QueueKey,
   type RatingEntry,
+  readRoomsProblem,
+  readRoomServerMessage,
+  readRoomTicket,
+  ROOM_SERVER_MESSAGE_TYPES,
+  ROOMS_PATHS,
+  type RoomServerMessage,
+  type RoomStateMessage,
+  type RoomTicket,
   SERVER_MESSAGE_TYPES,
   type ServerMessage,
 } from '@sudoku-fight/protocol';
@@ -74,6 +78,9 @@ import { ActionTracker, ClockSync, Pacer } from './stats';
  *   never over the server's rate limits;
  * - measures (spec §18): round trips and the clock offset from ping/pong, how long actions take to be
  *   answered, and after a drop how long it takes to reconnect and to be in sync again;
+ * - or (phase A1, docs/05-ROOMS-SPEC.md) joins a permanent room by its code as an account, as the app does:
+ *   a RoomTicket from POST /v1/rooms/code/join, the waiting room (`room`) with its reservation, "אני מוכן"
+ *   (setReady), and on the owner's start the game room (`roomGame`) with the gameTicket's reservation;
  * - makes trouble on demand: drop the connection and come back with the reconnection token, leave for good
  *   (abandonment after the grace, D32), surrender (6.6), or (ranked) never connect after "found" (a no-show);
  * - after an unplanned drop it reconnects by itself while the server holds its seat: the soft phase of a lost
@@ -150,11 +157,12 @@ export interface FakeClientOptions {
   /** …or search for a ranked game (stage 9)… */
   queue?: FakeQueueOptions;
   /**
-   * …or join a friends room (1.0.4) by its 6-digit code, as an account (`account`: its token, default
-   * dev:<id>): a ticket from POST /v1/rooms/join, then the room. Its host (the app) starts the game.
+   * …or join a permanent room (phase A1) by its code (6 letters and digits, as typed), as an account
+   * (`account`: its token, default dev:<id>): a RoomTicket from POST /v1/rooms/code/join, the waiting room,
+   * "אני מוכן", and the room's game when its owner (the app) starts it. One game, then it leaves the room.
    */
-  friends?: string;
-  /** With `code`, `create` or `friends`: play the room as an account (a rated room needs one). */
+  room?: string;
+  /** With `code`, `create` or `room`: play as an account (a rated room needs one). */
   account?: FakeAccountOptions;
   /** The bot level to play like (spec §9), default 3. */
   level?: BotLevelId;
@@ -182,6 +190,11 @@ export interface FakeClientOptions {
   verbose?: boolean;
   /** Every update from the very first (onUpdate() after connect() may miss the first `searching`). */
   onUpdate?: (update: FakeClientUpdate) => void;
+  /**
+   * Headers on every matchmaking request of the SDK (/matchmake/…), as an app from 1.2.0 sends its version
+   * (protocol appVersion.ts: X-App-Version, X-App-Platform). Default: none, like an app before it.
+   */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -341,8 +354,12 @@ export class FakeClient {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly sleepers = new Set<() => void>();
   private readonly rejectedCounts: Partial<Record<RejectReason, number>> = {};
-  /** A friends room: why the server said it closed it (`roomClosed`), if it did. */
-  private closedReason: FriendsRoomClosedReason | null = null;
+  /** A permanent room (or a game room of 1.0.4): why the server said it closed it (`roomClosed`), if it did. */
+  private closedReason: string | null = null;
+  /** A permanent room: its waiting room (`room`), its last roomState, and "אני מוכן" sent for this wait. */
+  private lobby: Room | null = null;
+  private lobbyState: RoomStateMessage | null = null;
+  private readySent = false;
   /** Ranked: the account's token and where its routes are. */
   private readonly account: { origin: string; token: string } | null;
   private readonly match: FakeMatchSummary | null;
@@ -385,7 +402,7 @@ export class FakeClient {
     this.seed = opts.seed ?? randomInt(2 ** 31);
     this.level = opts.level ?? 3;
     this.rng = createRng(this.seed);
-    this.sdk = new Client(opts.url);
+    this.sdk = opts.headers ? new Client(opts.url, { headers: opts.headers }) : new Client(opts.url);
     this.done = new Promise((resolve) => (this.resolveDone = resolve));
     if (opts.onUpdate) this.listeners.add(opts.onUpdate);
     this.account = ranked && { origin: ranked.origin, token: ranked.token };
@@ -414,9 +431,9 @@ export class FakeClient {
    * account route's error).
    */
   static async connect(opts: FakeClientOptions): Promise<FakeClient> {
-    const ways = [opts.code, opts.create, opts.queue, opts.friends].filter((w) => w !== undefined).length;
+    const ways = [opts.code, opts.create, opts.queue, opts.room].filter((w) => w !== undefined).length;
     if (ways !== 1)
-      throw new Error('Give exactly one of: a room code to join, create options, a queue, or a friends code');
+      throw new Error('Give exactly one of: a room code to join, create options, a queue, or a room code');
     if (opts.queue) {
       const origin = httpOrigin(opts.url);
       const token = opts.queue.token ?? devToken(opts.id ?? defaultFakeId(opts.name));
@@ -434,7 +451,7 @@ export class FakeClient {
       await client.search();
       return client;
     }
-    if (opts.account || opts.friends !== undefined) {
+    if (opts.account || opts.room !== undefined) {
       const account = opts.account ?? {};
       const origin = httpOrigin(opts.url);
       const token = account.token ?? devToken(opts.id ?? defaultFakeId(opts.name));
@@ -445,7 +462,7 @@ export class FakeClient {
       });
       const client = new FakeClient(opts, me.id, { origin, token, registered, me });
       client.log(`${registered ? 'registered' : 'signed in as'} ${me.displayName} (${me.id})`);
-      if (opts.friends !== undefined) await client.joinFriends();
+      if (opts.room !== undefined) await client.joinRoom();
       else await client.join();
       return client;
     }
@@ -560,7 +577,7 @@ export class FakeClient {
       } as GameRoomCreateOptions;
       room = await this.sdk.create(GAME_ROOM_NAME, options);
     } else {
-      const code = normalizeRoomCode(this.opts.code ?? '');
+      const code = normalizeDevRoomCode(this.opts.code ?? '');
       if (code === null) throw new Error(`"${this.opts.code}" is not a room code`);
       room = await this.sdk.joinById(code, this.roomJoinOptions);
     }
@@ -570,27 +587,41 @@ export class FakeClient {
     this.log(`${this.opts.create ? 'created' : 'joined'} room ${this.roomCode} as ${this.playerId}`);
   }
 
-  /** A friends room (1.0.4): a ticket for its code (POST /v1/rooms/join), then into the room with it. */
-  private async joinFriends(): Promise<void> {
-    const ticket = await this.friendsTicket();
-    const room = await this.sdk.consumeSeatReservation(ticket.reservation);
-    this.roomCode = ticket.room.code;
+  /**
+   * A permanent room (phase A1): a RoomTicket for its code (POST /v1/rooms/code/join), then its waiting room
+   * with the ticket's reservation. The ticket never carries the code: the log shows it as it was typed.
+   */
+  private async joinRoom(): Promise<void> {
+    const read = normalizeRoomCode(this.opts.room);
+    if (read.kind !== 'code')
+      throw new Error(
+        read.kind === 'oldCode'
+          ? `"${this.opts.room}" is a code of 1.0.4 (6 digits): ask for the room's new code`
+          : `"${this.opts.room}" is not a room code (6 letters and digits)`,
+      );
+    const ticket = await this.roomTicket(ROOMS_PATHS.codeJoin, { code: read.code });
+    this.roomCode = formatRoomCode(read.code);
     this.stage = 'lobby';
-    this.attach(room);
-    const { players, maxPlayers, host } = ticket.room;
+    await this.enterLobby(ticket);
+    const { members, maxMembers, owner } = ticket.room;
     this.log(
-      `joined friends room ${formatFriendCode(ticket.room.code)} (${players}/${maxPlayers}, host ${host.name}) ` +
-        `as ${this.playerId}; the host starts the game`,
+      `joined room ${this.roomCode} (${members}/${maxMembers}, owner ${owner.name}) as ${this.playerId}; ` +
+        'ready: the owner starts the game',
     );
   }
 
-  /** POST /v1/rooms/join with the account's token: a seat reservation in the friends room. */
-  private async friendsTicket(): Promise<FriendRoomTicket> {
+  /** POST a /v1/rooms entry with the account's token: a RoomTicket, or an error naming the refusal. */
+  private async roomTicket(path: string, body: object): Promise<RoomTicket> {
     const { origin, token } = this.account!;
-    const res = await fetch(origin + FRIENDS_PATHS.join, {
+    const res = await fetch(origin + path, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', connection: 'close' },
-      body: JSON.stringify({ code: this.opts.friends, ...this.declaredKinds }),
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        connection: 'close',
+        ...this.opts.headers,
+      },
+      body: JSON.stringify({ ...body, ...this.declaredKinds }),
     });
     const text = await res.text();
     let json: unknown = null;
@@ -599,8 +630,118 @@ export class FakeClient {
     } catch {
       json = null;
     }
-    if (res.ok && isFriendRoomTicket(json)) return json;
-    throw new Error(`POST ${FRIENDS_PATHS.join}: ${res.status} ${friendsErrorOf(res.status, json)}`);
+    const ticket = res.ok ? readRoomTicket(json) : null;
+    if (ticket !== null) return ticket;
+    throw new Error(`POST ${path}: ${res.status} ${readRoomsProblem(res.status, json).code}`);
+  }
+
+  /** Into the waiting room with a ticket; its messages and its end are the room's (onRoomMessage). */
+  private async enterLobby(ticket: RoomTicket): Promise<void> {
+    const lobby = await this.sdk.consumeSeatReservation(ticket.reservation);
+    this.lobby = lobby;
+    this.readySent = false;
+    // The way back is ours: POST /v1/rooms/back, as the app does.
+    lobby.reconnection.enabled = false;
+    for (const type of ROOM_SERVER_MESSAGE_TYPES)
+      lobby.onMessage(type, (payload: unknown) =>
+        this.safely(() => this.onRoomMessage(lobby, readRoomServerMessage(type, payload))),
+      );
+    lobby.onLeave((code: number) => this.safely(() => this.onLobbyLeave(lobby, code)));
+  }
+
+  private onRoomMessage(lobby: Room, m: RoomServerMessage | null): void {
+    if (lobby !== this.lobby || this.ended) return;
+    if (m === null) return this.log('the room sent a message this client cannot read');
+    switch (m.type) {
+      case 'roomState': {
+        const before = this.lobbyState;
+        this.lobbyState = m;
+        const me = m.members.find((p) => p.id === this.playerId);
+        if (
+          before === null ||
+          before.members.length !== m.members.length ||
+          before.phase !== m.phase ||
+          before.gameType !== m.gameType
+        ) {
+          const who = m.members
+            .map((p) => `${p.name}${p.role === 'owner' ? ' (owner)' : ''}${p.ready ? ' *' : ''}`)
+            .join(', ');
+          this.log(
+            `room ${this.roomCode}: ${who} (${m.members.length}/${m.maxMembers}, ${m.gameType}, ${m.phase})`,
+          );
+        }
+        // "אני מוכן": the lamp on for the next game, once per wait.
+        if (me !== undefined && !me.ready && m.phase === 'waiting' && !this.readySent && this.room === null) {
+          this.readySent = true;
+          lobby.send('setReady', { type: 'setReady', ready: true });
+        }
+        return;
+      }
+      case 'gameTicket':
+        this.log('the owner started the game: into the game room');
+        this.run(this.enterRoomGame(m.reservation));
+        return;
+      case 'commandRefused':
+        this.log(`${m.command} refused: ${m.reason}`);
+        return;
+      case 'gameFailed':
+        this.log('the game did not start; waiting at the table');
+        this.readySent = false;
+        return;
+      case 'roomClosed':
+        this.closedReason = m.reason;
+        this.log(`the room closed for me: ${m.reason}`);
+        // During its game the game goes on; at the table this is the end.
+        if (this.room === null && this.stage !== 'playing' && this.stage !== 'over')
+          this.finish('closed', `the room closed (${m.reason})`);
+        return;
+    }
+  }
+
+  /** The room's game (`roomGame`): its seat from the gameTicket; from here on it is a game like any other. */
+  private async enterRoomGame(reservation: MatchSeatReservation): Promise<void> {
+    const room = await this.sdk.consumeSeatReservation(reservation);
+    if (this.ended) {
+      void room.leave();
+      return;
+    }
+    this.attach(room);
+    this.log(`in the room's game ${room.roomId}`);
+  }
+
+  /**
+   * The waiting room's connection is gone. Put out (roomClosed), or it closed on purpose: the end, unless a
+   * game runs. Dropped: back with the latest return ticket (POST /v1/rooms/back), for half a minute.
+   */
+  private onLobbyLeave(lobby: Room, code: number): void {
+    if (lobby !== this.lobby) return;
+    this.lobby = null;
+    if (this.ended) return;
+    const inGame = this.room !== null || this.stage === 'playing' || this.stage === 'over';
+    if (this.closedReason !== null || code === CloseCode.CONSENTED) {
+      if (!inGame) this.finish('closed', `the room closed (${this.closedReason ?? code})`);
+      return;
+    }
+    const state = this.lobbyState;
+    if (state === null) return this.finish('lostConnection', `the room's connection was lost (${code})`);
+    this.log(`connection to the room lost (${code}); coming back`);
+    this.run(this.backToRoom(state.roomId, state.back));
+  }
+
+  private async backToRoom(roomId: string, back: string): Promise<void> {
+    const until = Date.now() + 30_000;
+    for (;;) {
+      try {
+        await this.enterLobby(await this.roomTicket(ROOMS_PATHS.back, { roomId, back }));
+        this.log('back in the room');
+        return;
+      } catch (error) {
+        if (this.ended) return;
+        if (Date.now() > until)
+          return this.finish('lostConnection', `could not come back: ${message(error)}`);
+        await this.sleep(1000);
+      }
+    }
   }
 
   private attach(room: Room): void {
@@ -642,12 +783,11 @@ export class FakeClient {
       this.run(this.comeBack(token, performance.now(), retryForMs));
       return;
     }
-    if (this.stage === 'lobby' && this.opts.friends !== undefined) {
-      // A friends room's lobby (and its countdown): out on purpose (`roomClosed`), or a drop whose seat the
-      // room holds (6 h before the start [D84a]): back with the token, or with a new ticket.
-      if (code === CloseCode.CONSENTED || this.closedReason !== null)
-        return this.finish('closed', `the room closed (${this.closedReason ?? code})`);
-      this.log(`connection to the friends room lost (${code}); coming back`);
+    if (this.stage === 'lobby' && this.opts.room !== undefined) {
+      // A permanent room's game before GO. Closed by the server: the game did not start (the waiting room
+      // says gameFailed, or sends a new ticket). Dropped: back with the token while the seat is held.
+      if (code === CloseCode.CONSENTED) return this.log('the game room closed before the game');
+      this.log(`connection to the room's game lost (${code}); coming back`);
       this.run(this.comeBack(token, performance.now(), DEFAULT_SOFT_GRACE_MS + DEFAULT_GRACE_MS + 1000));
       return;
     }
@@ -694,12 +834,11 @@ export class FakeClient {
       return;
     }
     if (room === null) {
+      // A permanent room's game is entered with a ticket only: its waiting room offers a new one.
+      if (this.opts.room !== undefined)
+        return this.finish('lostConnection', "could not come back to the room's game");
       try {
-        // A friends room is entered with a ticket only (its id is not its code).
-        room =
-          this.opts.friends !== undefined
-            ? await this.sdk.consumeSeatReservation((await this.friendsTicket()).reservation)
-            : await this.sdk.joinById(this.roomCode, this.roomJoinOptions);
+        room = await this.sdk.joinById(this.roomCode, this.roomJoinOptions);
         via = 'rejoin';
       } catch (error) {
         return this.finish('lostConnection', `could not come back: ${message(error)}`);
@@ -1196,6 +1335,17 @@ export class FakeClient {
     const room = this.room;
     this.room = null;
     if (room) void room.leave(true);
+    // A permanent room: "יציאה" (a guest leaves; the room goes on).
+    const lobby = this.lobby;
+    this.lobby = null;
+    if (lobby) {
+      try {
+        lobby.send('leave', { type: 'leave' });
+      } catch {
+        // closing the connection is enough
+      }
+      void lobby.leave(true);
+    }
     // Leaving matchmaking while searching cancels the search; after "found" it changes nothing [D32].
     const search = this.searchRoom;
     this.searchRoom = null;

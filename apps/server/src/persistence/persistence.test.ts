@@ -197,6 +197,9 @@ describe('a ranked game, stored (spec §19)', () => {
       endedAt: new Date(table.game.state.endedAt!),
       endReason: 'boardComplete',
       stealth: false,
+      // Not a permanent room's game (rooms spec §16.5, migration 0013).
+      roomId: null,
+      roomPublic: null,
     });
 
     // 1287 beat 1305: +17 and −17 (spec §11.2's example; K = 32, neither provisional).

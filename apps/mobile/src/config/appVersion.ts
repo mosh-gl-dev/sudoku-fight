@@ -1,5 +1,8 @@
+import { appPlatformOf } from '@sudoku-fight/protocol';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
+import type { AppIdentity } from '../net/appFetch';
 import { serverEndpoint } from './server';
 
 /**
@@ -99,4 +102,22 @@ export function appVersionInfo({
     label: process.env.EXPO_PUBLIC_SERVER_LABEL,
     host: serverEndpoint.hostname,
   });
+}
+
+let own: { version: string | null } | null = null;
+
+/**
+ * The installed app's version, read once per run. The one source for every place that says which app this is
+ * to the game server: the X-App-Version header of every request (net/appFetch.ts, rooms spec §16.3), the usage
+ * reports' `appVersion` (services/telemetry), and "הגרסה שלך" on the "update required" screen. The native
+ * version first, as the screens show it: what is installed is what a store update replaces.
+ */
+export function ownAppVersion(): string | null {
+  own ??= { version: appVersionInfo().version };
+  return own.version;
+}
+
+/** This app as the game server is told it: its version and its platform (null on one the server has no minimum for). */
+export function appIdentity(): AppIdentity {
+  return { version: ownAppVersion(), platform: appPlatformOf(Platform.OS) };
 }

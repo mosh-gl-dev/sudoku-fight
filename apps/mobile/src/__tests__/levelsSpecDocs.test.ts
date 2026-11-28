@@ -125,9 +125,11 @@ describe('01-SPEC.md', () => {
   };
   const levels = section(spec, '### 5.3', '## 6.');
 
-  it('is version 1.6 (1.1.0: 19 languages, D101–D124), after 1.5 (1.0.4, D80–D99) and 1.4 (1.0.3, D66–D79)', () => {
-    expect(header).toMatch(/גרסת המסמך: 1\.6\b/);
+  it('is version 1.7 (rooms, D133–D153), after 1.6 (1.1.0: 19 languages, D101–D124), 1.5 (1.0.4) and 1.4 (1.0.3)', () => {
+    expect(header).toMatch(/גרסת המסמך: 1\.7\b/);
+    expect(header).toContain('לפני כן 1.6');
     expect(header).toContain('לפני כן 1.5');
+    expect(header).toContain('D133–D153');
     expect(header).toContain('D101–D124');
     expect(header).toContain('D66–D79');
     expect(header).toContain('D80–D99');
@@ -153,13 +155,14 @@ describe('01-SPEC.md', () => {
     expect(spec).not.toMatch(/D64[^\n]{0,40}החלטת משה/);
   });
 
-  it('§24: the rows run D1 … D132 in order, with no gap, so D48–D65, D66–D79 and D80–D99 sit together', () => {
+  it('§24: the rows run D1 … D153 in order, with no gap, so D48–D65, D66–D79 and D80–D99 sit together', () => {
     // D100 (23.10.2026): where "צור חדר" and "הצטרף עם קוד" sit on "משחק חדש", after Moshe's device test of 1.0.4.
     // D101–D124 (24.10.2026): the 19 languages (localizationDocs.test.ts).
     // D125–D130 (30.10.2026): the UI polish (depth, ambient digits, living avatars, the new results, the pair rule)
     // and the production domain. D131 (31.10.2026): the staged practice's map as a board-game road. D132
-    // (26.11.2026): the music, and its volume in Settings.
-    expect(decisions.map((cells) => cells[0])).toEqual(Array.from({ length: 132 }, (_, i) => `D${i + 1}`));
+    // (26.11.2026): the music, and its volume in Settings. D133–D153 (27.11.2026): "update required" (stage 16) and
+    // the permanent rooms of phase A1 (roomsDocs.test.ts).
+    expect(decisions.map((cells) => cells[0])).toEqual(Array.from({ length: 153 }, (_, i) => `D${i + 1}`));
   });
 
   it.each(LEVEL_DECISIONS)('§24 %s: ✓ only where Moshe decided, ☐ where it is a default', (id) => {

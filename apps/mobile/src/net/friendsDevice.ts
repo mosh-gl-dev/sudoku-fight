@@ -10,6 +10,7 @@ import { useGameStore } from '../game/gameStore';
 import type { OnlineSession } from '../game/onlineSession';
 import { track } from '../services/analytics';
 import { crashReporter } from '../services/crashlytics';
+import { appFetch } from './appFetch';
 import {
   createFriendsRooms,
   type FriendsRooms,
@@ -35,8 +36,7 @@ import type { OnlineInfo, RemoteGameHost } from './remoteGameHost';
  * The fetch the rooms' routes go through. Under Jest (NODE_ENV 'test') there is none unless a test sets one:
  * every call is "no connection", so no test reaches for a real server by accident.
  */
-const defaultFetch = (): AccountFetch | null =>
-  process.env.NODE_ENV === 'test' ? null : (url, init) => fetch(url, init);
+const defaultFetch = (): AccountFetch | null => (process.env.NODE_ENV === 'test' ? null : appFetch);
 
 let roomsFetch: AccountFetch | null = defaultFetch();
 

@@ -1,7 +1,7 @@
 import { useAuth } from '../src/auth/authStore';
 import { announceLink, rememberInvite } from '../src/auth/pendingInvite';
 import { useToast } from '../src/components/ui/toastStore';
-import { roomLinkOf, roomPath } from '../src/config/links';
+import { OLD_LINK_PATH, oldLinkPathNow, roomLinkOf, roomPath } from '../src/config/links';
 import { useGameStore } from '../src/game/gameStore';
 import { noteFlowStart } from '../src/game/flowStack';
 import { liveFlowPathOf } from '../src/game/liveFlow';
@@ -12,13 +12,16 @@ import { track } from '../src/services/analytics';
  * Every URL the app is opened with (expo-router's NativeIntent; 1.0.4, friends-room.md §6, D87, D88): a room
  * link goes straight into its room.
  *
- * - `https://<this app's server>/r/123456` (Android App Links) or `sudokufight://room/123456` (the browser page's
+ * - `https://<this app's server>/r/K7M4QX` (Android App Links) or `sudokufight://room/K7M4QX` (the browser page's
  *   "פתח באפליקציה"): the code waits as the pending invite (auth/pendingInvite.ts) until the player can go in.
- *   - The app starting from the link: `/room/123456` (app/room/[code].tsx), which the auth gate turns into the
+ *   - The app starting from the link: `/room/K7M4QX` (app/room/[code].tsx), which the auth gate turns into the
  *     sign-in first when there is one to do (auth/redirect.ts); after it, straight back into the room.
  *   - The app already running: it stays where it is, and auth/InviteLinkPrompt.tsx goes in, or first asks when
  *     the player is in the middle of something (§6.6: a practice, a search, another room, a game).
- * - A room link that leads nowhere (another server's, a code that is not 6 digits): "הקישור לא תקין", and
+ * - A link of before the permanent room (six digits; rooms spec 3.5): "הצטרף עם קוד" with "הקישור הזה כבר לא
+ *   פעיל. בקש קישור חדש." (OLD_LINK_PATH), with no call to the server; nothing waits as an invite. While the app
+ *   runs, with a fresh `n` (oldLinkPathNow), so a "הצטרף עם קוד" already shown starts over with that line.
+ * - A room link that leads nowhere (another server's, a segment that is no code): "הקישור לא תקין", and
  *   Home when the app starts from it (a running app stays where it is: a bad link never ends a game).
  * - Anything else: as it is (expo-router's own routes; app/+not-found.tsx for the unknown).
  * - A new React root while the game store holds something under way (Android recreated the activity: display
@@ -41,6 +44,7 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     }
     const link = roomLinkOf(path);
     if (link.kind === 'other') return path;
+    if (link.kind === 'oldRoom') return initial ? OLD_LINK_PATH : oldLinkPathNow();
     if (link.kind === 'badRoom') {
       say('link.badCode');
       return initial ? '/' : null;

@@ -9,7 +9,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 /**
  * A small hash router: `#/installs?search=x&page=2`, `#/users/<id>`, `#/reports?status=all`,
  * `#/levels?days=90&chapter=3`, `#/rooms?days=7`, `#/stealth?search=x`, `#/users?kind=persona`,
- * `#/games?stealth=1`, `#/qa?page=2`, `#/qa/12?show=bugs`. The hash keeps
+ * `#/games?stealth=1`, `#/app-version`, `#/qa?page=2`, `#/qa/12?show=bugs`. The hash keeps
  * the server's job simple (one index.html under /admin), and Back / Forward / reload keep the page, its
  * search, its filter and its paging.
  */
@@ -28,6 +28,7 @@ export type Section =
   | 'games'
   | 'rooms'
   | 'stealth'
+  | 'appVersion'
   | 'reports'
   | 'audit'
   | 'screens'
@@ -61,6 +62,8 @@ export type Route =
   | { name: 'rooms'; days?: number }
   /** The stealth bot (stealth-bot.md §8): its switch, and its personas (a search and a page). */
   | { name: 'stealth'; search?: string; page?: number }
+  /** "The app is too old" (rooms spec §16.3) [R46]: the minimum app version, per platform. */
+  | { name: 'appVersion' }
   | { name: 'reports'; status?: AdminReportFilter; page?: number }
   | { name: 'audit'; page?: number }
   | { name: 'screens'; days?: number }
@@ -83,6 +86,7 @@ export function sectionOf(route: Route): Section | null {
     case 'games':
     case 'rooms':
     case 'stealth':
+    case 'appVersion':
     case 'reports':
     case 'audit':
     case 'screens':
@@ -198,6 +202,8 @@ export function parseRoute(hash: string): Route {
     }
     case 'stealth':
       return { name: 'stealth', search: query.get('search') ?? '', page };
+    case 'app-version':
+      return { name: 'appVersion' };
     case 'reports':
       return { name: 'reports', status: reportFilter(query.get('status')), page };
     case 'audit':
@@ -253,6 +259,8 @@ export function routeHref(route: Route): string {
       });
     case 'stealth':
       return withQuery('#/stealth', { search: route.search, page: page(route.page) });
+    case 'appVersion':
+      return '#/app-version';
     case 'reports':
       return withQuery('#/reports', {
         status: route.status === DEFAULT_REPORT_FILTER ? undefined : route.status,

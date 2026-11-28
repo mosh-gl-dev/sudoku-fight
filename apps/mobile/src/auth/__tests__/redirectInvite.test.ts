@@ -5,7 +5,7 @@ import { isSignInPath, pathOf, redirectFor, ROUTES } from '../redirect';
  * registration and a new name lead straight into the room; until then the link changes nothing.
  */
 
-const invite = '123456';
+const invite = 'K7M4QX';
 const ROOM = ['room', '[code]'];
 
 describe('the auth gate with a pending invite [D88]', () => {
@@ -22,14 +22,14 @@ describe('the auth gate with a pending invite [D88]', () => {
 
   it('signed in, or the registration done: straight into the room, not Home', () => {
     for (const s of [['login'], ['register', 'fighter'], ['register', 'account'], ['forgot-password']])
-      expect([s, redirectFor('ready', s, { invite })]).toEqual([s, '/room/123456']);
-    expect(redirectFor('ready', ['(auth)', 'login'], { invite })).toBe('/room/123456');
+      expect([s, redirectFor('ready', s, { invite })]).toEqual([s, '/room/K7M4QX']);
+    expect(redirectFor('ready', ['(auth)', 'login'], { invite })).toBe('/room/K7M4QX');
   });
 
   it('an admin reset the name: the new name first, then the room', () => {
     expect(redirectFor('ready', ROOM, { invite, nameReset: true })).toBe(ROUTES.chooseName);
     expect(redirectFor('ready', ['choose-name'], { invite, nameReset: true })).toBeNull();
-    expect(redirectFor('ready', ['choose-name'], { invite })).toBe('/room/123456');
+    expect(redirectFor('ready', ['choose-name'], { invite })).toBe('/room/K7M4QX');
   });
 
   it('ready anywhere else: the invite moves nobody (a link that came while playing asks first)', () => {

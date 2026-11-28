@@ -24,6 +24,8 @@ export interface LiveFlowSources {
   online: {
     readonly hasGame: boolean;
     readonly isFriends: boolean;
+    /** A permanent room's game (rooms spec 16.4א): its room's id. Its screen is the game's from the ticket on. */
+    readonly roomId?: string | null;
     getView(): { status: string };
     readonly online: { readonly status: string };
   } | null;
@@ -48,7 +50,8 @@ export function isLiveOnline(online: NonNullable<LiveFlowSources['online']>): bo
 
 export function liveFlowPathOf({ session, online, match }: LiveFlowSources): LiveFlowPath | null {
   if (online && isLiveOnline(online)) {
-    if (online.isFriends && !online.hasGame) return '/friends/room';
+    // A permanent room's game has no lobby of its own (the room's table stays in the room store): the game screen.
+    if (online.isFriends && !online.hasGame && !online.roomId) return '/friends/room';
     if (!online.hasGame && match) return '/match';
     return '/game';
   }

@@ -1,0 +1,276 @@
+{
+  "join": {
+    "title": "코드로 참여",
+    "prompt_other": "받은 {{count}}자를 입력하세요",
+    "hint": "코드에는 영문자와 숫자가 있어요 · 여섯 번째 글자 뒤에 바로 입장해요",
+    "codeLabel": "방 코드",
+    "charLabel": "{{total}}자 중 {{n}}번째",
+    "charEmpty": "비어 있음",
+    "paste": "붙여넣기",
+    "pasteHint": "코드, 링크 또는 메시지 전체",
+    "pasteNone": "붙여넣은 내용에서 코드를 찾지 못했어요.",
+    "rejected": "코드에는 {{chars}}가 없어요",
+    "submit": "방에 들어가기",
+    "joining": "방에 들어가는 중…",
+    "oldCode": "이전 버전의 코드예요. 방장에게 새 링크를 요청하세요.",
+    "oldLink": "이 링크는 더 이상 작동하지 않아요. 새 링크를 요청하세요.",
+    "keypad": "코드 키패드",
+    "backspace": "한 글자 지우기"
+  },
+  "errors": {
+    "notOpen": "이 방은 지금 열려 있지 않아요. 방장이 들어와 있을 때 다시 시도하세요.",
+    "roomFull": "방이 꽉 찼어요 ({{n}}/{{max}}).",
+    "cantJoin": "이 방에 있는 플레이어를 차단했어요.",
+    "kicked": "방장이 나를 방에서 내보냈어요.",
+    "suspended": "계정이 정지되어 지금은 방에 들어갈 수 없어요.",
+    "roomsBusy": "지금 사용자가 많아요. 몇 분 뒤에 다시 시도하세요.",
+    "tooManyRequests": "시도가 너무 많아요. {{wait}} 뒤에 다시 시도하세요.",
+    "oldCode": "이전 버전의 코드예요. 방장에게 새 링크를 요청하세요.",
+    "badRequest": "방 코드가 아니에요. 글자를 확인하세요.",
+    "network": "서버에 연결할 수 없어요. 인터넷을 확인하고 다시 시도하세요.",
+    "notAvailable": "아직 사용할 수 없어요.",
+    "appTooOld": "앱 업데이트가 필요해요.",
+    "unauthorized": "다시 로그인하세요.",
+    "notRegistered": "다시 로그인하세요.",
+    "disabled": "이 서버에서는 방을 사용할 수 없어요.",
+    "unavailable": "지금은 서버를 사용할 수 없어요. 잠시 후 다시 시도하세요.",
+    "internal": "문제가 생겼어요. 잠시 후 다시 시도하세요.",
+    "other": "지금은 이 방에 들어갈 수 없어요."
+  },
+  "wait": {
+    "seconds_other": "{{count}}초",
+    "minutes_other": "{{count}}분"
+  },
+  "visited": {
+    "title": "들어갔던 방",
+    "showAll": "모두 보기 ({{n}})",
+    "sheetFooter_other": "최대 {{count}}개. 새 방이 가장 오래된 방을 대신해요.",
+    "roomOf": "{{name}}의 방",
+    "state": {
+      "open": "열림",
+      "playing": "게임 중",
+      "full": "꽉 참",
+      "closed": "닫힘"
+    },
+    "rowLabel": "{{name}}의 방, {{state}}, {{max}}명 중 {{n}}명",
+    "rowLabelClosed": "{{name}}의 방, {{state}}",
+    "enter": "입장",
+    "enterHint": "방에 들어가요",
+    "more": "옵션",
+    "remove": "목록에서 삭제",
+    "removeHint": "삭제하면 코드나 링크로만 돌아올 수 있어요",
+    "removeShort": "삭제",
+    "removed": "방을 목록에서 삭제했어요",
+    "removeFailed": "삭제하지 못했어요. 다시 시도하세요.",
+    "closedToast": "이 방은 지금 열려 있지 않아요.",
+    "fullToast": "방이 지금 꽉 찼어요.",
+    "loading": "들어갔던 방을 불러오는 중",
+    "loadError": "불러오지 못했어요.",
+    "retry": "다시 시도"
+  },
+  "inRoom": {
+    "switchTitle": "{{name}}의 방으로 옮길까요?",
+    "switchTitleUnknown": "다른 방으로 옮길까요?",
+    "toMineTitle": "{{name}}의 방에서 나와 내 방으로 갈까요?",
+    "rankedTitle": "방에서 나와 랭크 게임을 찾을까요?",
+    "guestBody": "{{name}}의 방에 있던 내 자리는 비게 돼요.",
+    "ownerBody": "내 방이 닫혀요.",
+    "queueBody": "랭크 게임 찾기가 취소돼요.",
+    "rankedGameTitle": "랭크 게임을 하는 중이에요",
+    "rankedGameBody": "게임이 끝나면 방에 들어갈 수 있어요.",
+    "switch": "옮기기",
+    "toMine": "네, 내 방으로",
+    "ranked": "나가서 찾기",
+    "stay": "머무르기",
+    "ok": "확인"
+  },
+  "closed": {
+    "kicked": "방장이 나를 방에서 내보냈어요.",
+    "removed": "이제 방에 있지 않아요.",
+    "otherDevice": "다른 기기에서 방이 열렸어요.",
+    "ownerLeft": "방장이 방을 닫았어요.",
+    "ownerAway": "방이 닫혔어요.",
+    "serverRestart": "서버를 업데이트하는 중이에요. 방으로 돌려보내는 중…",
+    "closed": "방이 닫혔어요."
+  },
+  "entry": {
+    "entering": "방에 들어가는 중…",
+    "failedTitle": "방에 들어가지 못했어요",
+    "retry": "다시 시도",
+    "joinWithCode": "코드로 참여",
+    "home": "홈",
+    "enter": "내 방",
+    "enterHint": "내 방을 열어요",
+    "myRoom": "내 방",
+    "myRoomClosed": "닫힘 · 눌러서 열기",
+    "myRoomOpen": "열림 · {{n}}명 있음",
+    "myRoomTap": "눌러서 입장"
+  },
+  "results": {
+    "backToRoom": "방으로 돌아가기",
+    "closed": "방이 닫혔어요",
+    "kicked": "방장이 나를 방에서 내보냈어요.",
+    "myRoom": "내 방으로"
+  },
+  "settings": {
+    "bans": {
+      "banned": "차단됨",
+      "count": "{{n}}/{{max}}",
+      "empty": "방에서 차단한 사람이 없어요",
+      "explain": "코드로 들어온 사람은 방이 열려 있으면 한 번에 돌아와요. 방 차단으로 막을 수 있어요.",
+      "full_other": "차단이 {{count}}명에 도달했어요. 다른 사람을 차단하려면 하나를 해제하세요.",
+      "kicked_other": "내보냄 · {{count}}시간 남음",
+      "lift": "해제",
+      "liftHint": "{{name}}의 차단을 해제해요",
+      "loadError": "불러오지 못했어요.",
+      "loading": "차단 목록 불러오는 중",
+      "retry": "다시 시도",
+      "rowLabel": "{{name}}, {{state}}",
+      "title": "차단됨"
+    },
+    "left": {
+      "ban": "방에서 차단",
+      "empty": "방을 연 뒤로 나간 사람이 없어요",
+      "title": "이번에 왔던 사람"
+    },
+    "lift": {
+      "banBody": "코드나 링크로 다시 내 방에 들어올 수 있어요.",
+      "banKeep": "차단 유지",
+      "banLift": "차단 해제",
+      "banTitle": "{{name}}의 차단을 해제할까요?",
+      "failed": "해제하지 못했어요. 다시 시도하세요.",
+      "kickKeep": "유지",
+      "kickLift": "취소하기",
+      "kickTitle": "{{name}} 내보내기를 취소할까요?"
+    },
+    "lock": "방 잠그기",
+    "lockClosed": "방이 열려 있을 때 잠글 수 있어요",
+    "lockHint": "열거나 방이 닫힐 때까지 새로 들어올 수 없어요",
+    "subtitle": "{{name}}의 방",
+    "title": "방 설정"
+  },
+  "table": {
+    "badge": {
+      "locked": "잠김",
+      "private": "비공개",
+      "public": "공개"
+    },
+    "badgeHint": "방 설정을 열어요",
+    "banner": {
+      "closing": "방장이 나갔어요. 게임이 끝나면 방이 닫혀요.",
+      "gameFailed": "게임을 시작하지 못했어요. 다시 시도하세요.",
+      "lost": "연결이 끊겼어요. 다시 연결하는 중…",
+      "serverUpdating": "서버를 업데이트하는 중이에요. 방으로 돌아가는 중…"
+    },
+    "button": {
+      "invite": "친구 초대",
+      "ready": "준비 완료",
+      "readyNext": "다음 게임 준비",
+      "readyOn": "준비 완료 · 눌러서 취소",
+      "start": "게임 시작",
+      "startCount_other": "시작 · {{count}}명",
+      "starting": "시작하는 중…",
+      "unlock": "방 열기"
+    },
+    "card": {
+      "entering": "방에 들어가는 중…",
+      "hint": "다음 게임 고르기",
+      "label": "다음 게임: {{type}}",
+      "next": "다음 게임",
+      "ownerChooses": "방장이 골라요",
+      "running_other": "게임 중 · {{count}}명"
+    },
+    "closed": {
+      "closed": "방이 닫혔어요.",
+      "home": "홈으로",
+      "kicked": "방장이 나를 방에서 내보냈어요.",
+      "myRoom": "내 방으로",
+      "otherDevice": "다른 기기에서 방을 열었어요.",
+      "ownerAway": "방장이 돌아오지 않아 방이 닫혔어요.",
+      "ownerLeft": "방장이 방을 닫았어요.",
+      "removed": "방에서 나왔어요.",
+      "visitedLine": "다시 열리면 ‘들어갔던 방’에서 돌아갈 수 있어요."
+    },
+    "codeA11y": "방 코드: {{code}}",
+    "codeHidden": "코드는 초대받은 사람만 볼 수 있어요",
+    "codeLabel": "코드",
+    "copied": "코드를 복사했어요",
+    "copy": "코드 복사",
+    "game": {
+      "sitOut": "이번엔 안 할래요",
+      "sitOutHint": "방에 남아서 다른 사람들의 게임을 시작해요",
+      "subtitle": "모두가 모두와 · 같은 보드 · 레이팅 없음",
+      "title": "다음 게임"
+    },
+    "hint": {
+      "afterGame": "다음 게임은 이 게임이 끝나면 시작해요",
+      "allReady": "모두 준비 완료",
+      "closing": "게임이 끝날 때까지 기다리거나 나갈 수 있어요",
+      "locked": "방이 잠겼어요. 새로 들어올 수 없어요.",
+      "needPlayers_other": "시작하려면 준비된 사람이 {{count}}명 이상 필요해요",
+      "othersWait": "준비 안 된 사람은 방에서 기다려요",
+      "ownerAway": "방장이 지금 없어요",
+      "seatKept": "자리는 그대로 있어요",
+      "starting": "게임이 시작돼요",
+      "waitOwner": "방장을 기다리는 중"
+    },
+    "leave": "나가기",
+    "leaveQuestion": {
+      "confirm": "방 닫기",
+      "stay": "머무르기",
+      "title_other": "방을 닫을까요? 안에 {{count}}명이 있어요."
+    },
+    "members": "방에 {{n}}/{{max}}명",
+    "player": {
+      "afterGame": "게임이 끝나면 적용돼요",
+      "ban": "방에서 차단",
+      "banBody": "방 설정에서 차단을 해제할 때까지 {{name}}은(는) 내 방에 들어올 수 없어요.",
+      "banHint": "영구. 방 설정에서 해제해요",
+      "banTitle": "{{name}}을(를) 방에서 차단할까요?",
+      "block": "게임 전체에서 차단",
+      "blockHint": "어느 방에서도 다시 만나지 않아요",
+      "cancel": "취소",
+      "groupOwner": "방장",
+      "groupSafety": "안전",
+      "kick": "방에서 내보내기",
+      "kickBody_other": "{{count}}시간 동안 방에 돌아올 수 없어요.",
+      "kickHint_other": "{{count}}시간 동안 못 돌아와요",
+      "kickTitle": "{{name}}을(를) 방에서 내보낼까요?",
+      "report": "신고",
+      "reportHint": "팀에 전달되고 상대는 몰라요",
+      "viaCode": "링크로 들어옴",
+      "viaList": "목록에서 들어옴"
+    },
+    "refused": {
+      "banListFull_other": "차단이 {{count}}명에 도달했어요. 다른 사람을 차단하려면 하나를 해제하세요.",
+      "other": "되지 않았어요. 다시 시도하세요.",
+      "tooManyRequests": "너무 많이 눌렀어요. 잠시 후 다시 시도하세요."
+    },
+    "seat": {
+      "actions": "작업을 열어요",
+      "emptyLabel": "빈자리",
+      "emptyLockedLabel": "빈자리, 방 잠김",
+      "fromList": "목록에서 들어옴",
+      "invite": "초대",
+      "inviteHint": "공유를 열어요",
+      "label": "{{name}}, 레이팅 {{rating}}, {{status}}",
+      "me": "나",
+      "meLabel": "{{name}}(나), 레이팅 {{rating}}, {{status}}",
+      "open": "누구나 참여",
+      "readyNext": "다음 게임 준비 완료",
+      "status": {
+        "away": "지금 없음",
+        "inGame": "게임 중",
+        "inResults": "결과 화면",
+        "notReady": "준비 안 됨",
+        "owner": "방장",
+        "ready": "준비 완료"
+      }
+    },
+    "settings": "방 설정",
+    "share": "링크 공유",
+    "shareFailed": "공유를 열 수 없어요",
+    "shareMessage": "나랑 Sudoku Fight 하자! 방 코드: {{code}}\n{{link}}",
+    "title": "{{name}}의 방"
+  }
+}

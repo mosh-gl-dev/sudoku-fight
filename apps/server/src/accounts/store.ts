@@ -20,6 +20,7 @@ import { displayNameKey, installs, ratings, type User, users } from '../db/schem
 import { forgetModeration, keepSuspension, takeSuspension } from '../moderation/store';
 import { anonymizeLoggedNames } from '../persistence/records';
 import { forgetLevels } from '../progress/levels';
+import { forgetRooms } from '../roomsPermanent/store';
 
 /**
  * The accounts in the database (spec §19): users and their ratings.
@@ -263,9 +264,18 @@ export const deletedName = () => `deleted:${randomUUID()}`;
  * the anonymous row, for the admins to handle; the admins' audit entries about it stay but lose the names in
  * their details; the suspension and a pending name reset are cleared from the row, but a suspension outlives
  * the deletion as fingerprints of the sign-in (keepSuspension: a new account with it starts suspended).
+ * Permanent rooms (rooms spec §16.5, roomsPermanent/store.ts forgetRooms): the account's room goes with its bans,
+ * visit rows and sessions (its games stay in the others' history, room_id null) and its code retires; its own
+ * bans and visit rows in other rooms go. Before that, `rooms` closes its live session (`closed` to everyone in
+ * it) and takes it out of any room it sits in.
  * False when there was no live account.
  */
-export async function deleteUser(db: Db, token: VerifiedToken, now: number): Promise<boolean> {
+export async function deleteUser(
+  db: Db,
+  token: VerifiedToken,
+  now: number,
+  rooms?: { accountDeleted(userId: string): void },
+): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select({ id: users.id, suspendedAt: users.suspendedAt })
@@ -274,6 +284,7 @@ export async function deleteUser(db: Db, token: VerifiedToken, now: number): Pro
       .for('update');
     if (row === undefined) return false;
     if (row.suspendedAt !== null) await keepSuspension(tx, row.id, row.suspendedAt, token, now);
+    rooms?.accountDeleted(row.id);
     await tx
       .update(users)
       .set({
@@ -292,6 +303,7 @@ export async function deleteUser(db: Db, token: VerifiedToken, now: number): Pro
     await anonymizeLoggedNames(tx, { userId: row.id });
     await forgetModeration(tx, row.id, now);
     await forgetLevels(tx, row.id);
+    await forgetRooms(tx, row.id, now);
     return true;
   });
 }

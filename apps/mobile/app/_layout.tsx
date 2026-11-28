@@ -16,11 +16,14 @@ import { openPracticeStorage } from '../src/game/storage';
 import i18n from '../src/i18n';
 import { syncLanguageWithSystem, useLanguageLifecycle } from '../src/i18n/languageSync';
 import { installPseudoLanguages } from '../src/i18n/pseudoLanguages';
+import { silenceMusic } from '../src/music/appMusic';
 import { MusicDirector } from '../src/music/MusicDirector';
 import { startProgress } from '../src/progress';
 import { SplashOverlay } from '../src/screens/account/SplashScreen';
 import { ErrorScreen } from '../src/screens/ErrorScreen';
 import { gameRouteTransition } from '../src/screens/match/goHandoff';
+import { UpdateRequiredRoot } from '../src/screens/update/UpdateRequiredScreen';
+import { useAppUpdateGate } from '../src/screens/update/useAppUpdateGate';
 import { track } from '../src/services/analytics';
 import { useKeepScreenOn } from '../src/services/keepAwake';
 import { logFirstScreen, useAfterFirstScreen } from '../src/services/startup';
@@ -33,6 +36,7 @@ import {
 } from '../src/services/systemSplash';
 import { startTelemetry } from '../src/services/telemetry';
 import { useScreenViews } from '../src/services/telemetry/useScreenViews';
+import { deviceRoomLifecycle } from '../src/state/roomStore';
 import { color } from '../src/theme';
 import { useAppFonts } from '../src/theme/fonts';
 import { useReduceMotion } from '../src/theme/motion';
@@ -58,6 +62,13 @@ export default function RootLayout() {
   const covered = splash || systemSplashCovering;
   // A recreated activity's root on a live flow gets the screens under it back (QA cancel-after-recreate…).
   useFlowStack();
+  // Rooms spec §16.9 [R46, R54]: the game server no longer takes this version. Null (always, while no server
+  // sets a minimum): the app as it is.
+  const updateRequired = useAppUpdateGate();
+  // Its screen has no music: the director goes with the app, so the track playing is silenced here.
+  useEffect(() => {
+    if (updateRequired) silenceMusic();
+  }, [updateRequired]);
 
   // Spec §22 (open in under 2 s): the work the first screen doesn't need starts once it is up (docs/PERF.md).
   // The first screen is up once the Splash over it goes (the sign-in, and the system splash's handoff).
@@ -67,6 +78,9 @@ export default function RootLayout() {
   }, [fontsReady, covered]);
   // Spec §22: one app_open per run.
   useEffect(() => track('app_open'), []);
+  // Rooms spec §16.9: the room lives above a single game: kept from the moment the app leaves the foreground,
+  // back at once when it returns, let go on a sign-out (state/roomStore.ts).
+  useEffect(() => deviceRoomLifecycle(), []);
   // Spec §27.1: a screen_view for each screen entered (its route pattern; not the dev tools).
   useScreenViews();
   // Spec §22 (Moshe's device test, 15.10.2026): the screen stays on while the app is open, on every screen.
@@ -85,6 +99,15 @@ export default function RootLayout() {
   // The app's Reduced Motion decision for every animation, from the first render on (same place in both returns,
   // so it never remounts).
   if (!fontsReady) return <MotionPolicy />;
+  // "צריך לעדכן את האפליקציה" in place of the whole app: no screen seen or reachable (the navigator stays mounted,
+  // hidden: UpdateRequiredRoot), no room-link prompt, no toasts, no music.
+  if (updateRequired)
+    return (
+      <>
+        <MotionPolicy />
+        <UpdateRequiredRoot verdict={updateRequired} />
+      </>
+    );
   const moves = transitions(reduceMotion);
   return (
     <>

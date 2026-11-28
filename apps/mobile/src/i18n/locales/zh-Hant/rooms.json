@@ -1,0 +1,276 @@
+{
+  "join": {
+    "title": "用房間碼加入",
+    "prompt_other": "輸入你收到的 {{count}} 個字元",
+    "hint": "房間碼包含字母和數字 · 輸入第六個字元後自動進入",
+    "codeLabel": "房間碼",
+    "charLabel": "第 {{n}} 個字元，共 {{total}} 個",
+    "charEmpty": "空",
+    "paste": "貼上",
+    "pasteHint": "房間碼、連結或整則訊息",
+    "pasteNone": "貼上的內容中沒有找到房間碼。",
+    "rejected": "房間碼中沒有 {{chars}}",
+    "submit": "進入房間",
+    "joining": "正在進入房間…",
+    "oldCode": "這是舊版本的房間碼。請向房主要一個新連結。",
+    "oldLink": "這個連結已失效。請要一個新連結。",
+    "keypad": "房間碼鍵盤",
+    "backspace": "刪除一個字元"
+  },
+  "errors": {
+    "notOpen": "這個房間現在沒有開放。房主在房間裡時再試一次。",
+    "roomFull": "房間已滿（{{n}}/{{max}}）。",
+    "cantJoin": "你封鎖了這個房間裡的一位玩家。",
+    "kicked": "房主把你移出了房間。",
+    "suspended": "你的帳號已被停用，現在無法進入房間。",
+    "roomsBusy": "現在比較忙碌。請幾分鐘後再試。",
+    "tooManyRequests": "嘗試次數過多。請在 {{wait}}後再試。",
+    "oldCode": "這是舊版本的房間碼。請向房主要一個新連結。",
+    "badRequest": "這不是房間碼。請檢查字元。",
+    "network": "無法連線到伺服器。請檢查網路後再試。",
+    "notAvailable": "暫不可用。",
+    "appTooOld": "需要更新應用程式。",
+    "unauthorized": "請重新登入。",
+    "notRegistered": "請重新登入。",
+    "disabled": "此伺服器不提供房間。",
+    "unavailable": "伺服器暫時無法使用。請稍後再試。",
+    "internal": "出了點問題。請稍後再試。",
+    "other": "現在無法進入這個房間。"
+  },
+  "wait": {
+    "seconds_other": "{{count}} 秒",
+    "minutes_other": "{{count}} 分鐘"
+  },
+  "visited": {
+    "title": "我去過的房間",
+    "showAll": "查看全部（{{n}}）",
+    "sheetFooter_other": "最多 {{count}} 個房間。新房間會取代最早的。",
+    "roomOf": "{{name}} 的房間",
+    "state": {
+      "open": "開放",
+      "playing": "遊戲中",
+      "full": "已滿",
+      "closed": "已關閉"
+    },
+    "rowLabel": "{{name}} 的房間，{{state}}，{{n}}/{{max}}",
+    "rowLabelClosed": "{{name}} 的房間，{{state}}",
+    "enter": "進入",
+    "enterHint": "進入房間",
+    "more": "更多選項",
+    "remove": "從清單中移除",
+    "removeHint": "移除後只能用房間碼或連結回來",
+    "removeShort": "移除",
+    "removed": "已從清單中移除房間",
+    "removeFailed": "無法移除。請再試一次。",
+    "closedToast": "這個房間現在沒有開放。",
+    "fullToast": "房間現在已滿。",
+    "loading": "正在載入你去過的房間",
+    "loadError": "無法載入。",
+    "retry": "重試"
+  },
+  "inRoom": {
+    "switchTitle": "換到 {{name}} 的房間？",
+    "switchTitleUnknown": "換到另一個房間？",
+    "toMineTitle": "離開 {{name}} 的房間，去你自己的房間？",
+    "rankedTitle": "離開房間並尋找排名賽？",
+    "guestBody": "你在 {{name}} 房間裡的位置將被釋出。",
+    "ownerBody": "你的房間將關閉。",
+    "queueBody": "你的排名賽搜尋將被取消。",
+    "rankedGameTitle": "你正在進行排名賽",
+    "rankedGameBody": "比賽結束後就能進入房間。",
+    "switch": "換房間",
+    "toMine": "好，去我的房間",
+    "ranked": "離開並尋找",
+    "stay": "留下",
+    "ok": "知道了"
+  },
+  "closed": {
+    "kicked": "房主把你移出了房間。",
+    "removed": "你已不在房間裡。",
+    "otherDevice": "房間已在另一台裝置上開啟。",
+    "ownerLeft": "房主關閉了房間。",
+    "ownerAway": "房間已關閉。",
+    "serverRestart": "伺服器正在更新。正在帶你回到房間…",
+    "closed": "房間已關閉。"
+  },
+  "entry": {
+    "entering": "正在進入房間…",
+    "failedTitle": "你沒有進入房間",
+    "retry": "重試",
+    "joinWithCode": "用房間碼加入",
+    "home": "首頁",
+    "enter": "我的房間",
+    "enterHint": "開啟你的房間",
+    "myRoom": "我的房間",
+    "myRoomClosed": "已關閉 · 點按開啟",
+    "myRoomOpen": "開放中 · {{n}} 人在裡面",
+    "myRoomTap": "點按進入"
+  },
+  "results": {
+    "backToRoom": "回到房間",
+    "closed": "房間已關閉",
+    "kicked": "房主把你移出了房間。",
+    "myRoom": "去我的房間"
+  },
+  "settings": {
+    "bans": {
+      "banned": "已封鎖",
+      "count": "{{n}}/{{max}}",
+      "empty": "你還沒有封鎖任何人",
+      "explain": "用房間碼進來過的人，在房間開放時點一下就能回來。封鎖出房間可以阻止。",
+      "full_other": "已封鎖 {{count}} 人，達到上限。解除一個才能封鎖其他人。",
+      "kicked_other": "已移出 · 還剩 {{count}} 小時",
+      "lift": "解除",
+      "liftHint": "解除對 {{name}} 的封鎖",
+      "loadError": "載入失敗。",
+      "loading": "正在載入封鎖名單",
+      "retry": "重試",
+      "rowLabel": "{{name}}，{{state}}",
+      "title": "已封鎖"
+    },
+    "left": {
+      "ban": "封鎖出房間",
+      "empty": "房間開放後還沒有人離開",
+      "title": "這次來過的人"
+    },
+    "lift": {
+      "banBody": "對方可以再用房間碼或連結進入你的房間。",
+      "banKeep": "保持封鎖",
+      "banLift": "解除封鎖",
+      "banTitle": "解除對 {{name}} 的封鎖？",
+      "failed": "沒能解除，請再試一次。",
+      "kickKeep": "保持",
+      "kickLift": "撤銷移出",
+      "kickTitle": "撤銷移出 {{name}}？"
+    },
+    "lock": "鎖定房間",
+    "lockClosed": "房間開放時才能鎖定",
+    "lockHint": "在你開放或房間關閉之前，新的人進不來",
+    "subtitle": "{{name}} 的房間",
+    "title": "房間設定"
+  },
+  "table": {
+    "badge": {
+      "locked": "已鎖定",
+      "private": "私人",
+      "public": "公開"
+    },
+    "badgeHint": "開啟房間設定",
+    "banner": {
+      "closing": "房主已離開。遊戲結束後房間會關閉。",
+      "gameFailed": "遊戲沒能開始。請再試一次。",
+      "lost": "連線中斷，正在重新連線…",
+      "serverUpdating": "伺服器正在更新，正在帶你回到房間…"
+    },
+    "button": {
+      "invite": "邀請好友",
+      "ready": "我準備好了",
+      "readyNext": "準備下一局",
+      "readyOn": "已準備 · 點按取消",
+      "start": "開始遊戲",
+      "startCount_other": "開始 · {{count}} 人",
+      "starting": "即將開始…",
+      "unlock": "開放房間"
+    },
+    "card": {
+      "entering": "正在進入房間…",
+      "hint": "選擇下一局",
+      "label": "下一局：{{type}}",
+      "next": "下一局",
+      "ownerChooses": "由房主選擇",
+      "running_other": "遊戲進行中 · {{count}} 人"
+    },
+    "closed": {
+      "closed": "房間已關閉。",
+      "home": "回主頁",
+      "kicked": "房主把你移出了房間。",
+      "myRoom": "去我的房間",
+      "otherDevice": "房間在另一台裝置上開啟了。",
+      "ownerAway": "房主沒有回來，房間已關閉。",
+      "ownerLeft": "房主關閉了房間。",
+      "removed": "你離開了房間。",
+      "visitedLine": "房間再次開放時，可以從「我去過的房間」回來。"
+    },
+    "codeA11y": "房間碼：{{code}}",
+    "codeHidden": "只有受邀的人看得到房間碼",
+    "codeLabel": "房間碼",
+    "copied": "已複製房間碼",
+    "copy": "複製房間碼",
+    "game": {
+      "sitOut": "這局我不玩",
+      "sitOutHint": "留在房間裡，為其他人開始遊戲",
+      "subtitle": "所有人互相對戰 · 同一盤面 · 不計分",
+      "title": "下一局"
+    },
+    "hint": {
+      "afterGame": "下一局在這局結束後開始",
+      "allReady": "大家都準備好了",
+      "closing": "可以等遊戲結束，也可以離開",
+      "locked": "房間已鎖定。新的人進不來。",
+      "needPlayers_other": "至少需要 {{count}} 名已準備的玩家才能開始",
+      "othersWait": "沒準備的人在房間裡等",
+      "ownerAway": "房主暫時不在",
+      "seatKept": "你的位置保留著",
+      "starting": "遊戲即將開始",
+      "waitOwner": "正在等房主"
+    },
+    "leave": "離開",
+    "leaveQuestion": {
+      "confirm": "關閉房間",
+      "stay": "留下",
+      "title_other": "關閉房間？裡面有 {{count}} 名玩家。"
+    },
+    "members": "房間裡 {{n}}/{{max}} 人",
+    "player": {
+      "afterGame": "遊戲結束時生效",
+      "ban": "封鎖出房間",
+      "banBody": "在你於房間設定中解除封鎖之前，{{name}} 進不了你的房間。",
+      "banHint": "永久有效，可在房間設定中解除",
+      "banTitle": "把 {{name}} 封鎖出房間？",
+      "block": "全遊戲封鎖",
+      "blockHint": "你們不會在任何房間再相遇",
+      "cancel": "取消",
+      "groupOwner": "房主",
+      "groupSafety": "安全",
+      "kick": "移出房間",
+      "kickBody_other": "{{count}} 小時內不能回到房間。",
+      "kickHint_other": "{{count}} 小時內不能回來",
+      "kickTitle": "把 {{name}} 移出房間？",
+      "report": "檢舉",
+      "reportHint": "傳給團隊，對方不會知道",
+      "viaCode": "透過連結進入",
+      "viaList": "從列表進入"
+    },
+    "refused": {
+      "banListFull_other": "已封鎖 {{count}} 人，達到上限。解除一個才能封鎖其他人。",
+      "other": "沒有成功，請再試一次。",
+      "tooManyRequests": "操作太多了，請稍後再試。"
+    },
+    "seat": {
+      "actions": "開啟操作",
+      "emptyLabel": "空位",
+      "emptyLockedLabel": "空位，房間已鎖定",
+      "fromList": "從列表進入",
+      "invite": "邀請",
+      "inviteHint": "開啟分享",
+      "label": "{{name}}，積分 {{rating}}，{{status}}",
+      "me": "我",
+      "meLabel": "{{name}}（我），積分 {{rating}}，{{status}}",
+      "open": "對所有人開放",
+      "readyNext": "已準備下一局",
+      "status": {
+        "away": "暫時不在",
+        "inGame": "遊戲中",
+        "inResults": "看結果中",
+        "notReady": "未準備",
+        "owner": "房主",
+        "ready": "已準備"
+      }
+    },
+    "settings": "房間設定",
+    "share": "分享連結",
+    "shareFailed": "無法開啟分享",
+    "shareMessage": "來和我玩 Sudoku Fight！房間碼：{{code}}\n{{link}}",
+    "title": "{{name}} 的房間"
+  }
+}

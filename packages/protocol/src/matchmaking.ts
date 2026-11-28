@@ -154,6 +154,12 @@ export interface MatchmakingJoinOptions {
    * or not a list of at most MAX_DECLARED_INTERFERENCE_KINDS short strings: LEGACY_INTERFERENCE_KINDS.
    */
   interferenceKinds?: string[];
+  /**
+   * Permanent rooms (A1; rooms spec 9.7) [R18]: leave the room this account is in first ("לצאת מהחדר ולחפש
+   * משחק מדורג?"; the owner's room closes). Without it, an account in a room is refused `inRoom`
+   * (inRoomRefusalText). A server before A1 ignores it.
+   */
+  leaveRoom?: boolean;
 }
 
 /** Client → server, sent as `room.send(message.type, message)`. */
@@ -323,8 +329,33 @@ export const MATCHMAKING_ERRORS = [
    * has not ended (one ranked game at a time).
    */
   'alreadyQueued',
+  /**
+   * Permanent rooms (A1; rooms spec 9.7): this account is in a room, and the join had no `leaveRoom: true`.
+   * The text (inRoomRefusalText) says whether it owns the room and how many guests are in it, for the
+   * question; an app before A1 never meets it (a server sends it only to an account in a room).
+   */
+  'inRoom',
 ] as const;
 export type MatchmakingError = (typeof MATCHMAKING_ERRORS)[number];
+
+/** Where an `inRoom` refusal says the account is: its own room (with `guests` others in it), or a guest. */
+export interface MatchmakingInRoom {
+  role: 'owner' | 'guest';
+  guests: number;
+}
+
+/** The text of `inRoom` (after "inRoom: "). */
+export const inRoomRefusalText = (place: MatchmakingInRoom): string =>
+  `this account is in a room (${place.role}, ${place.guests} guests)`;
+
+const REFUSAL_IN_ROOM = /\((owner|guest), (\d{1,2}) guests\)\s*$/;
+
+/** The place an `inRoom` refusal names; null for any other refusal, or a text without it. */
+export function matchmakingInRoomOf(message: string): MatchmakingInRoom | null {
+  if (matchmakingErrorOf(message) !== 'inRoom') return null;
+  const m = REFUSAL_IN_ROOM.exec(message);
+  return m ? { role: m[1] as 'owner' | 'guest', guests: Number(m[2]) } : null;
+}
 
 /** The MatchmakingError at the start of a refusal's message, or null. */
 export function matchmakingErrorOf(message: string): MatchmakingError | null {

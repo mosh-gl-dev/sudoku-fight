@@ -14,7 +14,7 @@ import type { Db } from '../db';
 import type { RankedPuzzleSource } from '../puzzles/rankedSource';
 import { ratingKeyFor, ratingsAtStart } from '../ratings';
 import { GameRecorder, type RecorderLog, type RecorderTuning } from './recorder';
-import { personaIdsAmong } from './records';
+import { type GameRoomLink, personaIdsAmong } from './records';
 
 /**
  * Ranked games on the server, start to end (stage 9; spec §11, §19, §20, §21): what a game room needs from
@@ -66,8 +66,11 @@ export interface RankedGames {
    * puzzles of the type). The room checked the accounts when they joined.
    */
   createFriendsConfig(setup: RankedGameSetup): Promise<GameConfig>;
-  /** Records a friends room's game: games.mode 'friends', no rating, XP within the daily practice cap. */
-  recordFriends(config: GameConfig): GameRecorder;
+  /**
+   * Records a friends room's game: games.mode 'friends', no rating, XP within the daily practice cap. A permanent
+   * room's game (rooms spec §16.5) passes its room: games.room_id and games.room_public.
+   */
+  recordFriends(config: GameConfig, room?: GameRoomLink): GameRecorder;
 }
 
 export interface RankedGamesOptions {
@@ -152,12 +155,13 @@ export function rankedGames(options: RankedGamesOptions): RankedGames {
       };
     },
 
-    recordFriends(config) {
+    recordFriends(config, room) {
       return new GameRecorder({
         db: database,
         config,
         ratingKey: null,
         friends: true,
+        ...(room === undefined ? null : { room }),
         xpDailyCap: options.practiceXpDailyCap ?? DEFAULT_PRACTICE_XP_DAILY_CAP,
         cheat: options.cheat,
         scheduler: options.scheduler,
