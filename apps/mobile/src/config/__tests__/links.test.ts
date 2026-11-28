@@ -1,9 +1,9 @@
 import { ROOMS_APP_SCHEME, ROOMS_PATHS, roomCodeAppLink, roomCodeLink } from '@sudoku-fight/protocol';
 
-import { LINKS_UI, linkHost, OLD_LINK_PATH, ROOM_PATHS, ROOM_ROUTE, roomLinkOf, roomPath } from '../links';
+import { LINKS_UI, linkHost, ROOM_PATHS, ROOM_ROUTE, roomLinkOf, roomPath } from '../links';
 import { serverEndpoint } from '../server';
 
-/** Room links on the phone (rooms spec 3.3, 3.5; 1.0.4's D87, D88) [M11]. */
+/** Room links on the phone (rooms spec 3.3; 1.0.4's D87, D88) [M11]. */
 
 const STAGING = 'sudoku-fight-staging.fly.dev';
 
@@ -27,11 +27,7 @@ describe('the room route', () => {
   });
 
   it('the room screens, as the gate names paths', () => {
-    expect(ROOM_PATHS).toEqual(['room/[code]', 'room', 'friends/room']);
-  });
-
-  it('an old link opens "הצטרף עם קוד" with its own line', () => {
-    expect(OLD_LINK_PATH).toBe('/friends/join?old=1');
+    expect(ROOM_PATHS).toEqual(['room/[code]', 'room']);
   });
 });
 
@@ -62,9 +58,9 @@ describe('roomLinkOf: what a URL the app was opened with says', () => {
     expect(roomLinkOf('/room/K7M4QX', STAGING)).toEqual({ kind: 'room', code: 'K7M4QX' });
   });
 
-  it('M11: a link of before the permanent room (six digits): oldRoom, never a call', () => {
-    expect(roomLinkOf(`https://${STAGING}/r/123456`, STAGING)).toEqual({ kind: 'oldRoom' });
-    expect(roomLinkOf(`${ROOMS_APP_SCHEME}://room/654321`, STAGING)).toEqual({ kind: 'oldRoom' });
+  it('M11′: six digits (a 1.0.4 link) are a bad link like any segment that is no code (D167), never a call', () => {
+    expect(roomLinkOf(`https://${STAGING}/r/123456`, STAGING)).toEqual({ kind: 'badRoom' });
+    expect(roomLinkOf(`${ROOMS_APP_SCHEME}://room/654321`, STAGING)).toEqual({ kind: 'badRoom' });
   });
 
   it("another server's room link, or a segment that is no code: a bad room link (Home)", () => {

@@ -17,8 +17,6 @@
     "rejected": "لا توجد في الرموز {{chars}}",
     "submit": "ادخل الغرفة",
     "joining": "جارٍ دخول الغرفة…",
-    "oldCode": "هذا رمز من إصدار سابق. اطلب من صاحب الغرفة رابطًا جديدًا.",
-    "oldLink": "هذا الرابط لم يعد يعمل. اطلب رابطًا جديدًا.",
     "keypad": "لوحة الرمز",
     "backspace": "احذف حرفًا"
   },
@@ -30,7 +28,6 @@
     "suspended": "حسابك موقوف، لذلك لا يمكنك دخول الغرف الآن.",
     "roomsBusy": "هناك ضغط الآن. حاول مجددًا بعد بضع دقائق.",
     "tooManyRequests": "محاولات كثيرة جدًا. حاول مجددًا بعد {{wait}}.",
-    "oldCode": "هذا رمز من إصدار سابق. اطلب من صاحب الغرفة رابطًا جديدًا.",
     "badRequest": "هذا ليس رمز غرفة. تحقق من الأحرف.",
     "network": "لا يوجد اتصال بالخادم. تحقق من الإنترنت وحاول مجددًا.",
     "notAvailable": "هذا غير متاح بعد.",
@@ -126,11 +123,26 @@
     "myRoomOpen": "مفتوحة · {{n}} بالداخل",
     "myRoomTap": "انقر للدخول"
   },
+  "tagline": {
+    "none": "بلا",
+    "everyoneWelcome": "الجميع مرحَّب بهم",
+    "serious": "لعب بجدّية",
+    "forFun": "للمتعة فقط",
+    "beginners": "للمبتدئين",
+    "fastOnly": "ألعاب سريعة فقط",
+    "quiet": "بلا دردشة"
+  },
   "results": {
     "backToRoom": "العودة إلى الغرفة",
     "closed": "أُغلقت الغرفة",
     "kicked": "أخرجك صاحب الغرفة من الغرفة.",
     "myRoom": "إلى غرفتي"
+  },
+  "a11y": {
+    "ready": "{{name}}: جاهز",
+    "notReady": "{{name}}: غير جاهز",
+    "locked": "الغرفة مقفلة",
+    "unlocked": "الغرفة مفتوحة"
   },
   "settings": {
     "bans": {
@@ -156,7 +168,9 @@
       "loading": "جارٍ تحميل المحظورين",
       "retry": "حاول مجددًا",
       "rowLabel": "{{name}}، {{state}}",
-      "title": "المحظورون"
+      "title": "المحظورون",
+      "row": "المحظورون · {{n}}",
+      "rowHint": "ومن أُخرج من الغرفة لمدة محدودة"
     },
     "left": {
       "ban": "حظر من الغرفة",
@@ -175,6 +189,45 @@
     },
     "lock": "اقفل الغرفة",
     "lockClosed": "يمكن القفل حين تكون الغرفة مفتوحة",
+    "loading": "جارٍ تحميل إعدادات الغرفة",
+    "loadError": "تعذّر التحميل.",
+    "retry": "حاول مجددًا",
+    "tagline": {
+      "title": "طابع الغرفة",
+      "sheetTitle": "طابع الغرفة",
+      "failed": "تعذّر حفظ الطابع. حاول مجددًا."
+    },
+    "code": {
+      "title": "رمز الغرفة",
+      "rotate": "غيّر الرمز",
+      "left_zero": "لم يبقَ أي تغيير خلال $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_one": "بقي تغيير واحد خلال $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_two": "بقي تغييران خلال $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_few": "بقيت {{count}} تغييرات خلال $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_many": "بقي {{count}} تغييرًا خلال $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "بقي {{count}} تغيير خلال $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_zero": "{{count}} يوم القادمة",
+      "nextDays_one": "اليوم القادم",
+      "nextDays_two": "اليومين القادمين",
+      "nextDays_few": "{{count}} أيام القادمة",
+      "nextDays_many": "{{count}} يومًا القادمة",
+      "nextDays_other": "{{count}} يوم القادمة",
+      "nextIn_zero": "يمكنك التغيير مجددًا بعد {{count}} يوم",
+      "nextIn_one": "يمكنك التغيير مجددًا بعد يوم",
+      "nextIn_two": "يمكنك التغيير مجددًا بعد يومين",
+      "nextIn_few": "يمكنك التغيير مجددًا بعد {{count}} أيام",
+      "nextIn_many": "يمكنك التغيير مجددًا بعد {{count}} يومًا",
+      "nextIn_other": "يمكنك التغيير مجددًا بعد {{count}} يوم",
+      "confirm": {
+        "title": "أتريد تغيير رمز الغرفة؟",
+        "body": "يتوقف الرمز والرابط القديمان عن العمل فورًا. من في الغرفة الآن يبقى فيها، لكنه لن يحصل على الرمز الجديد.",
+        "confirm": "غيّر الرمز",
+        "cancel": "إلغاء"
+      },
+      "done": "تغيّر الرمز. الرمز والرابط القديمان لم يعودا يعملان.",
+      "failed": "تعذّر تغيير الرمز. حاول مجددًا.",
+      "cap": "لم يبقَ أي تغيير للرمز حاليًا."
+    },
     "lockHint": "لا يدخل أحد جديد حتى تفتحها أو تُغلق الغرفة",
     "subtitle": "غرفة {{name}}",
     "title": "إعدادات الغرفة"
@@ -271,6 +324,8 @@
       "title_other": "إغلاق الغرفة؟ في الداخل {{count}} لاعبًا."
     },
     "members": "{{n}} من {{max}} في الغرفة",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "يسري بنهاية اللعبة",
       "ban": "حظر من الغرفة",
@@ -335,6 +390,10 @@
     "settings": "إعدادات الغرفة",
     "share": "مشاركة الرابط",
     "shareFailed": "تعذّر فتح المشاركة",
+    "plate": {
+      "codeRotated": "تغيّر الرمز",
+      "codeRotatedA11y": "تغيّر رمز الغرفة. اطلب الرمز الجديد من صاحب الغرفة."
+    },
     "shareMessage": "تعال العب معي ⁦Sudoku Fight⁩! رمز الغرفة: {{code}}\n{{link}}",
     "title": "غرفة {{name}}"
   }

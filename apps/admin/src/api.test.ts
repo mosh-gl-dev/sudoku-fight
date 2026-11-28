@@ -253,3 +253,33 @@ describe('api client', () => {
     expect(queryString({})).toBe('');
   });
 });
+
+describe('the rooms (A2)', () => {
+  it('reads a room by its owner, and posts "close" and "private" as JSON {} to their paths, ids escaped', async () => {
+    const ok = { body: {} };
+    const server = fakeServer({
+      'GET /rooms/owner/u%2F1': ok,
+      'POST /rooms/r%2F1/close': ok,
+      'POST /rooms/r-2/private': ok,
+    });
+    const api = createApi({ fetch: server.fetch });
+    await api.roomOfOwner('u/1');
+    await api.closeRoom('r/1');
+    await api.makeRoomPrivate('r-2');
+    expect(server.requests.map((r) => [r.method, r.url, r.body])).toEqual([
+      ['GET', '/admin/api/rooms/owner/u%2F1', undefined],
+      ['POST', '/admin/api/rooms/r%2F1/close', {}],
+      ['POST', '/admin/api/rooms/r-2/private', {}],
+    ]);
+  });
+
+  it('names the refusals: googleRequired (403), notFound (404)', async () => {
+    const server = fakeServer({
+      'POST /rooms/r-1/close': { status: 403, body: { error: 'googleRequired' } },
+      'POST /rooms/r-1/private': { status: 404, body: { error: 'notFound' } },
+    });
+    const api = createApi({ fetch: server.fetch });
+    await expect(api.closeRoom('r-1')).rejects.toMatchObject({ code: 'googleRequired', status: 403 });
+    await expect(api.makeRoomPrivate('r-1')).rejects.toMatchObject({ code: 'notFound', status: 404 });
+  });
+});

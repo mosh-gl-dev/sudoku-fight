@@ -104,7 +104,7 @@ describe('liveOnlineGame', () => {
         hasGame,
         getView: () => ({ status: view }),
         online: { status: 'closed', closeReason },
-        request: { kind: 'friends' },
+        request: { kind: 'room' },
         queueKey: null,
       });
     expect(closed('lostConnection')).toBe(true);
@@ -123,13 +123,13 @@ describe('liveOnlineGame', () => {
   it('before the board: a ranked match that was found, a ranked game joined again, a room whose host started', () => {
     expect(of({ hasGame: false, request: { kind: 'match' } })).toBe(true);
     expect(of({ hasGame: false, request: { kind: 'join' }, queueKey: 'normal-2p' })).toBe(true);
-    expect(
-      of({ hasGame: false, request: { kind: 'friends' }, online: { status: 'live', startsAt: 5 } }),
-    ).toBe(true);
+    expect(of({ hasGame: false, request: { kind: 'room' }, online: { status: 'live', startsAt: 5 } })).toBe(
+      true,
+    );
   });
 
-  it('a friends room before its start, and a private room’s lobby: no (the screen may take their place)', () => {
-    expect(of({ hasGame: false, request: { kind: 'friends' } })).toBe(false);
+  it('a room’s game before its count, and a private room’s lobby: no (the screen may take their place)', () => {
+    expect(of({ hasGame: false, request: { kind: 'room' } })).toBe(false);
     expect(of({ hasGame: false, request: { kind: 'create' } })).toBe(false);
     expect(of({ hasGame: false, request: { kind: 'join' } })).toBe(false);
   });
@@ -261,7 +261,7 @@ describe('the checks', () => {
 describe('when the screen comes up', () => {
   it('whatever was going on is closed, the keyboard goes, and the music is told to be silent', async () => {
     const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
-    const lobby = session({ hasGame: false, request: { kind: 'friends' } });
+    const lobby = session({ hasGame: false, request: { kind: 'room' } });
     useGameStore.setState({ online: lobby.fake as never });
     const { result } = await renderHook(() => useAppUpdateGate());
     await act(flush);

@@ -110,10 +110,19 @@ describe('01-SPEC.md', () => {
     // Each 1.0.4 decision it replaced, by name.
     for (const id of ['D80a', 'D83', 'D84a', 'D84b', 'D85a', 'D86', 'D87', 'D100'])
       expect({ id, named: history.includes(id) }).toEqual({ id, named: true });
+    // A FRIENDS_UI value quoted is the app's; the 1.0.4 room's own settings (gone with it in stage 18, D167) are
+    // quoted only in its history: the rows D80–D89 of §24.
     const quoted = [...spec.matchAll(/`FRIENDS_UI\.(\w+) = '?(\w+)'?`/g)];
     expect(quoted.length).toBeGreaterThan(0);
-    for (const [, key, value] of quoted)
-      expect({ key, value }).toEqual({ key, value: String(FRIENDS_UI[key as keyof typeof FRIENDS_UI]) });
+    const historyRows = rows
+      .filter((cells) => /^D8\d$/.test(cells[0] ?? ''))
+      .map((cells) => cells.join('|'))
+      .join('\n');
+    for (const [whole, key, value] of quoted) {
+      if (key! in FRIENDS_UI)
+        expect({ key, value }).toEqual({ key, value: String(FRIENDS_UI[key as keyof typeof FRIENDS_UI]) });
+      else expect({ key, inHistory: historyRows.includes(whole) }).toEqual({ key, inHistory: true });
+    }
     // The server's FRIENDS_RULES went with the 1.0.4 room (apps/server/src/friends/options.ts): §5.4 quotes it no more.
     expect(rooms).not.toMatch(/`FRIENDS_RULES\./);
   });
@@ -284,32 +293,21 @@ describe('FRIENDS-DEVICE-CHECKS.md', () => {
     expect(top).toContain('[`ROOMS-DEVICE-CHECKS.md`](ROOMS-DEVICE-CHECKS.md)');
     expect(top).toContain('**הוחלף**');
   });
+
+  it('[D6] is a historical document since stage 18 (D167): its first note says so', () => {
+    const firstNote = doc.split('\n').find((line) => line.startsWith('> '));
+    expect(firstNote).toContain('**מסמך היסטורי (1.0.4). לא בשימוש.**');
+  });
 });
 
 describe('QA-CHECKLIST.md', () => {
   const qa = read('QA-CHECKLIST.md');
 
-  it('the friends section: every row has its 8 columns and a route, and the two boards are named', () => {
-    const rows = tableRows(section(qa, '## משחק עם חברים', '## ')).filter((cells) => cells[0] !== 'מסך');
-    expect(rows.length).toBeGreaterThanOrEqual(10);
-    for (const cells of rows) {
-      expect({ row: cells[0], cols: cells.length }).toEqual({ row: cells[0], cols: 8 });
-      expect({
-        row: cells[0],
-        route: /`(\/|https:)/.test(cells[2] ?? '') || (cells[2] ?? '').includes('`+not-found`'),
-      }).toEqual({
-        row: cells[0],
-        route: true,
-      });
-    }
-    for (const board of ['Friends-Room', 'Friends-Join'])
-      expect({
-        board,
-        named: rows.some((cells) => (cells[1] ?? '').split(/[\s,()]+/).includes(board)),
-      }).toEqual({
-        board,
-        named: true,
-      });
+  it('[D6] the 1.0.4 section says the room is gone (D167), and lists no screen to check', () => {
+    const friends = section(qa, '## משחק עם חברים', '## ');
+    expect(friends.split('\n')[1]).toBe('## משחק עם חברים (1.0.4): נמחק');
+    expect(friends).toContain('D167');
+    expect(tableRows(friends)).toEqual([]);
   });
 
   it('the stealth bot: its staging checks run only after Moshe says "להדליק"', () => {

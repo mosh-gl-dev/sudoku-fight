@@ -3,14 +3,17 @@
 import 'react-native-reanimated';
 import { type Href, router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Share, Text } from 'react-native';
 
 import RoomTableRoute from '../../../../app/room/index';
+import RoomBansRoute from '../../../../app/room/bans';
 import RoomSettingsRoute from '../../../../app/room/settings';
+import { ROOMS_UI } from '../../../config/rooms';
 import { useGameStore } from '../../../game/gameStore';
 import i18n from '../../../i18n';
 import { friendsRoomSceneOf } from '../../../music/musicModel';
 import { useMusicScenes } from '../../../music/musicScene';
+import { track } from '../../../services/analytics';
 import {
   DANA_ID,
   FakeRoomsServer,
@@ -21,6 +24,7 @@ import {
   reservationOf,
 } from '../../../net/testing/fakeRooms';
 import { setRoomStoreHost, useRoomStore } from '../../../state/roomStore';
+import { useScreenAwake } from '../../../state/screenAwake';
 import { useSettings } from '../../../state/settings';
 
 jest.mock('react-native-reanimated', () => jest.requireActual('react-native-reanimated'));
@@ -43,6 +47,7 @@ const ROUTES = {
   modes: () => <Text testID="stub-modes">modes</Text>,
   'room/index': RoomTableRoute,
   'room/settings': RoomSettingsRoute,
+  'room/bans': RoomBansRoute,
   game: () => <Text testID="stub-game">game</Text>,
 };
 
@@ -102,6 +107,7 @@ beforeEach(async () => {
   setRoomStoreHost(() => fakeRoomHost(rooms, { clock: { now: Date.now() } }).host);
   useRoomStore.getState().reset();
   useMusicScenes.setState({ claims: {} });
+  useScreenAwake.setState({ roomIdle: false });
   // The room's game is the game store's (its own tests); here only that it was asked for.
   useGameStore.setState({ startOnline: jest.fn() } as never);
 });
@@ -191,8 +197,8 @@ describe('"כנס לחדר" (rooms spec 11.1)', () => {
   });
 });
 
-describe('M6 room settings over the live table', () => {
-  it('"חסומים" is read once, not again on every roomState (GET bans shares a small limit with "בטל")', async () => {
+describe('M17, M18 the settings and "חסומים" over the live table', () => {
+  it('my room and "חסומים" are read once, not again on every roomState (GET bans shares a small limit with "בטל")', async () => {
     const app = await open();
     await myRoomState();
     await act(async () => router.push('/room/settings' as Href));
@@ -210,10 +216,57 @@ describe('M6 room settings over the live table', () => {
     });
     await act(async () => flush(10));
     expect(rooms.calls.filter((c) => c.route === 'bans')).toHaveLength(1);
+    expect(rooms.calls.filter((c) => c.route === 'mine')).toHaveLength(1);
+    expect(screen.getByTestId('room-settings-bans-value')).toHaveTextContent('⁦0⁩');
+  });
+
+  it('"חסומים · N" opens the bans screen with the list just read (no read); a new guest in "היו כאן" reads it again', async () => {
+    rooms.bansValue = [
+      { playerId: 'troll', name: 'Troll', avatarId: 'av00', kind: 'ban', until: null, createdAt: 1 },
+    ];
+    const app = await open();
+    await myRoomState();
+    await act(async () => router.push('/room/settings' as Href));
+    await act(async () => flush(10));
+    expect(screen.getByTestId('room-settings-bans-value')).toHaveTextContent('⁦1⁩');
+    await act(async () => fireEvent.press(screen.getByTestId('room-settings-bans')));
+    await act(async () => flush(10));
+    expect(app.pathname()).toBe('/room/bans');
+    expect(screen.getByTestId('room-bans-ban-troll')).toBeTruthy();
+    expect(rooms.calls.filter((c) => c.route === 'bans')).toHaveLength(1);
     // Someone new in "היו כאן במפגש הזה" (banned from there or at the table): read again, once.
     await myRoomState({ left: [{ id: 'kofi', name: 'Kofi', avatarId: 'av00' }] });
     await act(async () => flush(10));
     expect(rooms.calls.filter((c) => c.route === 'bans')).toHaveLength(2);
+  });
+});
+
+describe('M19 the route’s idle clock (5.5 [R41], D162)', () => {
+  const idle = () => useScreenAwake.getState().roomIdle;
+  const pass = async (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+      await flush(5);
+    });
+
+  it('a waiting table with nothing happening for 20 minutes lets the phone sleep; a touch on it wakes it', async () => {
+    await open();
+    await myRoomState();
+    await waitFor(() => expect(screen.getByTestId('room-title')).toHaveTextContent('החדר של ⁨Me⁩'));
+    await pass(ROOMS_UI.keepAwakeIdleMs - 1_000);
+    expect(idle()).toBe(false);
+    await pass(2_000);
+    expect(idle()).toBe(true);
+    // Any touch on the table (seen as it starts): kept on again, and the 20 minutes start again.
+    await act(async () => {
+      screen.getByTestId('room-table').props.onStartShouldSetResponderCapture();
+      await flush(5);
+    });
+    expect(idle()).toBe(false);
+    await pass(ROOMS_UI.keepAwakeIdleMs - 1_000);
+    expect(idle()).toBe(false);
+    await pass(2_000);
+    expect(idle()).toBe(true);
   });
 });
 
@@ -232,6 +285,23 @@ describe('M15 the room’s music', () => {
       expect(useMusicScenes.getState().claims['/room']?.scene).toEqual(friendsRoomSceneOf('countdown')),
     );
     expect(friendsRoomSceneOf('countdown')).not.toEqual(friendsRoomSceneOf('waiting'));
+  });
+});
+
+describe('"שתף" (D168: friends_invite_share keeps its 1.0.4 name)', () => {
+  it('opens the share sheet with the link, and sends friends_invite_share {by}, never the code', async () => {
+    const shared = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    jest.mocked(track).mockClear();
+    await open();
+    await myRoomState();
+    await waitFor(() => expect(screen.getByTestId('room-share')).toBeTruthy());
+    await act(async () => fireEvent.press(screen.getByTestId('room-share')));
+    expect(shared).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(shared.mock.calls[0])).toContain('/r/K7M4QX');
+    const sent = jest.mocked(track).mock.calls.filter(([name]) => name === 'friends_invite_share');
+    expect(sent).toEqual([['friends_invite_share', { by: 'host' }]]);
+    expect(JSON.stringify(sent)).not.toContain('K7M4QX');
+    shared.mockRestore();
   });
 });
 

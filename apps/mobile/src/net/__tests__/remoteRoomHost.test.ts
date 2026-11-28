@@ -7,6 +7,7 @@ import {
   fakeRoomHost,
   flush,
   ME_ID,
+  myRoomOf,
   OTHER_ROOM_ID,
   reservationOf,
   ROOM_CODE,
@@ -81,14 +82,14 @@ describe('M1 RemoteRoomHost: entering', () => {
     expect(server.calls.map((c) => (c.body as { code: string }).code)).toEqual(['K7M4QX', 'C5D8G2']);
   });
 
-  it('six digits: oldCode with no call; not a code: badRequest with no call (3.5)', async () => {
+  it('not a code, six digits included (D167): badRequest with no call', async () => {
     const { server, host, track } = setup();
-    expect(await host.joinByCode('123456')).toEqual({ ok: false, problem: { code: 'oldCode' } });
+    expect(await host.joinByCode('123456')).toEqual({ ok: false, problem: { code: 'badRequest' } });
     expect(await host.joinByCode('CDFGHJ')).toEqual({ ok: false, problem: { code: 'badRequest' } });
     expect(await host.joinByCode('K0M4QX')).toEqual({ ok: false, problem: { code: 'badRequest' } });
     expect(server.calls).toEqual([]);
     expect(tracked(track, 'room_enter')).toEqual([
-      { via: 'code', result: 'oldCode' },
+      { via: 'code', result: 'badRequest' },
       { via: 'code', result: 'badRequest' },
       { via: 'code', result: 'badRequest' },
     ]);
@@ -417,5 +418,64 @@ describe('M1 RemoteRoomHost: the lists', () => {
       ok: false,
       problem: { code: 'tooManyRequests', retryAfterSec: 30 },
     });
+  });
+});
+
+describe('M20 RemoteRoomHost: the settings of my room (A2); M22 their analytics', () => {
+  it('setTagline: PATCH mine; room_settings with the id, or none', async () => {
+    const { server, host, track } = setup();
+    server.myRoomValue = myRoomOf();
+    const out = await host.setTagline('forFun');
+    expect(out).toEqual({ ok: true, value: myRoomOf({ tagline: 'forFun' }) });
+    await host.setTagline(null);
+    expect(server.calls).toEqual([
+      { route: 'patchMine', body: { tagline: 'forFun' } },
+      { route: 'patchMine', body: { tagline: null } },
+    ]);
+    expect(tracked(track, 'room_settings')).toEqual([{ tagline: 'forFun' }, { tagline: 'none' }]);
+  });
+
+  it('rotateCode: POST mine/code; room_code_rotate with the rotations left, never the code', async () => {
+    const { server, host, track } = setup();
+    server.myRoomValue = myRoomOf();
+    const out = await host.rotateCode();
+    expect(out.ok && out.value.code).not.toBe(ROOM_CODE);
+    expect(out.ok && out.value.rotations.left).toBe(2);
+    expect(server.calls).toEqual([{ route: 'rotateCode' }]);
+    expect(tracked(track, 'room_code_rotate')).toEqual([{ left: 2 }]);
+    for (const [, props] of track.mock.calls) {
+      const json = JSON.stringify(props);
+      expect(json).not.toContain(ROOM_CODE);
+      expect(json).not.toContain(out.ok ? out.value.code : '-');
+      expect(json).not.toContain(ROOM_ID);
+    }
+  });
+
+  it('a refusal (the cap) comes back whole, and nothing is tracked', async () => {
+    const { server, host, track } = setup();
+    server.refuse('rotateCode', { code: 'tooManyRequests', cap: 'codeRotations', retryAfterSec: 3600 });
+    server.refuse('patchMine', { code: 'notOpen' });
+    expect(await host.rotateCode()).toEqual({
+      ok: false,
+      problem: { code: 'tooManyRequests', cap: 'codeRotations', retryAfterSec: 3600 },
+    });
+    expect(await host.setTagline('quiet')).toEqual({ ok: false, problem: { code: 'notOpen' } });
+    expect(tracked(track, 'room_code_rotate')).toEqual([]);
+    expect(tracked(track, 'room_settings')).toEqual([]);
+  });
+
+  it('gameBack: room_game_back with whole seconds since the game ended (never below 0)', () => {
+    const { host, track } = setup();
+    host.gameBack(12_400);
+    host.gameBack(-50);
+    expect(tracked(track, 'room_game_back')).toEqual([{ sec: 12 }, { sec: 0 }]);
+  });
+
+  it('nobody signed in: unauthorized, no call', async () => {
+    const server = new FakeRoomsServer();
+    const { host } = fakeRoomHost(server, { http: () => null });
+    expect(await host.rotateCode()).toEqual({ ok: false, problem: { code: 'unauthorized' } });
+    expect(await host.setTagline('quiet')).toEqual({ ok: false, problem: { code: 'unauthorized' } });
+    expect(server.calls).toEqual([]);
   });
 });

@@ -2,11 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import {
-  ROOM_CLOSED_TELEMETRY_EVENTS,
-  ROOM_EVENT_NAMES,
-  TELEMETRY_EVENT_NAMES,
-} from '@sudoku-fight/protocol';
+import { ROOM_EVENT_NAMES, TELEMETRY_EVENT_NAMES } from '@sudoku-fight/protocol';
 
 import { ConfigError, loadConfig } from '../config';
 import { createTestDb, fakeClock, startHttp, type TestDb, type TestHttp, testConfig } from '../testing';
@@ -109,7 +105,7 @@ describe('the legal texts', () => {
     }
   });
 
-  it('count the events in the App Store answers as the app has them (docs/store/APP-PRIVACY.md: 34)', () => {
+  it('count the events in the App Store answers as the app has them (docs/store/APP-PRIVACY.md: 36)', () => {
     const doc = readFileSync(
       path.join(__dirname, '..', '..', '..', '..', 'docs', 'store', 'APP-PRIVACY.md'),
       'utf8',
@@ -117,14 +113,23 @@ describe('the legal texts', () => {
     const counts = [...doc.matchAll(/(\d+) אירועים/g)].map((m) => Number(m[1]));
     expect(counts).toEqual([TELEMETRY_EVENT_NAMES.length]);
     // 26 until 1.2.0 added `app_update_required` [R46]; 34 since phase A1 closed four friends_room_* events and
-    // added the eleven of the permanent rooms (rooms spec §18.1).
-    expect(TELEMETRY_EVENT_NAMES.length).toBe(34);
+    // added the eleven of the permanent rooms (rooms spec §18.1); 36 since A2 added room_settings and
+    // room_code_rotate.
+    expect(TELEMETRY_EVENT_NAMES.length).toBe(36);
   });
 
-  it('[S29] the permanent rooms (A1): their eleven events in the table of every language, and none of the 1.0.4 room ones', () => {
+  it('[S29][S42] the permanent rooms (A1, A2): their thirteen events in the table of every language, and none of the 1.0.4 room ones', () => {
     expect(EVENT_DETAILS.room_enter.en[0]).toBe('An attempt to enter a room');
     expect(EVENT_DETAILS.room_kick.he[1]).toBe('הוצאה או חסימה, ומאיפה (לא את מי)');
-    for (const name of ROOM_CLOSED_TELEMETRY_EVENTS) expect(Object.keys(EVENT_DETAILS)).not.toContain(name);
+    expect(EVENT_DETAILS.room_settings.he).toEqual([
+      'בעל החדר משנה את הגדרות החדר',
+      'סגנון החדר שנבחר (או בלי)',
+    ]);
+    expect(EVENT_DETAILS.room_code_rotate.en[1]).toBe(
+      'How many changes are left in the 30 days (not the code)',
+    );
+    expect(ROOM_EVENT_NAMES).toEqual(expect.arrayContaining(['room_settings', 'room_code_rotate']));
+    expect(Object.keys(EVENT_DETAILS).filter((name) => name.startsWith('friends_room_'))).toEqual([]);
     for (const name of ROOM_EVENT_NAMES) {
       const seen = new Set<string>();
       for (const lang of LEGAL_LANGS) {

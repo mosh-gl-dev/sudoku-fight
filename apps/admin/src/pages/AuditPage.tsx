@@ -5,7 +5,7 @@ import { type Column, DataTable } from '../components/DataTable';
 import { Actor } from '../components/moderation';
 import { AsyncView, DateTime, Empty, Ltr, PageHeader, Pager } from '../components/ui';
 import { useApi, useAsync } from '../data';
-import { shortId } from '../format';
+import { formatNumber, shortId } from '../format';
 import { Rich, useI18n } from '../i18n';
 import { navigate, routeHref } from '../router';
 
@@ -79,10 +79,11 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
  * resetName: "from X to Y" (gone once the account is deleted; a persona's says it got a new invented name); a
  * closed report: its reason; a suspension the server carried to a new account of a deleted suspended one's
  * sign-in: that account, linked; the stealth bot's switch: on or off; the minimum app version: the platform,
- * and from which version to which (or "no minimum").
+ * and from which version to which (or "no minimum"); a room closed (rooms A2): at once or at the end of its game,
+ * and how many were in it; a room made private: what it was. Never a room's code.
  */
 function AuditDetails({ entry }: { entry: AdminAuditEntry }) {
-  const { t, label } = useI18n();
+  const { t, label, lang } = useI18n();
   const none: ReactNode = <span className="muted">{t('common.none')}</span>;
   switch (entry.action) {
     case 'resetName': {
@@ -135,6 +136,22 @@ function AuditDetails({ entry }: { entry: AdminAuditEntry }) {
           }}
         />
       );
+    }
+    case 'roomClose': {
+      const members = entry.details.members;
+      const phase = text(entry.details.phase);
+      if (typeof members !== 'number' || phase === null) return none;
+      return (
+        <>
+          {t(phase === 'waiting' ? 'audit.roomCloseNow' : 'audit.roomCloseAtEnd', {
+            members: formatNumber(lang, members),
+          })}
+        </>
+      );
+    }
+    case 'roomPrivate': {
+      const from = text(entry.details.from);
+      return from === null ? none : <>{t('audit.roomPrivate', { from: label('visibility', from) })}</>;
     }
     default:
       return none;

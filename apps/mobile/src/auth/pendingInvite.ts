@@ -239,8 +239,8 @@ export function setGoing(code: string | null): void {
  * What the player is in the middle of when a link comes (§6.6):
  * - practice: a practice game or a stage (leaving it is saved like any way out of it);
  * - search: looking for a ranked opponent;
- * - room: a friends room before its game (`code`: that room's);
- * - game: an online game under way (ranked or with friends), its 3… 2… 1… included;
+ * - room: at a room's table, before its game (`code`: that room's, when this player may see it);
+ * - game: an online game under way (ranked or a room's), its 3… 2… 1… included;
  * - idle: anything else (Home, the menus, a game's results, a room that put me out).
  */
 export type LinkActivity =
@@ -266,8 +266,6 @@ export interface ActivitySources {
   } | null;
   /** A ranked search. */
   match: object | null;
-  /** The friends room the store holds, still in it (net/friendsDevice.ts currentFriendsRoomCode; 1.0.4). */
-  friendsRoom: string | null;
   /**
    * The permanent room this phone is at the table of (state/roomStore.ts), with its code when this player may
    * see it; null outside one. A room's game is `online`, and counts as a game.
@@ -275,14 +273,7 @@ export interface ActivitySources {
   room?: { code: string | null } | null;
 }
 
-export function activityOf({
-  path,
-  session,
-  online,
-  match,
-  friendsRoom,
-  room = null,
-}: ActivitySources): LinkActivity {
+export function activityOf({ path, session, online, match, room = null }: ActivitySources): LinkActivity {
   if (path === 'levels/play') return { kind: 'practice' };
   const gameRuns =
     online !== null &&
@@ -291,9 +282,6 @@ export function activityOf({
     online.online.status !== 'closed';
   if (room && !gameRuns) return { kind: 'room', code: room.code };
   if (online) {
-    // A friends room before its start; once the host started (3… 2… 1…), it is a game.
-    if (friendsRoom !== null && !online.hasGame && online.online.startsAt == null)
-      return { kind: 'room', code: friendsRoom };
     const over = online.hasGame && online.getView().status === 'over';
     if (!over && online.online.status !== 'closed') return { kind: 'game' };
     return { kind: 'idle' };

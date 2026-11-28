@@ -8,7 +8,7 @@ import { systemClock } from '../../game/clock';
 import type { SessionConnection } from '../../game/onlineSession';
 import type { OnlineInfo } from '../../net/remoteGameHost';
 import { motion, useReduceMotion } from '../../theme/motion';
-import { FriendsGoFrame } from '../friends/FriendsGoFrame';
+import { RoomGoFrame } from '../rooms/RoomGoFrame';
 import { useOnlineInfo } from '../game/online/useOnlineInfo';
 import { CountdownView } from './CountdownView';
 import { goCoverGate, GoCoverGateContext } from './goCoverGate';
@@ -30,9 +30,9 @@ import type { HandedGo } from './goHandoff';
  * screen readers skip it (only while it stands alone, the game still on its way, may they reach it: then it is
  * all there is). Gone RETIRE_MS after its fade (retire.ts: nothing a worklet moved is deleted sooner).
  *
- * A friends room's GO! (FriendsGo) comes the moment GO! shows (or the game came, if sooner), its slam still under
+ * A room's GO! (FriendsGo) comes the moment GO! shows (or the game came, if sooner), its slam still under
  * way, and holds the game's mount until the game is here (`waiting`, gameOnItsWay): the room's own
- * picture (FriendsGoFrame) goes on with it, its GO! set by the clock from when the room first showed it (useSlamSince;
+ * picture (RoomGoFrame) goes on with it, its GO! set by the clock from when the room first showed it (useSlamSince;
  * QA go-cover-slam-jump, loop 15: not from where it was as this screen rendered), and the fade waits, if the game was drawn sooner, until GO! has been
  * seen motion.md's GO + 400 ms less the fade itself, a fade as long as the room's old stack fade (goFadeOf; QA
  * go-hold-joiner, loop 13).
@@ -47,10 +47,10 @@ export { handedGoCover, handGoCover } from './goHandoff';
 type Phase = 'cover' | 'under' | 'fade' | 'done';
 
 export interface GoCoverProps {
-  /** GO! as the match screen (or the friends room) drew it; null: no cover, the children as they are. */
+  /** GO! as the match screen (or the room) drew it; null: no cover, the children as they are. */
   model: HandedGo | null;
   /**
-   * The game is still on its way (a friends room's GO!, handed over as GO! showed: useGameOnItsWay): GO! stays, and
+   * The game is still on its way (a room's GO!, handed over as GO! showed: useGameOnItsWay): GO! stays, and
    * nothing is mounted under it until the game is here; then the game mounts at once, its cover long drawn.
    */
   waiting?: boolean;
@@ -67,7 +67,7 @@ export function GoCover({ model, waiting = false, children }: GoCoverProps) {
 }
 
 /**
- * A friends room's GO! handed over before the game came (app/friends/room.tsx opens the game screen as GO! shows,
+ * A room's GO! handed over before the game came (app/room/index.tsx opens the game screen as GO! shows,
  * QA go-hold-joiner, loop 16): the game is on its way while the room has not closed. The push, the game route and
  * this cover's own first draw (the room's header and players) are then paid while the game is coming (17–189 ms
  * after GO! on the phones), no longer after it, ahead of the game's own mount. Never for a ranked GO! (its match
@@ -168,7 +168,7 @@ function Covered({ model, waiting, children }: { model: HandedGo; waiting: boole
           testID="go-cover"
         >
           {model.kind === 'friendsGo' ? (
-            <FriendsGoFrame lobby={model.lobby} myId={model.myId} shownAt={model.shownAt} />
+            <RoomGoFrame lobby={model.lobby} myId={model.myId} shownAt={model.shownAt} />
           ) : (
             <CountdownView model={model} reduce={reduce} still testID="go-cover-count" />
           )}
@@ -179,7 +179,7 @@ function Covered({ model, waiting, children }: { model: HandedGo; waiting: boole
 }
 
 /**
- * The earliest GO! may start fading into the game (phone time): a friends room's GO!, once it has been seen
+ * The earliest GO! may start fading into the game (phone time): a room's GO!, once it has been seen
  * motion.md's `go` (boardRevealAt − goAt, 400 ms) less this fade; a ranked one, at once (its match screen held it).
  */
 export function goFadeFrom(model: HandedGo, reduce: boolean): number {
@@ -191,7 +191,7 @@ export function goFadeFrom(model: HandedGo, reduce: boolean): number {
 
 /**
  * GO!'s fade into the game. A ranked GO!: `flow.fade`'s 240 ms (reduced motion 200), as the match screen's own
- * layers. A friends room's GO!: the room's own way into the game before it (QA go-hold-joiner, loop 13), the stack
+ * layers. A room's GO!: the room's own way into the game before it (QA go-hold-joiner, loop 13), the stack
  * fade as this platform runs it (theme/transitions.ts flowFadeMs: Android's fixed 150 ms, iOS 240, reduced motion
  * 200), so the handover adds nothing after the game's draw that the old replace did not (the phones' tail after the
  * mount was 0.20–0.26 s with 150 ms; 240 would have eaten most of what starting the mount at once saves).

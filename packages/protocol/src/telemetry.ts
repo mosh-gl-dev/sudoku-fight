@@ -1,4 +1,6 @@
-import type { BotLevelId, GameType, LevelEndReason, LevelKind, Stars } from '@sudoku-fight/engine';
+import type { BotLevelId, LevelEndReason, LevelKind, Stars } from '@sudoku-fight/engine';
+
+import type { RoomTagline } from './rooms';
 
 /**
  * Usage reporting from the app to our server (spec §27.1, §27.2): `POST /v1/events`.
@@ -27,10 +29,10 @@ export type Platform = (typeof PLATFORMS)[number];
 
 /**
  * The events the app reports: spec §22's analytics list, plus `screen_view` (§27.1), plus staged practice's
- * six (1.0.2, spec §5.3, §22), plus two of playing with friends (1.0.4, generation 3: sharing a room's link and
- * opening the app by one), plus `app_update_required` (1.2.0, generation 4) and the eleven of the permanent
- * rooms (phase A1, generation 4: ROOM_EVENT_NAMES). The four room events of 1.0.4
- * (ROOM_CLOSED_TELEMETRY_EVENTS) are closed: the app sends them no more, and the server skips them as unknown.
+ * six (1.0.2, spec §5.3, §22), plus two that 1.0.4 named for its friends room (generation 3, kept by name, D168:
+ * sharing a room's link and opening the app by one), plus `app_update_required` (1.2.0, generation 4) and the
+ * thirteen of the permanent rooms (phases A1 and A2, generation 4: ROOM_EVENT_NAMES). The 1.0.4 room's own four
+ * events (friends_room_*) are gone with it (stage 18, D167): the server skips them as names it does not know.
  * The server stores no other name, so a typo can't fill the table with junk: since 1.0.2 it skips an event
  * whose name it does not know and stores the rest of the batch (`ignored` in the answer). A server before
  * that refuses the whole batch with a 400, which is why the app never mixes generations in one batch
@@ -67,7 +69,7 @@ export const TELEMETRY_EVENT_NAMES = [
   'chapter_gate',
   /** The "איך משחקים" card of a kind was shown: LevelTutorialProps. */
   'level_tutorial',
-  /** Friends (1.0.4), never an id or a code: "שתף קישור" was used (FriendsInviteShareProps). */
+  /** A room's link was shared ("שתף" at the table), never an id or a code: FriendsInviteShareProps. */
   'friends_invite_share',
   /** The app was opened by a room link: FriendsLinkOpenProps. */
   'friends_link_open',
@@ -85,6 +87,8 @@ export const TELEMETRY_EVENT_NAMES = [
   'room_ready',
   'rooms_visited',
   'rooms_visited_remove',
+  'room_settings',
+  'room_code_rotate',
 ] as const;
 export type TelemetryEventName = (typeof TELEMETRY_EVENT_NAMES)[number];
 
@@ -131,6 +135,8 @@ export const TELEMETRY_EVENT_GENERATION: Readonly<Record<TelemetryEventName, Tel
   room_ready: 4,
   rooms_visited: 4,
   rooms_visited_remove: 4,
+  room_settings: 4,
+  room_code_rotate: 4,
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -246,81 +252,21 @@ export interface LevelEventProps {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Friends' events (1.0.4, friends-room.md §7.4): generation 3
+// The two link events (named in 1.0.4 for its friends room, kept by name: D168): generation 3
 
 /**
- * The props of the six friends events. As with the level events: flat values only, the server checks each one
- * (an unknown value refuses the whole batch, so build them with these lists and friendsJoinResultOf()), and an
- * extra key passes. Never a room code, a room id or a player id: counts, choices and outcomes only.
+ * As with the level events: flat values only, the server checks each one (an unknown value refuses the whole
+ * batch), and an extra key passes. Never a room code, a room id or a player id.
  *
- * `game_start` and `game_end` (generation 1, props not checked) carry `friends: true` for a game in a friends
- * room, next to their `mode` ('ranked': the same game, without a rating).
+ * `game_start` and `game_end` (generation 1, props not checked) carry `friends: true` for a room's game, next to
+ * their `mode` ('ranked': the same game, without a rating).
  */
 
-/** How a room was opened: "צור חדר", or "שוב עם אותם חברים" [D89, a later stage]. */
-export const FRIENDS_OPEN_VIAS = ['create', 'rematch'] as const;
-export type FriendsOpenVia = (typeof FRIENDS_OPEN_VIAS)[number];
-
-/** How a join began: the typed code, a link, or a rematch [D89, a later stage]. */
-export const FRIENDS_JOIN_VIAS = ['code', 'link', 'rematch'] as const;
-export type FriendsJoinVia = (typeof FRIENDS_JOIN_VIAS)[number];
-
-/**
- * How a join ended: `ok`, the server's refusal (friends.ts FRIENDS_ERROR_CODES, the ones a player can meet), the
- * app's own `network` / `notAvailable`, or `other` for anything else.
- */
-export const FRIENDS_JOIN_RESULTS = [
-  'ok',
-  'notFound',
-  'roomFull',
-  'gameStarted',
-  'roomClosed',
-  'kicked',
-  'cantJoin',
-  'suspended',
-  'tooManyRequests',
-  'network',
-  'notAvailable',
-  'other',
-] as const;
-export type FriendsJoinResult = (typeof FRIENDS_JOIN_RESULTS)[number];
-
-/** A join's outcome as `friends_room_join.result` takes it: a code not on the list is `other`. */
-export const friendsJoinResultOf = (code: string): FriendsJoinResult =>
-  (FRIENDS_JOIN_RESULTS as readonly string[]).includes(code) ? (code as FriendsJoinResult) : 'other';
-
-/** Who shared the link: the host or a guest [D87]. */
+/** Who shared the link: the room's owner ('host') or a guest [D87]. */
 export const FRIENDS_SHARE_BY = ['host', 'guest'] as const;
 export type FriendsShareBy = (typeof FRIENDS_SHARE_BY)[number];
 
-/**
- * Why this player was out of a room before its game: `left` ("יציאה מהחדר"), the server's roomClosed reasons
- * (friends.ts FRIENDS_ROOM_CLOSED_REASONS: `kicked`, `removed`, `otherDevice`, `serverRestart`), and
- * `abandoned` for a room that closed for any other reason (roomClosed `closed`, or the seats lapsed).
- */
-export const FRIENDS_CLOSE_REASONS = [
-  'left',
-  'kicked',
-  'removed',
-  'otherDevice',
-  'serverRestart',
-  'abandoned',
-] as const;
-export type FriendsCloseReason = (typeof FRIENDS_CLOSE_REASONS)[number];
-
-/** friends_room_open: a room was opened, this app's player its host. */
-export interface FriendsRoomOpenProps {
-  gameType: GameType;
-  via: FriendsOpenVia;
-}
-
-/** friends_room_join: one per attempt (the code typed in full, a link, a rematch), however it ended. */
-export interface FriendsRoomJoinProps {
-  via: FriendsJoinVia;
-  result: FriendsJoinResult;
-}
-
-/** friends_invite_share: the share sheet opened with the room's message and link. */
+/** friends_invite_share: the share sheet opened with the room's message and link (the table's "שתף"). */
 export interface FriendsInviteShareProps {
   by: FriendsShareBy;
 }
@@ -331,31 +277,10 @@ export interface FriendsLinkOpenProps {
   signedIn: boolean;
 }
 
-/** friends_room_start: the countdown began (sent by every player in the game). */
-export interface FriendsRoomStartProps {
-  /** Players in the game: 2–4. */
-  players: number;
-  /** Whole seconds from this player's entry into the room (the host: its opening) to the start. */
-  waitedSec: number;
-}
-
-/** friends_room_close: this player was out of a room before its game. */
-export interface FriendsRoomCloseProps {
-  reason: FriendsCloseReason;
-  /** Seats taken in the room at that moment, this player's included: 1–4. */
-  players: number;
-  /** Whole seconds from this player's entry into the room to then. */
-  waitedSec: number;
-}
-
-/** The props of each friends event, by name. */
+/** The props of each of the two, by name. */
 export interface FriendsEventProps {
-  friends_room_open: FriendsRoomOpenProps;
-  friends_room_join: FriendsRoomJoinProps;
   friends_invite_share: FriendsInviteShareProps;
   friends_link_open: FriendsLinkOpenProps;
-  friends_room_start: FriendsRoomStartProps;
-  friends_room_close: FriendsRoomCloseProps;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -379,8 +304,9 @@ export interface AppUpdateRequiredProps {
 /**
  * The room events of phase A1 (rooms.ts), in TELEMETRY_EVENT_NAMES at generation 4 (ROOM_EVENTS_GENERATION), with
  * their props checked by the server (telemetry/schema.ts) and a line each in the privacy policy. Never a code, a
- * room id, a player id or a name: counts, choices and outcomes only. The later phases add theirs (room_settings,
- * rooms_list, rooms_search, rooms_join_refused in B; voice_* and age_gate in C1).
+ * room id, a player id or a name: counts, choices and outcomes only. A2 added room_settings (the tagline) and
+ * room_code_rotate; the later phases add theirs (rooms_list, rooms_search, rooms_join_refused in B; voice_* and
+ * age_gate in C1).
  */
 export const ROOM_EVENT_NAMES = [
   /** An attempt to enter a room, and how it ended: RoomEnterProps. */
@@ -405,22 +331,14 @@ export const ROOM_EVENT_NAMES = [
   'rooms_visited',
   /** A room removed from "חדרים שהייתי בהם": no props. */
   'rooms_visited_remove',
+  /** The owner changed a setting of the room (A2: "סגנון החדר"): RoomSettingsProps. */
+  'room_settings',
+  /** The owner rotated the room's code ("החלף קוד", A2): RoomCodeRotateProps. */
+  'room_code_rotate',
 ] as const satisfies readonly TelemetryEventName[];
 export type RoomEventName = (typeof ROOM_EVENT_NAMES)[number];
 
 export const ROOM_EVENTS_GENERATION = 4 satisfies TelemetryEventGeneration;
-
-/**
- * Generation 3's room events, closed by A1 (§18.1): out of TELEMETRY_EVENT_NAMES, so the app sends them no more,
- * and the server skips them as names it does not know (S29). friends_invite_share and friends_link_open stay:
- * sharing the room's link and opening the app by a link go on, and no generation-4 event replaces them.
- */
-export const ROOM_CLOSED_TELEMETRY_EVENTS = [
-  'friends_room_open',
-  'friends_room_join',
-  'friends_room_start',
-  'friends_room_close',
-] as const;
 
 /** How an entry began: my room, a typed or pasted code, a link, a visited row, the list (B), or a return. */
 export const ROOM_ENTER_VIAS = ['mine', 'code', 'link', 'visited', 'list', 'back'] as const;
@@ -433,7 +351,6 @@ export type RoomEnterVia = (typeof ROOM_ENTER_VIAS)[number];
 export const ROOM_ENTER_RESULTS = [
   'ok',
   'notOpen',
-  'oldCode',
   'roomFull',
   'cantJoin',
   'kicked',
@@ -534,6 +451,21 @@ export interface RoomReadyProps {
   waiting: boolean;
 }
 
+/**
+ * room_settings (A2): a setting of the room changed, as the owner set it. A2 has the tagline only; phase B adds
+ * visibility, limitedKeys and C1 voice (rooms spec §18.1).
+ */
+export interface RoomSettingsProps {
+  /** rooms.ts ROOM_TAGLINES, or 'none'. */
+  tagline: RoomTagline | 'none';
+}
+
+/** room_code_rotate (A2): the owner rotated the code. Never the code. */
+export interface RoomCodeRotateProps {
+  /** Rotations left in the window after this one: 0…ROOM_RULES.codeRotations.max − 1. */
+  left: number;
+}
+
 export interface RoomsVisitedProps {
   /** Rows in the list. */
   shown: number;
@@ -554,6 +486,8 @@ export interface RoomEventProps {
   room_ready: RoomReadyProps;
   rooms_visited: RoomsVisitedProps;
   rooms_visited_remove: Record<string, never>;
+  room_settings: RoomSettingsProps;
+  room_code_rotate: RoomCodeRotateProps;
 }
 
 /** Flat values only; keys up to 64 characters, at most MAX_PROPS_BYTES of JSON in all. */

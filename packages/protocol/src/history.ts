@@ -111,10 +111,10 @@ export interface HistoryGame {
   /** In seat order. */
   players: HistoryPlayer[];
   /**
-   * A game played in a friends room (1.0.4, friends.ts; games.mode 'friends' on the server): no rating moved
-   * [D81a], so every seat's rating fields are null, and the app labels it "משחק עם חברים · בלי דירוג". It comes
-   * as mode 'ranked', because an app before 1.0.4 refuses an unknown mode and with it the whole page
-   * (isHistoryGame); the app's "ranked" filter leaves out the games with friends: true. Absent: false.
+   * A room's game (games.mode 'friends' on the server, the name kept from 1.0.4's friends room, D168): no rating
+   * moved [D81a], so every seat's rating fields are null, and the app labels it "משחק עם חברים · בלי דירוג". It
+   * comes as mode 'ranked' (the engine's mode, unrated); the app's "ranked" filter leaves out the games with
+   * friends: true. Absent: false.
    */
   friends?: boolean;
 }

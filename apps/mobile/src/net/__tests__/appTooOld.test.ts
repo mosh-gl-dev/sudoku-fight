@@ -3,7 +3,7 @@ import { APP_TOO_OLD_STATUS, appTooOldBody, type AppTooOldBody } from '@sudoku-f
 
 import { type AppIdentity, setAppVersionWiring } from '../appFetch';
 import { checkHealth } from '../connectivity';
-import { friendsProblemOf, OnlineError, onlineErrorOf } from '../errors';
+import { isRetryable, OnlineError, onlineErrorOf } from '../errors';
 import { createMatchmakingConnector, MatchmakingFailure, matchmakingFailureOf } from '../matchmaking';
 import { createOnlineClient, type SdkClientLike } from '../onlineClient';
 import { createSdkClient } from '../sdkClient';
@@ -109,9 +109,9 @@ describe('onlineErrorOf', () => {
     expect(onSignal).not.toHaveBeenCalled();
   });
 
-  it('another try can not get past it, and a friends screen reads it as a general failure for the moment', () => {
+  it('another try can not get past it', () => {
     const e = new OnlineError('appTooOld', 'appTooOld: minimum 1.3.0', 426);
-    expect(friendsProblemOf(e)).toBe('internal');
+    expect(isRetryable(e.code)).toBe(false);
   });
 });
 

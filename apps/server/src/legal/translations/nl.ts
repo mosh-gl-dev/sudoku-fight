@@ -128,6 +128,11 @@ export const EVENT_DETAILS_NL: Record<TelemetryEventName, [string, string]> = {
     'Hoeveel kamers erop staan en hoeveel je er nu in kunt',
   ],
   rooms_visited_remove: ['Een kamer wordt verwijderd uit ‘Kamers waar ik was’', '—'],
+  room_settings: ['De eigenaar wijzigt de instellingen van de kamer', 'De gekozen kamerstijl (of geen)'],
+  room_code_rotate: [
+    'De eigenaar wijzigt de code van de kamer',
+    'Hoeveel wijzigingen er in de 30 dagen over zijn (niet de code)',
+  ],
 };
 
 const eventRows = () =>

@@ -61,8 +61,6 @@ export interface JoinCodeScreenProps {
   onBack: () => void;
   /** A code to start from (a link's): the boxes come filled. */
   initialCode?: string | null;
-  /** Opened by a link of before the permanent room (3.5): its own line, no call. */
-  oldLink?: boolean;
   /** The screen shows and the app is in front: the list is read again every listRefreshMs. */
   active?: boolean;
   settings?: Pick<
@@ -81,7 +79,7 @@ type Message = { text: string; tone: 'error' | 'warning' } | null;
  * named in the message line).
  *
  * - Once the sixth symbol is in, the entry starts by itself (ROOMS_UI.autoJoin; "כנס לחדר" does it too).
- * - An old six-digit code, typed or pasted, and an old link: their own line, with no call to the server.
+ * - Six digits, typed or pasted, are no code (D167): "the code is not valid" with no call to the server.
  * - A refusal (8.6) in the message line, in words and with an icon; the boxes red. A full or closed row: a Toast;
  *   a row that closed or filled since the list was read: the same words as for a code, and the list again.
  * - `inRoom` (9.7): the question first ("לעבור לחדר של Dana?"); the answer goes in again with leaveRoom, once the
@@ -99,16 +97,13 @@ export function JoinCodeScreen({
   readClipboard,
   onBack,
   initialCode = null,
-  oldLink = false,
   active = true,
   settings = ROOMS_UI,
 }: JoinCodeScreenProps) {
   const { t } = useTranslation('rooms');
   const { top, bottom } = useSafeAreaInsets();
   const [boxes, setBoxes] = useState<CodeBoxes>(() => (initialCode ? boxesOf(initialCode) : EMPTY_BOXES));
-  const [message, setMessage] = useState<Message>(
-    oldLink ? { text: t('join.oldLink'), tone: 'warning' } : null,
-  );
+  const [message, setMessage] = useState<Message>(null);
   const [red, setRed] = useState(false);
   const [joining, setJoining] = useState(false);
   const [visited, setVisited] = useState<VisitedState>({ kind: 'loading' });
@@ -189,17 +184,11 @@ export function JoinCodeScreen({
     [onEntered, refused],
   );
 
-  /** The six boxes, once filled: in, or why not (an old code, no code at all: no call). */
+  /** The six boxes, once filled: in, or why not (no code at all: no call). */
   const submit = useCallback(
     (next: CodeBoxes) => {
       const typed = typedCodeOf(next);
       if (typed.kind === 'incomplete') return;
-      if (typed.kind === 'oldCode') {
-        cue('formError');
-        setRed(true);
-        setMessage({ text: t('join.oldCode'), tone: 'error' });
-        return;
-      }
       if (typed.kind === 'invalid') {
         cue('formError');
         setRed(true);
@@ -235,24 +224,12 @@ export function JoinCodeScreen({
         if (!mounted.current) return;
         const read = pasteOf(clip);
         if (read.kind === 'code') change(read.boxes);
-        else if (read.kind === 'oldCode') {
-          cue('formError');
-          setBoxes(EMPTY_BOXES);
-          setRed(true);
-          setMessage({ text: t('join.oldCode'), tone: 'error' });
-        } else setMessage({ text: t('join.pasteNone'), tone: 'warning' });
+        else setMessage({ text: t('join.pasteNone'), tone: 'warning' });
       });
   };
 
   const systemText = (typed: string) => {
     const read = typedTextOf(boxes, typed);
-    if (read.oldCode) {
-      cue('formError');
-      setBoxes(EMPTY_BOXES);
-      setRed(true);
-      setMessage({ text: t('join.oldCode'), tone: 'error' });
-      return;
-    }
     if (read.missed) {
       setMessage({ text: t('join.pasteNone'), tone: 'warning' });
       return;

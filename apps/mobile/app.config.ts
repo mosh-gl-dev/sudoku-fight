@@ -127,12 +127,12 @@ export function assertStoreBuildHasServer(build: EasBuild, server: ServerEnv): v
 }
 
 /**
- * The path of a room's link on the server: `/r/123456` (packages/protocol friends.ts roomLinkPath; this file is
+ * The path of a room's link on the server: `/r/K7M4QX` (packages/protocol rooms.ts ROOM_LINK_PREFIX; this file is
  * read by Node at build time and imports nothing of the workspace, so a test checks the two agree).
  */
 export const ROOM_LINK_PATH_PREFIX = '/r/';
 
-/** The app's own link scheme (app.json `scheme`; protocol FRIENDS_APP_SCHEME): `sudokufight://room/123456`. */
+/** The app's own link scheme (app.json `scheme`; protocol ROOMS_APP_SCHEME): `sudokufight://room/K7M4QX`. */
 export const APP_SCHEME = 'sudokufight';
 
 /** A host name or an IPv4 address (no scheme, port or path), as EXPO_PUBLIC_SERVER_HOST holds it. */

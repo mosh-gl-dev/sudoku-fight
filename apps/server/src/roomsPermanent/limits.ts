@@ -8,12 +8,12 @@ import { DEFAULT_ROOMS_LIMITS, type RoomsLimits } from './rules';
  * The rate limits of §8.7 [S15]. Most are token buckets (src/http/rateLimiter.ts), per account or per IP. One
  * is not: the codes that did not open. Every `notOpen` answer to a code or a link counts against the IP, over
  * all its accounts; after ROOM_RULES' 30 in an hour, that IP gets an hour with no code joins at all
- * (`tooManyRequests`). `oldCode` and `badRequest` are not guesses and never count, and neither does a
+ * (`tooManyRequests`). `badRequest` (six digits too) is not a guess and never counts, and neither does a
  * `notOpen` of "חדרים שהייתי בהם": it goes only with a visit row. Time is injected.
  */
 
 /** This refusal of this route counts as a code that did not open. */
-export const countsAsCodeMiss = (route: EntryRoute, error: EntryError | 'oldCode' | 'badRequest'): boolean =>
+export const countsAsCodeMiss = (route: EntryRoute, error: EntryError | 'badRequest'): boolean =>
   route === 'code' && error === 'notOpen';
 
 export interface CodeMissCounterOptions {

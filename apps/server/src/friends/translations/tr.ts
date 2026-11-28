@@ -33,7 +33,4 @@ export const ROOM_PAGE_TEXTS_TR: PageTexts = {
   badHeading: 'Bu bağlantı eksik',
   badText:
     'Bu bağlantıda geçerli bir oda kodu yok. Bağlantıyı gönderen arkadaşından oda kodunu (6 karakterli) iste, sonra uygulamada: {path}.',
-  oldTitle: 'Eski bağlantı · Sudoku Fight',
-  oldHeading: 'Bu bağlantı önceki bir sürümden',
-  oldText: 'Bu bağlantı oyunun önceki bir sürümünden. Yeni bir bağlantı iste.',
 };

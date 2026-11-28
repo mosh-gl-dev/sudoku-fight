@@ -13,6 +13,7 @@ import {
   type RoomHost,
   type RoomHostEvent,
   type RoomsResult,
+  type RoomTagline,
   type RoomTicket,
   type RoomView,
   type VisitedRoom,
@@ -79,6 +80,8 @@ export interface RoomStoreHost extends RoomHost {
   wake(): void;
   /** Lets go of everything without telling the server (a sign-out). */
   close(): void;
+  /** room_game_back: the results' "חזרה לחדר", `sinceMs` after the game ended. */
+  gameBack(sinceMs: number): void;
 }
 
 /** The room's game, for the game store (game/onlineSession.ts RoomGameRequest). */
@@ -127,10 +130,15 @@ export interface RoomStoreState {
   refused: RoomRefusalNote | null;
   /** Grows with every `gameFailed` ("לא הצלחנו להתחיל את המשחק. נסה שוב."). */
   gameFailed: number;
+  /**
+   * "חסומים" as last read (A2): the settings' count and the bans screen's first picture, so opening one from the
+   * other reads it once (GET bans shares the small settings limit). A lift takes its row out. Null: not read.
+   */
+  bansSeen: RoomBan[] | null;
 
   /** "כנס לחדר": my own room (opens it, or joins its session). */
   enterMine(opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
-  /** A code (typed, pasted) or a link's (`via: 'link'`). Six digits: oldCode with no call. */
+  /** A code (typed, pasted) or a link's (`via: 'link'`). Not a code: badRequest with no call. */
   joinByCode(code: string, opts?: RoomCodeEntryOptions): Promise<RoomsResult<RoomTicket>>;
   /** A row of "חדרים שהייתי בהם". */
   joinVisited(roomId: string, opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
@@ -162,6 +170,15 @@ export interface RoomStoreState {
   myRoom(): Promise<RoomsResult<MyRoom | null>>;
   bans(): Promise<RoomsResult<RoomBan[]>>;
   liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
+  /** "סגנון החדר" (A2): the answer is my room now; the room's next roomState carries it to everyone. */
+  setTagline(tagline: RoomTagline | null): Promise<RoomsResult<MyRoom>>;
+  /**
+   * "החלף קוד" (A2): the new code is in the answer and in the next roomState (the owner's copy); the store keeps
+   * nothing of it (16.3).
+   */
+  rotateCode(): Promise<RoomsResult<MyRoom>>;
+  /** The results' "חזרה לחדר" (9.6): room_game_back, the seconds since the game ended at `endedAt`. */
+  backToRoomAfterGame(endedAt: number): void;
 }
 
 export type RoomStore = UseBoundStore<StoreApi<RoomStoreState>>;
@@ -291,6 +308,7 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
       leftGame: null,
       refused: null,
       gameFailed: 0,
+      bansSeen: null,
 
       enterMine: (opts) => enter('mine', (h) => h.enterMine(opts)),
 
@@ -367,14 +385,32 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
           game: null,
           leftGame: null,
           refused: null,
+          bansSeen: null,
         });
       },
 
       visited: () => hostOf().visited(),
       removeVisited: (roomId) => hostOf().removeVisited(roomId),
       myRoom: () => hostOf().myRoom(),
-      bans: () => hostOf().bans(),
-      liftBan: (playerId) => hostOf().liftBan(playerId),
+      async bans() {
+        // Forgotten before the read: a read that fails or has not come back leaves nothing to show as if it were
+        // now (the bans screen then reads the list itself).
+        set({ bansSeen: null });
+        const result = await hostOf().bans();
+        if (result.ok) set({ bansSeen: result.value });
+        return result;
+      },
+      async liftBan(playerId) {
+        const result = await hostOf().liftBan(playerId);
+        const seen = get().bansSeen;
+        if (result.ok && seen) set({ bansSeen: seen.filter((b) => b.playerId !== playerId) });
+        return result;
+      },
+      setTagline: (tagline) => hostOf().setTagline(tagline),
+      rotateCode: () => hostOf().rotateCode(),
+      backToRoomAfterGame(endedAt) {
+        hostOf().gameBack(deps.now() - endedAt);
+      },
     };
   });
 }

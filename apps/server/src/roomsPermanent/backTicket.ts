@@ -15,7 +15,11 @@ import type { RoomEntryVia } from './rules';
  * entry.ts decides what it is worth (a return after a server update only), and the bans, blocks and the
  * suspension are checked there every time.
  *
- * Format `rb1.<payload>.<mac>`: base64url of a small JSON {r, s, p, v, e} and the base64url HMAC-SHA256 of
+ * The ticket also carries the room's code generation (`k`, A2 D158: rooms.code_set_at in ms, 0 when the code was
+ * never rotated): a guest who came in by code and returns after a server update with a ticket of an older
+ * generation comes back without the code (entry.ts), as it would have stayed in the session itself.
+ *
+ * Format `rb1.<payload>.<mac>`: base64url of a small JSON {r, s, p, v, k, e} and the base64url HMAC-SHA256 of
  * `rb1.<payload>`. The key is derived from the server's secret; a new secret (a restart without a fixed one)
  * makes every ticket unknown, which is "no ticket". Time is injected.
  */
@@ -30,6 +34,8 @@ export interface BackTicket {
   sessionId: string;
   playerId: PlayerId;
   via: RoomEntryVia;
+  /** The room's code generation when it was signed (rooms.code_set_at ms; 0: never rotated). */
+  codeGen: number;
   /** Epoch ms after which it is worth nothing. */
   expiresAt: number;
 }
@@ -58,6 +64,7 @@ export class BackTicketSigner {
       s: t.sessionId,
       p: t.playerId,
       v: t.via,
+      k: t.codeGen,
       e: this.o.now() + this.ttlMs,
     };
     const payload = Buffer.from(JSON.stringify(body), 'utf8').toString('base64url');
@@ -107,9 +114,19 @@ function readPayload(payload: string): BackTicket | null {
     typeof o.p !== 'string' ||
     !PLAYER_ID_PATTERN.test(o.p) ||
     !VIAS.includes(o.v as RoomEntryVia) ||
+    typeof o.k !== 'number' ||
+    !Number.isSafeInteger(o.k) ||
+    o.k < 0 ||
     typeof o.e !== 'number' ||
     !Number.isFinite(o.e)
   )
     return null;
-  return { roomId: o.r, sessionId: o.s, playerId: o.p, via: o.v as RoomEntryVia, expiresAt: o.e };
+  return {
+    roomId: o.r,
+    sessionId: o.s,
+    playerId: o.p,
+    via: o.v as RoomEntryVia,
+    codeGen: o.k,
+    expiresAt: o.e,
+  };
 }

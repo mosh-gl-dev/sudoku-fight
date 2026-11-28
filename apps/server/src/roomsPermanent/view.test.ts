@@ -122,6 +122,99 @@ describe("each receiver's copy", () => {
   });
 });
 
+describe('S36 after "החלף קוד" (A2, D158), and the tagline', () => {
+  const NEW = { code: 'C2D3F4', back: 'rb1.x.y', serverTime: 0 };
+  const after = (id: string) => roomStateFor(s.snapshot(), id, { ...NEW, serverTime: clock.now() });
+
+  it('the owner gets the new code; a guest by code who was in gets none and `codeRotated`; a list guest neither', () => {
+    expect(s.codeRotated()).toBe(1);
+    expect(after('ana')).toMatchObject({ code: 'C2D3F4' });
+    expect(after('ana')?.codeRotated).toBeUndefined();
+    const ben = after('ben')!;
+    expect('code' in ben).toBe(false);
+    expect(ben.codeRotated).toBe(true);
+    expect(JSON.stringify(ben)).not.toMatch(/C2D3F4|K7M4QX/);
+    const cy = after('cy')!;
+    expect('code' in cy || 'codeRotated' in cy).toBe(false);
+    for (const id of ['ana', 'ben', 'cy']) expect(readRoomState(after(id))).not.toBeNull();
+    // A second rotation marks no one new.
+    expect(s.codeRotated()).toBe(0);
+  });
+
+  it('every code guest loses it, in any presence: away, in the game, held, and one on the way in', () => {
+    s.leave('cy');
+    seat('dan', 'code');
+    s.drop('dan');
+    s.setReady('ben', true);
+    s.start('ana');
+    s.gameStarted();
+    expect(s.reserve('eve', 'code')).toEqual({ ok: true, seat: 'new' });
+    expect(s.codeRotated()).toBe(3);
+    expect(s.presenceOf('dan')).toBe('away');
+    expect(s.presenceOf('ben')).toBe('inGame');
+    expect(s.connect(profile('eve')).ok).toBe(true);
+    for (const id of ['ben', 'eve']) expect(after(id)).toMatchObject({ codeRotated: true });
+    expect(s.isCodeStale('dan')).toBe(true);
+  });
+
+  it('the flag survives presence changes, a game and a held-seat return', () => {
+    s.codeRotated();
+    s.drop('ben');
+    expect(s.reserve('ben', 'code')).toEqual({ ok: true, seat: 'held' });
+    s.connect(profile('ben'));
+    s.setReady('ben', true);
+    s.start('ana');
+    s.gameStarted();
+    s.gameOver();
+    s.returnedToTable('ben');
+    expect(after('ben')).toMatchObject({ codeRotated: true });
+    expect('code' in after('ben')!).toBe(false);
+  });
+
+  it('in again with the new code (codeKnown), or out and in anew: the code again', () => {
+    seat('dan', 'code');
+    s.codeRotated();
+    s.codeKnown('ben');
+    expect(after('ben')).toMatchObject({ code: 'C2D3F4' });
+    expect(after('ben')?.codeRotated).toBeUndefined();
+    s.leave('dan');
+    seat('dan', 'code');
+    expect(after('dan')).toMatchObject({ code: 'C2D3F4' });
+  });
+
+  it('a reservation made stale (a ticket of an older code generation) seats a guest without the code', () => {
+    s.leave('cy');
+    expect(s.reserve('dan', 'code', 'new', { codeStale: true }).ok).toBe(true);
+    s.connect(profile('dan'));
+    expect(after('dan')).toMatchObject({ codeRotated: true });
+    // Only a code entrant has a code to lose.
+    expect(s.reserve('eve', 'list', 'new', { codeStale: true }).ok).toBe(true);
+    s.connect(profile('eve'));
+    expect('codeRotated' in after('eve')!).toBe(false);
+  });
+
+  it('the tagline reaches every receiver, and is absent when none', () => {
+    for (const id of ['ana', 'ben', 'cy']) expect('tagline' in copyFor(id)!).toBe(false);
+    s.setTagline('forFun');
+    for (const id of ['ana', 'ben', 'cy']) {
+      expect(copyFor(id)?.tagline).toBe('forFun');
+      expect(readRoomState(copyFor(id))?.tagline).toBe('forFun');
+    }
+    s.setTagline(null);
+    expect('tagline' in copyFor('ben')!).toBe(false);
+    const opened = new RoomSession({
+      roomId: ROOM,
+      sessionId: 's2',
+      owner: profile('ana'),
+      gameType: 'normal',
+      tagline: 'quiet',
+      now: clock.now,
+    });
+    opened.connect(profile('ana'));
+    expect(roomStateFor(opened.snapshot(), 'ana', extras())?.tagline).toBe('quiet');
+  });
+});
+
 describe('the RoomTicket room', () => {
   it('never carries the code', () => {
     const room = roomTicketRoomOf(s, { name: 'ANA', avatarId: 'noam', country: 'IL' });

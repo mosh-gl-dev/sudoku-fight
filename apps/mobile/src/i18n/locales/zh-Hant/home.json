@@ -99,10 +99,7 @@
       "label": "排位 · 4人"
     },
     "friends": {
-      "create": "新房間",
-      "createHint": "開啟等待室，並取得代碼傳給朋友",
-      "join": "用代碼加入",
-      "joinHint": "輸入你收到的6位數字"
+      "join": "用代碼加入"
     },
     "solo": {
       "name": "單人練習",

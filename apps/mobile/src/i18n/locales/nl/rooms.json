@@ -13,8 +13,6 @@
     "rejected": "Codes bevatten geen {{chars}}",
     "submit": "Kamer in",
     "joining": "Kamer binnengaan…",
-    "oldCode": "Deze code komt uit een oudere versie. Vraag de eigenaar van de kamer om een nieuwe link.",
-    "oldLink": "Deze link werkt niet meer. Vraag om een nieuwe link.",
     "keypad": "Codetoetsenbord",
     "backspace": "Teken wissen"
   },
@@ -26,7 +24,6 @@
     "suspended": "Je account is geschorst, dus je kunt nu geen kamers in.",
     "roomsBusy": "Het is nu druk. Probeer het over een paar minuten opnieuw.",
     "tooManyRequests": "Te veel pogingen. Probeer het over {{wait}} opnieuw.",
-    "oldCode": "Deze code komt uit een oudere versie. Vraag de eigenaar van de kamer om een nieuwe link.",
     "badRequest": "Dat is geen kamercode. Controleer de tekens.",
     "network": "Geen verbinding met de server. Controleer je internet en probeer het opnieuw.",
     "notAvailable": "Dit is nog niet beschikbaar.",
@@ -110,11 +107,26 @@
     "myRoomOpen": "Open · {{n}} binnen",
     "myRoomTap": "Tik om naar binnen te gaan"
   },
+  "tagline": {
+    "none": "Geen",
+    "everyoneWelcome": "Iedereen welkom",
+    "serious": "We spelen serieus",
+    "forFun": "Gewoon voor de lol",
+    "beginners": "Voor beginners",
+    "fastOnly": "Alleen snelle potjes",
+    "quiet": "Niet kletsen"
+  },
   "results": {
     "backToRoom": "Terug naar de kamer",
     "closed": "De kamer is dicht",
     "kicked": "De eigenaar heeft je uit de kamer gehaald.",
     "myRoom": "Naar mijn kamer"
+  },
+  "a11y": {
+    "ready": "{{name}}: klaar",
+    "notReady": "{{name}}: niet klaar",
+    "locked": "De kamer is op slot",
+    "unlocked": "De kamer is open"
   },
   "settings": {
     "bans": {
@@ -132,7 +144,9 @@
       "loading": "Geweerden laden",
       "retry": "Opnieuw",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Geweerd"
+      "title": "Geweerd",
+      "row": "Geweerd · {{n}}",
+      "rowHint": "Ook wie een tijdje is weggestuurd"
     },
     "left": {
       "ban": "Weren uit de kamer",
@@ -151,6 +165,33 @@
     },
     "lock": "Kamer op slot",
     "lockClosed": "Op slot zetten kan als de kamer open is",
+    "loading": "Kamerinstellingen laden",
+    "loadError": "Laden lukte niet.",
+    "retry": "Opnieuw",
+    "tagline": {
+      "title": "Kamerstijl",
+      "sheetTitle": "Kamerstijl",
+      "failed": "De stijl is niet opgeslagen. Probeer het opnieuw."
+    },
+    "code": {
+      "title": "Kamercode",
+      "rotate": "Code wijzigen",
+      "left_one": "Nog {{count}} wijziging in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "Nog {{count}} wijzigingen in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "de komende {{count}} dag",
+      "nextDays_other": "de komende {{count}} dagen",
+      "nextIn_one": "Over {{count}} dag kun je hem weer wijzigen",
+      "nextIn_other": "Over {{count}} dagen kun je hem weer wijzigen",
+      "confirm": {
+        "title": "Kamercode wijzigen?",
+        "body": "De oude code en link werken meteen niet meer. Wie nu in de kamer is, blijft, maar krijgt de nieuwe code niet.",
+        "confirm": "Code wijzigen",
+        "cancel": "Annuleren"
+      },
+      "done": "Code gewijzigd. De oude code en link werken niet meer.",
+      "failed": "De code is niet gewijzigd. Probeer het opnieuw.",
+      "cap": "Je kunt de code nu niet meer wijzigen."
+    },
     "lockHint": "Niemand nieuw komt binnen tot je opent of de kamer sluit",
     "subtitle": "Kamer van {{name}}",
     "title": "Kamerinstellingen"
@@ -231,6 +272,8 @@
       "title_other": "Kamer sluiten? Er zijn {{count}} spelers binnen."
     },
     "members": "{{n}} van {{max}} in de kamer",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Geldt vanaf het einde van het spel",
       "ban": "Weren uit de kamer",
@@ -283,6 +326,10 @@
     "settings": "Kamerinstellingen",
     "share": "Link delen",
     "shareFailed": "Delen lukte niet",
+    "plate": {
+      "codeRotated": "Code gewijzigd",
+      "codeRotatedA11y": "De kamercode is gewijzigd. Vraag de eigenaar om de nieuwe code."
+    },
     "shareMessage": "Speel Sudoku Fight met me! Kamercode: {{code}}\n{{link}}",
     "title": "Kamer van {{name}}"
   }

@@ -516,7 +516,7 @@ describe('opening a run', () => {
       steps: ['פותחים את לשונית "חברים"', 'לוחצים על "פתח חדר"'],
       expected: ['נפתח חדר עם קוד בן 6 תווים', 'הקוד מוצג משמאל לימין'],
       who: 'both',
-      source: 'FRIENDS-DEVICE-CHECKS בדיקה 7',
+      source: 'ROOMS-DEVICE-CHECKS בדיקה T7',
       result: 'untested',
       actual: null,
       note: null,

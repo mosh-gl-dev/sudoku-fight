@@ -38,7 +38,6 @@ const mockRoutes = {
   index: () => <Text>HOME</Text>,
   game: () => <Text>GAME</Text>,
   'match/index': () => <Text>MATCH</Text>,
-  'friends/room': () => <Text>FRIENDS ROOM</Text>,
   // The app's own: expo-router asks it for every root's first URL.
   '+native-intent': { redirectSystemPath: (o: { path: string; initial: boolean }) => mockIntent(o) },
 };
@@ -135,10 +134,10 @@ describe('a recreated activity starts on what the store still holds (density-cha
     expect(search.queryByText('MATCH')).not.toBeNull();
   });
 
-  it("a friends room's lobby: the room; a practice: the game", async () => {
+  it("a room's game before its board: the game (no lobby screen of its own); a practice: the game", async () => {
     hold({ online: ranked({ status: 'lobby', hasGame: false, friends: true }) });
     const room = await mountRoot(entryRoot());
-    expect(room.queryByText('FRIENDS ROOM')).not.toBeNull();
+    expect(room.queryByText('GAME')).not.toBeNull();
     hold({ session: { getView: () => ({ status: 'running' }) } });
     const practice = await mountRoot(entryRoot());
     expect(practice.queryByText('GAME')).not.toBeNull();

@@ -1,4 +1,4 @@
-import type { AdminUserDetail } from '@sudoku-fight/protocol';
+import type { AdminRoomDetail, AdminUserDetail } from '@sudoku-fight/protocol';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { moderationResult, USER_A, userDetail, userRow } from '../testing/fixtures';
@@ -126,5 +126,109 @@ describe('users list: moderation state', () => {
     expect(within(rude!).getByText('Waiting for a new name')).toBeTruthy();
     const cells = [...rude!.querySelectorAll('td')];
     expect(cells[cells.length - 1]?.textContent).toBe('4');
+  });
+});
+
+describe('a user: the room (A2; rooms spec §16.8)', () => {
+  const ROOM = '0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01';
+  const detail = (o: Partial<AdminRoomDetail> = {}): AdminRoomDetail => ({
+    roomId: ROOM,
+    ownerId: USER_A,
+    ownerName: 'Moshe',
+    gameType: 'normal',
+    visibility: 'private',
+    tagline: 'forFun',
+    codeRotations30d: 2,
+    createdAt: Date.now() - 86_400_000,
+    lastOpenedAt: Date.now() - 3_600_000,
+    bans: 4,
+    kicks: 1,
+    visits: 7,
+    sessions: [],
+    live: {
+      roomId: ROOM,
+      sessionId: 's-1',
+      ownerId: USER_A,
+      ownerName: 'Moshe',
+      visibility: 'private',
+      phase: 'waiting',
+      locked: false,
+      closing: false,
+      members: 3,
+      away: 0,
+      maxMembers: 4,
+      inVoice: null,
+      games: 0,
+      openedAt: Date.now() - 600_000,
+      gameStartedAt: null,
+    },
+    ...o,
+  });
+
+  function withRoom(room: () => AdminRoomDetail | null) {
+    const server = setup(() => userDetail());
+    server.on(`GET /rooms/owner/${USER_A}`, () => {
+      const r = room();
+      return r === null ? { status: 404, body: { error: 'notFound' } } : { body: r };
+    });
+    return server;
+  }
+
+  const roomRegion = () => screen.findByRole('region', { name: 'Room' });
+
+  it('shows the room without its code: now, visibility, style, code changes, bans, who keeps it', async () => {
+    withRoom(() => detail());
+    const region = await roomRegion();
+    await waitFor(() => expect(fact(region, 'Now')?.textContent).toBe('Waiting · 3 of 4'));
+    expect(fact(region, 'Visibility')?.textContent).toBe('Private');
+    expect(fact(region, 'Style')?.textContent).toBe('Just for fun');
+    expect(fact(region, 'Code changes in the last 30 days')?.textContent).toBe('2');
+    expect(fact(region, 'Room bans')?.textContent).toBe('banned: 4 · removed for a while: 1');
+    expect(fact(region, 'Keep it in "Rooms I\'ve been in"')?.textContent).toBe('7');
+    // A private room: no "Make private".
+    expect(within(region).queryByRole('button', { name: /Make private/ })).toBeNull();
+    expect(within(region).getByRole('button', { name: 'Close the room (Moshe)' })).toBeTruthy();
+  });
+
+  it('no room yet: says so, no actions', async () => {
+    withRoom(() => null);
+    const region = await roomRegion();
+    expect(await within(region).findByText('This player has no room yet.')).toBeTruthy();
+    expect(within(region).queryByRole('button')).toBeNull();
+  });
+
+  it('a public room: "Make private", asked first; then private, and the page reads it again', async () => {
+    let visibility: 'private' | 'public' = 'public';
+    const server = withRoom(() => detail({ visibility, live: null }));
+    server.on(`POST /rooms/${ROOM}/private`, () => {
+      visibility = 'private';
+      return { body: { live: null, visibility: 'private', audit: { id: 'a-9' } } };
+    });
+    const region = await roomRegion();
+    await waitFor(() => expect(fact(region, 'Now')?.textContent).toBe('Closed'));
+    // Not live: no "Close the room".
+    expect(within(region).queryByRole('button', { name: /Close the room/ })).toBeNull();
+    fireEvent.click(within(region).getByRole('button', { name: 'Make private (Moshe)' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain("Make Moshe's room private?");
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make private' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Moshe's room is private now."));
+    await waitFor(() => expect(fact(region, 'Visibility')?.textContent).toBe('Private'));
+    expect(within(region).queryByRole('button', { name: /Make private/ })).toBeNull();
+  });
+
+  it('already private on the server: "nothing changed"', async () => {
+    const server = withRoom(() => detail({ visibility: 'public', live: null }));
+    server.on(`POST /rooms/${ROOM}/private`, () => ({
+      body: { live: null, visibility: 'private', audit: null },
+    }));
+    const region = await roomRegion();
+    fireEvent.click(await within(region).findByRole('button', { name: 'Make private (Moshe)' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Make private' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        "Moshe's room was already private. Nothing changed.",
+      ),
+    );
   });
 });

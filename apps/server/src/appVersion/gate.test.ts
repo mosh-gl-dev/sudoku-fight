@@ -419,6 +419,9 @@ const PATHS: [string, string, boolean][] = [
   ['GET', '/v1/rooms/mine', true],
   ['GET', '/v1/rooms/visited', true],
   ['DELETE', '/v1/rooms/mine/bans/abc', true],
+  // The settings of A2 too.
+  ['PATCH', '/v1/rooms/mine', true],
+  ['POST', '/v1/rooms/mine/code', true],
   // Judged by the rooms router itself (a player of the room's running game gets back in) [R77].
   ['POST', '/v1/rooms/mine/enter', false],
   ['POST', '/v1/rooms/code/join', false],

@@ -14,8 +14,6 @@
     "rejected": "Les codes n’ont pas de {{chars}}",
     "submit": "Entrer dans le salon",
     "joining": "Entrée dans le salon…",
-    "oldCode": "Ce code vient d’une ancienne version. Demande un nouveau lien au propriétaire du salon.",
-    "oldLink": "Ce lien ne fonctionne plus. Demande un nouveau lien.",
     "keypad": "Clavier du code",
     "backspace": "Effacer un caractère"
   },
@@ -27,7 +25,6 @@
     "suspended": "Ton compte est suspendu, tu ne peux donc pas entrer dans des salons pour l’instant.",
     "roomsBusy": "Il y a du monde en ce moment. Réessaie dans quelques minutes.",
     "tooManyRequests": "Trop d’essais. Réessaie dans {{wait}}.",
-    "oldCode": "Ce code vient d’une ancienne version. Demande un nouveau lien au propriétaire du salon.",
     "badRequest": "Ce n’est pas un code de salon. Vérifie les caractères.",
     "network": "Pas de connexion au serveur. Vérifie ton internet et réessaie.",
     "notAvailable": "Ce n’est pas encore disponible.",
@@ -114,11 +111,26 @@
     "myRoomOpen": "Ouvert · {{n}} dedans",
     "myRoomTap": "Touche pour entrer"
   },
+  "tagline": {
+    "none": "Aucun",
+    "everyoneWelcome": "Tout le monde est bienvenu",
+    "serious": "On joue sérieusement",
+    "forFun": "Juste pour le plaisir",
+    "beginners": "Débutants",
+    "fastOnly": "Parties rapides uniquement",
+    "quiet": "Pas de bavardage"
+  },
   "results": {
     "backToRoom": "Retour au salon",
     "closed": "Le salon est fermé",
     "kicked": "Le propriétaire du salon t’a retiré du salon.",
     "myRoom": "Vers mon salon"
+  },
+  "a11y": {
+    "ready": "{{name}} : prêt",
+    "notReady": "{{name}} : pas prêt",
+    "locked": "Le salon est verrouillé",
+    "unlocked": "Le salon est ouvert"
   },
   "settings": {
     "bans": {
@@ -138,7 +150,9 @@
       "loading": "Chargement des bannis",
       "retry": "Réessayer",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Bannis"
+      "title": "Bannis",
+      "row": "Bannis · {{n}}",
+      "rowHint": "Y compris ceux exclus pour un temps"
     },
     "left": {
       "ban": "Bannir du salon",
@@ -157,6 +171,36 @@
     },
     "lock": "Verrouiller le salon",
     "lockClosed": "Possible quand le salon est ouvert",
+    "loading": "Chargement des réglages du salon",
+    "loadError": "Chargement impossible.",
+    "retry": "Réessayer",
+    "tagline": {
+      "title": "Style du salon",
+      "sheetTitle": "Style du salon",
+      "failed": "Impossible d’enregistrer le style. Réessaie."
+    },
+    "code": {
+      "title": "Code du salon",
+      "rotate": "Changer le code",
+      "left_one": "Il reste {{count}} changement sur $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_many": "Il reste {{count}} changements sur $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "Il reste {{count}} changements sur $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "le prochain {{count}} jour",
+      "nextDays_many": "les {{count}} prochains jours",
+      "nextDays_other": "les {{count}} prochains jours",
+      "nextIn_one": "Tu pourras le changer dans {{count}} jour",
+      "nextIn_many": "Tu pourras le changer dans {{count}} jours",
+      "nextIn_other": "Tu pourras le changer dans {{count}} jours",
+      "confirm": {
+        "title": "Changer le code du salon ?",
+        "body": "L’ancien code et l’ancien lien cessent de marcher tout de suite. Ceux qui sont dans le salon y restent, mais n’auront pas le nouveau code.",
+        "confirm": "Changer le code",
+        "cancel": "Annuler"
+      },
+      "done": "Code changé. L’ancien code et l’ancien lien ne marchent plus.",
+      "failed": "Impossible de changer le code. Réessaie.",
+      "cap": "Plus aucun changement de code pour le moment."
+    },
     "lockHint": "Personne de nouveau n’entre tant que tu n’ouvres pas ou que le salon ne ferme pas",
     "subtitle": "Le salon de {{name}}",
     "title": "Réglages du salon"
@@ -241,6 +285,8 @@
       "title_other": "Fermer le salon ? {{count}} joueurs sont dedans."
     },
     "members": "{{n}} sur {{max}} dans le salon",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Effectif à la fin de la partie",
       "ban": "Bannir du salon",
@@ -296,6 +342,10 @@
     "settings": "Réglages du salon",
     "share": "Partager le lien",
     "shareFailed": "Impossible d’ouvrir le partage",
+    "plate": {
+      "codeRotated": "Code changé",
+      "codeRotatedA11y": "Le code du salon a changé. Demande le nouveau code à son propriétaire."
+    },
     "shareMessage": "Viens jouer à Sudoku Fight avec moi ! Code du salon : {{code}}\n{{link}}",
     "title": "Le salon de {{name}}"
   }

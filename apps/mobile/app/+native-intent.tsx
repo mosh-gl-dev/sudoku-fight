@@ -1,7 +1,7 @@
 import { useAuth } from '../src/auth/authStore';
 import { announceLink, rememberInvite } from '../src/auth/pendingInvite';
 import { useToast } from '../src/components/ui/toastStore';
-import { OLD_LINK_PATH, oldLinkPathNow, roomLinkOf, roomPath } from '../src/config/links';
+import { roomLinkOf, roomPath } from '../src/config/links';
 import { useGameStore } from '../src/game/gameStore';
 import { noteFlowStart } from '../src/game/flowStack';
 import { liveFlowPathOf } from '../src/game/liveFlow';
@@ -18,10 +18,8 @@ import { track } from '../src/services/analytics';
  *     sign-in first when there is one to do (auth/redirect.ts); after it, straight back into the room.
  *   - The app already running: it stays where it is, and auth/InviteLinkPrompt.tsx goes in, or first asks when
  *     the player is in the middle of something (§6.6: a practice, a search, another room, a game).
- * - A link of before the permanent room (six digits; rooms spec 3.5): "הצטרף עם קוד" with "הקישור הזה כבר לא
- *   פעיל. בקש קישור חדש." (OLD_LINK_PATH), with no call to the server; nothing waits as an invite. While the app
- *   runs, with a fresh `n` (oldLinkPathNow), so a "הצטרף עם קוד" already shown starts over with that line.
- * - A room link that leads nowhere (another server's, a segment that is no code): "הקישור לא תקין", and
+ * - A room link that leads nowhere (another server's, a segment that is no code, six digits included: D167):
+ *   "הקישור לא תקין", and
  *   Home when the app starts from it (a running app stays where it is: a bad link never ends a game).
  * - Anything else: as it is (expo-router's own routes; app/+not-found.tsx for the unknown).
  * - A new React root while the game store holds something under way (Android recreated the activity: display
@@ -44,7 +42,6 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
     }
     const link = roomLinkOf(path);
     if (link.kind === 'other') return path;
-    if (link.kind === 'oldRoom') return initial ? OLD_LINK_PATH : oldLinkPathNow();
     if (link.kind === 'badRoom') {
       say('link.badCode');
       return initial ? '/' : null;

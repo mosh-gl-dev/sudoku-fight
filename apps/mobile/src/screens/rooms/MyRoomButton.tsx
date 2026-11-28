@@ -1,4 +1,4 @@
-import { type MyRoom, ROOM_RULES, type RoomsResult } from '@sudoku-fight/protocol';
+import { type MyRoom, type RoomsResult } from '@sudoku-fight/protocol';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -11,7 +11,7 @@ import { useRoomStore } from '../../state/roomStore';
 import type { RoomsT } from './roomsModel';
 
 /** What "החדר שלי" says under its title (11.2): closed, open with how many inside, or unknown yet. */
-export function myRoomLineOf(t: RoomsT, room: MyRoom | null | undefined): string {
+export function myRoomLineOf(t: RoomsT, room: Pick<MyRoom, 'open' | 'members'> | null | undefined): string {
   if (room === undefined) return t('entry.myRoomTap');
   if (room === null || !room.open) return t('entry.myRoomClosed');
   return t('entry.myRoomOpen', { n: ltr(String(room.members)) });
@@ -60,16 +60,8 @@ export function MyRoomButton({
       live = false;
     };
   }, [focused, disabled, loader]);
-  const shown: MyRoom | null | undefined =
-    inMine !== null
-      ? {
-          code: room?.code ?? '',
-          gameType: room?.gameType ?? 'normal',
-          open: true,
-          members: inMine,
-          maxMembers: ROOM_RULES.maxMembers,
-        }
-      : room;
+  const shown: Pick<MyRoom, 'open' | 'members'> | null | undefined =
+    inMine !== null ? { open: true, members: inMine } : room;
   return (
     <RowButton
       icon="door"

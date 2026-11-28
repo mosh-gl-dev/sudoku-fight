@@ -202,6 +202,14 @@ const ORIGINAL_EVENT_DETAILS: Record<TelemetryEventName, Record<OriginalLegalLan
     he: ['הסרת חדר מ"חדרים שהייתי בהם"', '—'],
     en: ['A room is removed from “Rooms I was in”', '—'],
   },
+  room_settings: {
+    he: ['בעל החדר משנה את הגדרות החדר', 'סגנון החדר שנבחר (או בלי)'],
+    en: ['The owner changes the room’s settings', 'The room style picked (or none)'],
+  },
+  room_code_rotate: {
+    he: ['בעל החדר מחליף את קוד החדר', 'כמה החלפות נשארו ב־30 הימים (לא את הקוד)'],
+    en: ['The owner changes the room’s code', 'How many changes are left in the 30 days (not the code)'],
+  },
 };
 
 /**

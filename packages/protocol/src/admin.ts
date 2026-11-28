@@ -3,6 +3,7 @@ import { LEVEL_KINDS, type LevelKind } from '@sudoku-fight/engine';
 import type { AvatarId, NO_AVATAR_ID } from './account';
 import type { AppPlatform } from './appVersion';
 import type { ReportReason, ReportStatus } from './moderation';
+import type { RoomTagline } from './rooms';
 import type { TelemetryEventName, TelemetryProps } from './telemetry';
 
 /**
@@ -434,16 +435,37 @@ export interface AdminAppVersionResult {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Permanent rooms (rooms spec §16.8, §16.7; phase A1): the read-only "חדרים" page. Never a room code.
-//   GET /admin/api/rooms?days=30            → AdminRooms (replaces AdminFriendRooms on the same path when A1's
-//                                             server lands; friends.ts ADMIN_FRIEND_ROOMS_PATH goes with it)
-//   GET /admin/api/rooms/owner/:playerId    → AdminRoomDetail · 404 notFound (that player has no room yet)
-// Actions ("סגור את החדר", "הפוך לפרטי", "חסימת חדרים ציבוריים") come in A2 / B, each in admin_audit.
+// Permanent rooms (rooms spec §16.8, §16.7; phases A1, A2): the "חדרים" page. Never a room code.
+//   GET  /admin/api/rooms?days=30            → AdminRooms
+//   GET  /admin/api/rooms/owner/:playerId    → AdminRoomDetail · 404 notFound (that player has no room yet)
+//   POST /admin/api/rooms/:roomId/close   {} → AdminRoomActionResult (A2: "סגור את החדר") · 404 notFound (no
+//        live session) · 403 googleRequired. No game: the session closes now (roomClosed `closed` to everyone);
+//        a game running: "נסגר בסוף המשחק", and the owner's return does not cancel it. The room row stays.
+//   POST /admin/api/rooms/:roomId/private {} → AdminRoomActionResult (A2: "הפוך לפרטי") · 404 notFound (no room)
+//        · 403 googleRequired. rooms.visibility and the live session's become private; already private: nothing
+//        written, `audit: null`.
+// Like the moderation actions: a JSON `{}` body, a Google session where Google sign-in is offered, one admin_audit
+// row (`roomClose`, `roomPrivate`) per action that changed something. "חסימת חדרים ציבוריים" comes with phase B.
 
 export const ADMIN_ROOMS_PATH = '/rooms';
 /** A player's room, by its owner (the admin's "search a room by player"), under ADMIN_API_PREFIX. */
 export const adminRoomOfOwnerPath = (playerId: string): string =>
   `/rooms/owner/${encodeURIComponent(playerId)}`;
+/** The route patterns of the two room actions (A2), under ADMIN_API_PREFIX. */
+export const ADMIN_ROOM_CLOSE_PATH = '/rooms/:roomId/close';
+export const ADMIN_ROOM_PRIVATE_PATH = '/rooms/:roomId/private';
+export const adminRoomClosePath = (roomId: string): string => `/rooms/${encodeURIComponent(roomId)}/close`;
+export const adminRoomPrivatePath = (roomId: string): string =>
+  `/rooms/${encodeURIComponent(roomId)}/private`;
+
+/** What "סגור את החדר" and "הפוך לפרטי" answer: the room now, and the audit entry (null: nothing changed). */
+export interface AdminRoomActionResult {
+  /** The live session after the action; null when it closed (or none was open). */
+  live: AdminRoomSessionRow | null;
+  /** rooms.visibility after the action. */
+  visibility: 'private' | 'public';
+  audit: AdminAuditEntry | null;
+}
 /** AdminRoomDetail.sessions: the latest this many sessions. */
 export const ADMIN_ROOM_SESSIONS_MAX = 20;
 
@@ -526,6 +548,10 @@ export interface AdminRoomDetail {
   ownerName: string;
   gameType: 'fast' | 'normal' | 'hard';
   visibility: 'private' | 'public';
+  /** "סגנון החדר" (A2; rooms.ts ROOM_TAGLINES); null: none. */
+  tagline: RoomTagline | null;
+  /** "החלף קוד" in the last 30 days (ROOM_RULES.codeRotations.windowMs). Never the code itself. */
+  codeRotations30d: number;
   createdAt: number;
   lastOpenedAt: number | null;
   /** room_bans of kind 'ban'. */
@@ -886,6 +912,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'dismissReport',
   'stealthSwitch',
   'minAppVersion',
+  'roomClose',
+  'roomPrivate',
 ] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
@@ -897,7 +925,10 @@ export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
  *   was deleted starts suspended): `{ previousUserId }`, the deleted account;
  * - resolveReport, dismissReport: `{ reportId, reason }`;
  * - stealthSwitch: `{ on }`, the stealth bot's switch turned on or off; no player (`targetUserId` null);
- * - minAppVersion: `{ platform, from, to }`, the lowest app version of a platform changed (null: none); no player.
+ * - minAppVersion: `{ platform, from, to }`, the lowest app version of a platform changed (null: none); no player;
+ * - roomClose (rooms A2): `{ roomId, sessionId, phase, members }`, the session as it was (`phase` 'waiting': it
+ *   closed now; else at the end of its game); the player is the room's owner. Never the code, never names;
+ * - roomPrivate (rooms A2): `{ roomId, from }`, the visibility before; the player is the room's owner.
  */
 export interface AdminAuditEntry {
   id: string;
@@ -987,7 +1018,7 @@ export interface QaCatalogTask {
   steps: string[];
   expected: string[];
   who: QaWho;
-  /** Where it came from, e.g. "FRIENDS-DEVICE-CHECKS בדיקה 7". */
+  /** Where it came from, e.g. "ROOMS-DEVICE-CHECKS בדיקה T7". */
   source?: string;
 }
 

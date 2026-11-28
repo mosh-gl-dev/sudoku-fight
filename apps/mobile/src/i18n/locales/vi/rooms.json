@@ -12,8 +12,6 @@
     "rejected": "Mã không có {{chars}}",
     "submit": "Vào phòng",
     "joining": "Đang vào phòng…",
-    "oldCode": "Mã này thuộc phiên bản cũ. Hãy xin chủ phòng một liên kết mới.",
-    "oldLink": "Liên kết này không còn dùng được. Hãy xin một liên kết mới.",
     "keypad": "Bàn phím mã",
     "backspace": "Xóa một ký tự"
   },
@@ -25,7 +23,6 @@
     "suspended": "Tài khoản của bạn bị tạm khóa nên hiện không thể vào phòng.",
     "roomsBusy": "Hiện đang quá tải. Hãy thử lại sau vài phút.",
     "tooManyRequests": "Thử quá nhiều lần. Hãy thử lại sau {{wait}}.",
-    "oldCode": "Mã này thuộc phiên bản cũ. Hãy xin chủ phòng một liên kết mới.",
     "badRequest": "Đó không phải mã phòng. Hãy kiểm tra các ký tự.",
     "network": "Không kết nối được máy chủ. Hãy kiểm tra Internet rồi thử lại.",
     "notAvailable": "Tính năng này chưa có.",
@@ -106,11 +103,26 @@
     "myRoomOpen": "Mở · {{n}} người bên trong",
     "myRoomTap": "Chạm để vào"
   },
+  "tagline": {
+    "none": "Không có",
+    "everyoneWelcome": "Mọi người đều được chào đón",
+    "serious": "Chơi nghiêm túc",
+    "forFun": "Chơi cho vui",
+    "beginners": "Người mới",
+    "fastOnly": "Chỉ ván nhanh",
+    "quiet": "Không tán gẫu"
+  },
   "results": {
     "backToRoom": "Về phòng",
     "closed": "Phòng đã đóng",
     "kicked": "Chủ phòng đã đưa bạn ra khỏi phòng.",
     "myRoom": "Đến phòng của tôi"
+  },
+  "a11y": {
+    "ready": "{{name}}: sẵn sàng",
+    "notReady": "{{name}}: chưa sẵn sàng",
+    "locked": "Phòng đã khóa",
+    "unlocked": "Phòng đã mở"
   },
   "settings": {
     "bans": {
@@ -126,7 +138,9 @@
       "loading": "Đang tải danh sách chặn",
       "retry": "Thử lại",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Đã chặn"
+      "title": "Đã chặn",
+      "row": "Đã chặn · {{n}}",
+      "rowHint": "Kể cả người bị mời ra tạm thời"
     },
     "left": {
       "ban": "Chặn khỏi phòng",
@@ -145,6 +159,30 @@
     },
     "lock": "Khóa phòng",
     "lockClosed": "Có thể khóa khi phòng đang mở",
+    "loading": "Đang tải cài đặt phòng",
+    "loadError": "Không tải được.",
+    "retry": "Thử lại",
+    "tagline": {
+      "title": "Phong cách phòng",
+      "sheetTitle": "Phong cách phòng",
+      "failed": "Không lưu được phong cách. Hãy thử lại."
+    },
+    "code": {
+      "title": "Mã phòng",
+      "rotate": "Đổi mã",
+      "left_other": "Còn {{count}} lần đổi trong $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_other": "{{count}} ngày tới",
+      "nextIn_other": "Có thể đổi lại sau {{count}} ngày",
+      "confirm": {
+        "title": "Đổi mã phòng?",
+        "body": "Mã và liên kết cũ sẽ ngừng hoạt động ngay. Người đang ở trong phòng vẫn ở lại, nhưng không nhận được mã mới.",
+        "confirm": "Đổi mã",
+        "cancel": "Hủy"
+      },
+      "done": "Đã đổi mã. Mã và liên kết cũ không còn dùng được.",
+      "failed": "Không đổi được mã. Hãy thử lại.",
+      "cap": "Hiện không thể đổi mã thêm."
+    },
     "lockHint": "Không ai mới vào được cho đến khi bạn mở hoặc phòng đóng",
     "subtitle": "Phòng của {{name}}",
     "title": "Cài đặt phòng"
@@ -221,6 +259,8 @@
       "title_other": "Đóng phòng? Có {{count}} người bên trong."
     },
     "members": "{{n}}/{{max}} trong phòng",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Có hiệu lực khi ván kết thúc",
       "ban": "Chặn khỏi phòng",
@@ -270,6 +310,10 @@
     "settings": "Cài đặt phòng",
     "share": "Chia sẻ liên kết",
     "shareFailed": "Không mở được chia sẻ",
+    "plate": {
+      "codeRotated": "Đã đổi mã",
+      "codeRotatedA11y": "Mã phòng đã được đổi. Hãy xin mã mới từ chủ phòng."
+    },
     "shareMessage": "Chơi Sudoku Fight với mình nhé! Mã phòng: {{code}}\n{{link}}",
     "title": "Phòng của {{name}}"
   }

@@ -37,6 +37,7 @@ import {
 import { startTelemetry } from '../src/services/telemetry';
 import { useScreenViews } from '../src/services/telemetry/useScreenViews';
 import { deviceRoomLifecycle } from '../src/state/roomStore';
+import { keepScreenOnWanted, useScreenAwake } from '../src/state/screenAwake';
 import { color } from '../src/theme';
 import { useAppFonts } from '../src/theme/fonts';
 import { useReduceMotion } from '../src/theme/motion';
@@ -83,8 +84,10 @@ export default function RootLayout() {
   useEffect(() => deviceRoomLifecycle(), []);
   // Spec §27.1: a screen_view for each screen entered (its route pattern; not the dev tools).
   useScreenViews();
-  // Spec §22 (Moshe's device test, 15.10.2026): the screen stays on while the app is open, on every screen.
-  useKeepScreenOn(displayConfig.keepScreenOn);
+  // Spec §22 (Moshe's device test, 15.10.2026): the screen stays on while the app is open, on every screen; but a
+  // room's table that waited 20 minutes with nothing happening lets the phone sleep (rooms spec 5.5 [R41]).
+  const roomIdle = useScreenAwake((s) => s.roomIdle);
+  useKeepScreenOn(keepScreenOnWanted(displayConfig.keepScreenOn, roomIdle));
 
   // The language and its direction: a direction React Native didn't start with needs a restart (once, D104's
   // guard); a change while running restarts (D104), and so does one made in the system settings, read on every

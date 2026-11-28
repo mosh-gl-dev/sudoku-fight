@@ -31,7 +31,4 @@ export const ROOM_PAGE_TEXTS_JA: PageTexts = {
   badHeading: 'このリンクは不完全です',
   badText:
     'このリンクには有効なルームコードがありません。リンクを送ってくれたフレンドにルームコード（6文字）を聞いてから、アプリで次の操作をしてください：{path}。',
-  oldTitle: '古いリンク · Sudoku Fight',
-  oldHeading: 'このリンクは以前のバージョンのものです',
-  oldText: 'このリンクはゲームの以前のバージョンのものです。新しいリンクを送ってもらってください。',
 };

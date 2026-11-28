@@ -9,7 +9,8 @@ import { PLAYER_ID_PATTERN } from './moderation';
  * Permanent rooms, phase A1 (docs/05-ROOMS-SPEC.md v0.4: sections 3, 5–9, 15, 16.3, 16.4א; the decision table
  * of section 24 wins). One room per account, created on its owner's first entry; a permanent code of 6
  * characters; a waiting room ("the table") that lives as long as its owner is inside, with one game at a time.
- * It replaces the temporary friends room of 1.0.4 (friends.ts, kept until its callers move here).
+ * It replaced the temporary friends room of 1.0.4, whose code, routes and messages are gone (stage 18, D167:
+ * "אין שחקנים ישנים", no compatibility with apps before 1.2.0).
  *
  * The code is not the room's id. `rooms.id` (a uuid, RoomTicket.room.roomId) never shows; the code is a key the
  * owner shares. The code never travels in a ticket, and the phone never stores it: the current room is kept as
@@ -25,10 +26,15 @@ import { PLAYER_ID_PATTERN } from './moderation';
  *   POST   /v1/rooms/mine/enter      RoomEnterMineRequest    → 200 RoomTicket. Opens my room (the row and the
  *          code are made on first use) or joins its live session.
  *   GET    /v1/rooms/mine                                     → 200 MyRoomResponse ("החדר שלי" on Home)
+ *   PATCH  /v1/rooms/mine            RoomPatchMineRequest    → 200 MyRoomResponse (A2: the tagline [R4]); 404
+ *          notOpen before the first entry (no row)
+ *   POST   /v1/rooms/mine/code                                → 200 MyRoomResponse (A2: "החלף קוד" [R3]): a new
+ *          code; the old one is a code that does not exist from now on. At most ROOM_RULES.codeRotations.max in
+ *          its window: then 429 tooManyRequests with `cap: 'codeRotations'` and `retryAfterSec`
  *   GET    /v1/rooms/mine/bans                                → 200 RoomBansResponse ("חסומים"; expired kicks
  *          are deleted first)
  *   DELETE /v1/rooms/mine/bans/:playerId                      → 204, also when there is none
- *   POST   /v1/rooms/code/join       RoomCodeJoinRequest     → 200 RoomTicket (no gate). Six digits: 410 oldCode.
+ *   POST   /v1/rooms/code/join       RoomCodeJoinRequest     → 200 RoomTicket (no gate).
  *          Writes or refreshes my visit row.
  *   POST   /v1/rooms/back            RoomBackRequest         → 200 RoomTicket. In this order: a seat I hold in
  *          the live session (lock, full and gate do not apply) · a valid `back` issued in an EARLIER session of
@@ -39,9 +45,8 @@ import { PLAYER_ID_PATTERN } from './moderation';
  *          state is per viewer, and in the order of compareVisitedRooms)
  *   POST   /v1/rooms/visited/join    RoomVisitedJoinRequest  → 200 RoomTicket. No visit row: 404 notOpen.
  *   DELETE /v1/rooms/visited/:roomId                          → 204, also when it is not there
- *   POST   /v1/rooms · POST /v1/rooms/join (1.0.4 to 1.1.0)   → a bare 404, WITHOUT `rooms: true`: an old app
- *          reads it as notAvailable [R39] (ROOMS_RETIRED_PATHS).
- *   GET    /r/:code   One page for every well-formed code; its own 410 page for six digits (3.5).
+ *   GET    /r/:code   One page for every well-formed code (never says whether the room exists); any other segment
+ *          gets the page of a link that is not a room's.
  * A held seat is a return on every path (`code/join`, `visited/join` too): lock, full and gate do not apply.
  * Every entry but `back` takes `leaveRoom` (9.7): without it, an account that is somewhere else gets 409 inRoom
  * with `place` (where it is) and `target` (whose room it asked for). The server checks inRoom LAST, after every
@@ -60,7 +65,7 @@ import { PLAYER_ID_PATTERN } from './moderation';
 
 /** The waiting room's name in Colyseus (16.4). Clients never create it or join it by id. */
 export const ROOM_LOBBY_NAME = 'room';
-/** The game room of a room's game (16.4): a thin GameRoom with friendsGameMaker. */
+/** The game room of a room's game (16.4): a thin GameRoom with roomGameMaker. */
 export const ROOM_GAME_NAME = 'roomGame';
 
 const MINUTE = 60_000;
@@ -149,6 +154,21 @@ export const ROOM_VISIBILITIES = ['private', 'public'] as const;
 /** A1 rooms are always 'private'; 'public' comes with phase B. */
 export type RoomVisibility = (typeof ROOM_VISIBILITIES)[number];
 
+/**
+ * "סגנון החדר" (A2) [R4]: one line the owner may pick, shown to everyone in the room (roomState.tagline). None is
+ * the default (absent). The app shows each one in its words (rooms.json `tagline.<id>`); the server keeps the id.
+ */
+export const ROOM_TAGLINES = [
+  'everyoneWelcome',
+  'serious',
+  'forFun',
+  'beginners',
+  'fastOnly',
+  'quiet',
+] as const;
+export type RoomTagline = (typeof ROOM_TAGLINES)[number];
+export const isRoomTagline = (v: unknown): v is RoomTagline => ROOM_TAGLINES.includes(v as RoomTagline);
+
 /** How long the server keeps an away member's place (5.4). */
 export function awayHoldMs(role: RoomRole, visibility: RoomVisibility = 'private'): number {
   return (role === 'owner' ? ROOM_RULES.ownerAwayHoldMs : ROOM_RULES.guestAwayHoldMs)[visibility];
@@ -172,11 +192,6 @@ export const ROOM_CODE_LOOKALIKES: Readonly<Record<string, string>> = { S: '5', 
 export const ROOM_CODE_NEVER = '0O1ILAEUY';
 /** The characters "בקוד אין ⁦0⁩, ⁦O⁩, ⁦1⁩, ⁦I⁩ ו־⁦L⁩" names, in that order. */
 export const ROOM_CODE_CONFUSABLES = ['0', 'O', '1', 'I', 'L'] as const;
-
-/** A code of 1.0.4 to 1.1.0 (D86): six digits. Recognised by its shape alone; never a new code. */
-export const OLD_ROOM_CODE_PATTERN = /^[0-9]{6}$/;
-export const isOldRoomCode = (v: unknown): v is string =>
-  typeof v === 'string' && OLD_ROOM_CODE_PATTERN.test(v);
 
 const ALPHABET_RUN = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
 
@@ -221,35 +236,31 @@ const cleanText = (text: string): string => asciiDigits(text.replace(BIDI_CONTRO
 /**
  * What an input reads as:
  * - `code`: a code, canonical (6 symbols, upper case, no space);
- * - `oldCode`: six digits and nothing else, a code of before the permanent room (3.5): no server call;
  * - `rejected`: it has characters that are never in a code (ROOM_CODE_NEVER), listed once each in order;
  * - `invalid`: anything else (another length, all letters, all digits after the mapping, other characters).
  */
 export type RoomCodeReading =
-  | { kind: 'code'; code: string }
-  | { kind: 'oldCode' }
-  | { kind: 'rejected'; chars: string[] }
-  | { kind: 'invalid' };
+  { kind: 'code'; code: string } | { kind: 'rejected'; chars: string[] } | { kind: 'invalid' };
 
 const INVALID: RoomCodeReading = { kind: 'invalid' };
 
 /**
  * The one normaliser of every code input (3.2: typing, paste, link, the search field, a request body):
  * 1. bidi controls, spaces, dashes and dots go; 2. Arabic-Indic and full-width digits become ASCII;
- * 3. upper case; 4. six digits and nothing else: `oldCode`; 5. S/B/Z read as 5/8/2; 6. any other character
- * that is not in the code is rejected, never mapped; 7. a code only with 6 symbols, a letter and a digit.
+ * 3. upper case; 4. S/B/Z read as 5/8/2; 5. any other character that is not in the code is rejected, never
+ * mapped; 6. a code only with 6 symbols, a letter and a digit. Six digits are simply not a code (D167: the 1.0.4
+ * codes have no special reading any more): "234567" is invalid, "123456" rejected (1).
  */
 export function normalizeRoomCode(input: unknown): RoomCodeReading {
   if (typeof input !== 'string' || input.length > 64) return INVALID;
   const text = cleanText(input).replace(CODE_SEPARATORS, '').toUpperCase();
-  if (OLD_ROOM_CODE_PATTERN.test(text)) return { kind: 'oldCode' };
   const mapped = [...text].map((ch) => ROOM_CODE_LOOKALIKES[ch] ?? ch).join('');
   const never = [...new Set([...mapped].filter((ch) => ROOM_CODE_NEVER.includes(ch)))];
   if (never.length > 0) return { kind: 'rejected', chars: never };
   return isRoomCode(mapped) ? { kind: 'code', code: mapped } : INVALID;
 }
 
-/** The canonical code of an input, or null (an old code, a rejected character or anything else). */
+/** The canonical code of an input, or null (a rejected character or anything else). */
 export function roomCodeOf(input: unknown): string | null {
   const read = normalizeRoomCode(input);
   return read.kind === 'code' ? read.code : null;
@@ -334,8 +345,8 @@ export function roomCodeAppLink(code: string): string {
   return `${ROOMS_APP_SCHEME}://room/${canonicalOrThrow(code)}`;
 }
 
-/** What a room link holds: a code, an old code (six digits: "הקישור הזה כבר לא פעיל"), or a bad segment. */
-export type RoomLinkReading = { kind: 'code'; code: string } | { kind: 'oldCode' } | { kind: 'badCode' };
+/** What a room link holds: a code, or a bad segment (anything else, six digits included). */
+export type RoomLinkReading = { kind: 'code'; code: string } | { kind: 'badCode' };
 
 const SEGMENT_END = '(?=$|[/?#])';
 const HTTP_LINK = new RegExp(`^https?://([^/?#\\s]+)/r/([^/?#\\s]*)${SEGMENT_END}`, 'i');
@@ -350,9 +361,7 @@ function readSegment(segment: string): RoomLinkReading {
     return { kind: 'badCode' };
   }
   const read = normalizeRoomCode(text);
-  if (read.kind === 'code') return read;
-  if (read.kind === 'oldCode') return read;
-  return { kind: 'badCode' };
+  return read.kind === 'code' ? read : { kind: 'badCode' };
 }
 
 /**
@@ -386,7 +395,7 @@ const RUN_GLUE = /[.,:/@_]/;
 const HALVES_GAP = /^[\s\-‐-―]{1,3}$/;
 
 /** What a whole pasted message holds. */
-export type RoomCodeInText = { kind: 'code'; code: string } | { kind: 'oldCode' } | null;
+export type RoomCodeInText = { kind: 'code'; code: string } | null;
 
 interface Run {
   start: number;
@@ -402,8 +411,8 @@ const asWrittenCode = (word: string): string | null => {
 
 /**
  * The code in a whole pasted message (3.2, "קוד בתוך הודעה שלמה"), in this order:
- * 1. text that is a code and nothing else (the normaliser, with the S/B/Z mapping; six digits: oldCode);
- * 2. else the first room link in it (https or sudokufight://; mapped as a link; six digits: oldCode);
+ * 1. text that is a code and nothing else (the normaliser, with the S/B/Z mapping);
+ * 2. else the first room link in it (https or sudokufight://; mapped as a link);
  * 3. else the first stand-alone word of 6 code symbols as written, or two words of 3 split by 1–3 spaces or
  *    dashes, that has a letter and a REAL digit. No mapping here: "shhhhh", "brrrrr" and "psssst" are not
  *    codes, and neither are "kkkkkk", "hmmmmm" or a phone number. A word glued to more text by . , : / @ _
@@ -412,7 +421,7 @@ const asWrittenCode = (word: string): string | null => {
 export function extractRoomCode(text: unknown): RoomCodeInText {
   if (typeof text !== 'string') return null;
   const whole = normalizeRoomCode(text);
-  if (whole.kind === 'code' || whole.kind === 'oldCode') return whole;
+  if (whole.kind === 'code') return whole;
   const clean = cleanText(text.slice(0, 4096));
 
   for (const m of clean.matchAll(LINK_IN_TEXT)) {
@@ -465,8 +474,10 @@ export function extractRoomCode(text: unknown): RoomCodeInText {
 export const ROOMS_PATHS = {
   /** POST: open my room, or join its live session. */
   mineEnter: '/v1/rooms/mine/enter',
-  /** GET: my room without entering it. */
+  /** GET: my room without entering it. PATCH: its settings (A2: the tagline). */
   mine: '/v1/rooms/mine',
+  /** POST: "החלף קוד" (A2): a new code for my room. */
+  mineCode: '/v1/rooms/mine/code',
   /** GET: "חסומים". */
   mineBans: '/v1/rooms/mine/bans',
   /** DELETE: lift a kick or a ban (the route pattern; roomBanPath() builds one). */
@@ -485,8 +496,16 @@ export const ROOMS_PATHS = {
   link: '/r/:code',
 } as const;
 
-/** The 1.0.4 routes: both answer a bare 404, without `rooms: true` [R39]. */
-export const ROOMS_RETIRED_PATHS = ['/v1/rooms', '/v1/rooms/join'] as const;
+/**
+ * The two public files the app's links need (Android App Links, iOS universal links), served by the server at
+ * the site's root (apps/server/src/friends/links.ts). Moved here from the 1.0.4 friends.ts (D168).
+ */
+export const APP_LINK_FILES = {
+  /** GET, public: Android App Links (ANDROID_APP_LINK_SHA256); 404 when the server has no keys set. */
+  assetLinks: '/.well-known/assetlinks.json',
+  /** GET, public: iOS universal links (IOS_APP_ID); 404 without it. */
+  appleAppSiteAssociation: '/.well-known/apple-app-site-association',
+} as const;
 
 export const roomBanPath = (playerId: PlayerId): string =>
   `/v1/rooms/mine/bans/${encodeURIComponent(playerId)}`;
@@ -571,6 +590,19 @@ export interface RoomTicket {
   back: string;
 }
 
+/**
+ * "החלף קוד" (A2) [R3]: how many rotations are left in the rolling window (ROOM_RULES.codeRotations: 3 in 30
+ * days; a rotation counts while it is younger than the window), and when the oldest one in it leaves it.
+ */
+export interface RoomCodeRotations {
+  /** 0…max. */
+  left: number;
+  /** ROOM_RULES.codeRotations.max. */
+  max: number;
+  /** When one more rotation frees up (the oldest in the window leaves it); null when `left === max`. */
+  nextAt: number | null;
+}
+
 /** GET /v1/rooms/mine. `open`: a live session; `members`: 0 when closed. */
 export interface MyRoom {
   code: string;
@@ -578,6 +610,15 @@ export interface MyRoom {
   open: boolean;
   members: number;
   maxMembers: number;
+  /** "סגנון החדר" (A2); absent: none. */
+  tagline?: RoomTagline;
+  /** "החלף קוד" (A2): how many rotations are left in the window. */
+  rotations: RoomCodeRotations;
+}
+
+/** PATCH /v1/rooms/mine (A2): the room's settings. `tagline` null: none. */
+export interface RoomPatchMineRequest {
+  tagline: RoomTagline | null;
 }
 
 export interface MyRoomResponse {
@@ -725,8 +766,6 @@ export const ROOMS_ERROR_CODES = [
   'roomFull',
   /** 409: the account is somewhere else (`place`), and the request had no `leaveRoom: true` (9.7). */
   'inRoom',
-  /** 410: six digits, a code of before the permanent room (3.5). Depends on the shape only; not counted. */
-  'oldCode',
   /** 413: the body is too big. */
   'tooLarge',
   /** 429: too many entries, or too many codes that did not open from this IP; wait `retryAfterSec`. */
@@ -778,7 +817,6 @@ export const ROOMS_ERROR_STATUS: Readonly<Record<RoomsErrorCode, number>> = {
   notOpen: 404,
   roomFull: 409,
   inRoom: 409,
-  oldCode: 410,
   tooLarge: 413,
   tooManyRequests: 429,
   internal: 500,
@@ -793,7 +831,12 @@ export const ROOMS_ERROR_STATUS: Readonly<Record<RoomsErrorCode, number>> = {
   notAvailable: 503,
 };
 
-export type RoomsField = 'code' | 'roomId' | 'back' | 'interferenceKinds' | 'leaveRoom' | 'playerId' | 'body';
+export type RoomsField =
+  'code' | 'roomId' | 'back' | 'interferenceKinds' | 'leaveRoom' | 'playerId' | 'tagline' | 'body';
+
+/** A 429 that is a cap of the room, not a rate limit: "החלף קוד" ran out for its window (A2). */
+export const ROOMS_CAPS = ['codeRotations'] as const;
+export type RoomsCap = (typeof ROOMS_CAPS)[number];
 
 /** Where the account is now (409 inRoom; 9.7). */
 export type RoomPlace =
@@ -826,6 +869,8 @@ export interface RoomsError {
   field?: RoomsField;
   /** tooManyRequests: whole seconds to wait (at least 1; also the Retry-After header). */
   retryAfterSec?: number;
+  /** tooManyRequests that is a cap (A2: `codeRotations`), not the rate limit; `retryAfterSec` until it frees. */
+  cap?: RoomsCap;
   /** inRoom: where the account is. */
   place?: RoomPlace;
   /** inRoom: whose room the request asked for ("לעבור לחדר של Dana?"); absent for my own room. */
@@ -861,6 +906,8 @@ export function roomsErrorOf(status: number, body: unknown): RoomsErrorCode | Ro
 export interface RoomsProblem {
   code: RoomsErrorCode | RoomsAppError;
   retryAfterSec?: number;
+  /** tooManyRequests: a cap of the room (A2), not the rate limit. */
+  cap?: RoomsCap;
   place?: RoomPlace;
   target?: RoomOwner;
   gate?: RoomGateRefusal;
@@ -871,6 +918,7 @@ export function readRoomsProblem(status: number, body: unknown): RoomsProblem {
   const problem: RoomsProblem = { code: roomsErrorOf(status, body) };
   if (!isRecord(body)) return problem;
   if (isCount(body.retryAfterSec) && body.retryAfterSec > 0) problem.retryAfterSec = body.retryAfterSec;
+  if (problem.code === 'tooManyRequests' && isOneOf(ROOMS_CAPS, body.cap)) problem.cap = body.cap;
   const place = readRoomPlace(body.place);
   if (place !== null) problem.place = place;
   const target = readRoomOwner(body.target);
@@ -969,12 +1017,35 @@ export function readMyRoom(v: unknown): MyRoomResponse | null {
     typeof r.open !== 'boolean' ||
     !isCount(r.members) ||
     !isCount(r.maxMembers) ||
-    r.members > r.maxMembers
+    r.members > r.maxMembers ||
+    !(r.tagline === undefined || isRoomTagline(r.tagline))
   )
     return null;
-  return {
-    room: { code: r.code, gameType: r.gameType, open: r.open, members: r.members, maxMembers: r.maxMembers },
+  const rotations = readRotations(r.rotations);
+  if (rotations === null) return null;
+  const room: MyRoom = {
+    code: r.code,
+    gameType: r.gameType,
+    open: r.open,
+    members: r.members,
+    maxMembers: r.maxMembers,
+    rotations,
   };
+  if (r.tagline !== undefined) room.tagline = r.tagline;
+  return { room };
+}
+
+function readRotations(v: unknown): RoomCodeRotations | null {
+  if (
+    !isRecord(v) ||
+    !isCount(v.left) ||
+    !isCount(v.max) ||
+    v.left > v.max ||
+    !(v.nextAt === null || isTime(v.nextAt)) ||
+    (v.nextAt === null) !== (v.left === v.max)
+  )
+    return null;
+  return { left: v.left, max: v.max, nextAt: v.nextAt };
 }
 
 export function readRoomBans(v: unknown): RoomBansResponse | null {
@@ -1093,6 +1164,8 @@ export interface RoomStateMessage {
   code?: string;
   /** A member who came in by code before a rotation in this session (A2): "הקוד הוחלף", no copy, no share. */
   codeRotated?: true;
+  /** "סגנון החדר" (A2) [R4], to every receiver; absent: none. */
+  tagline?: RoomTagline;
   visibility: RoomVisibility;
   locked: boolean;
   gameType: GameType;
@@ -1236,6 +1309,8 @@ export function readRoomState(v: unknown): RoomStateMessage | null {
     !isPlayerId(v.me) ||
     !(v.code === undefined || isRoomCode(v.code)) ||
     !(v.codeRotated === undefined || v.codeRotated === true) ||
+    (v.code !== undefined && v.codeRotated !== undefined) ||
+    !(v.tagline === undefined || isRoomTagline(v.tagline)) ||
     !isOneOf(ROOM_VISIBILITIES, v.visibility) ||
     typeof v.locked !== 'boolean' ||
     !isGameType(v.gameType) ||
@@ -1306,6 +1381,7 @@ export function readRoomState(v: unknown): RoomStateMessage | null {
   };
   if (v.code !== undefined) state.code = v.code;
   if (v.codeRotated === true) state.codeRotated = true;
+  if (v.tagline !== undefined) state.tagline = v.tagline;
   if (game !== undefined) state.game = game;
   if (left !== undefined) state.left = left;
   if (v.sitOut !== undefined) state.sitOut = v.sitOut;
@@ -1521,4 +1597,11 @@ export interface RoomHost {
   /** "חסומים" (7.1), newest first. */
   bans(): Promise<RoomsResult<RoomBan[]>>;
   liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
+  /** "סגנון החדר" (A2, PATCH /v1/rooms/mine): my room's tagline, or none (null). The answer is my room now. */
+  setTagline(tagline: RoomTagline | null): Promise<RoomsResult<MyRoom>>;
+  /**
+   * "החלף קוד" (A2, POST /v1/rooms/mine/code): a new code for my room; the old one stops working at once. At the
+   * cap: `tooManyRequests` with `cap: 'codeRotations'` and `retryAfterSec`.
+   */
+  rotateCode(): Promise<RoomsResult<MyRoom>>;
 }

@@ -649,3 +649,70 @@ describe('T7 a locked room: copy and share look off', () => {
     );
   });
 });
+
+describe('M16 A2 at the table: the tagline, "הקוד הוחלף", the screen reader, the activity', () => {
+  beforeEach(async () => {
+    env = await setUp('he');
+  });
+
+  it('the header: "בשביל הכיף · ⁦2⁩ מתוך ⁦4⁩ בחדר", the tagline the part that is cut, read as one line', async () => {
+    await show({ view: guestView({ tagline: 'forFun' }) });
+    const tagline = screen.getByTestId('room-tagline');
+    expect(tagline).toHaveTextContent('בשביל הכיף');
+    expect(styleOf(tagline)).toMatchObject({ flexShrink: 1 });
+    expect(tagline).toHaveProp('numberOfLines', 1);
+    expect(styleOf(screen.getByTestId('room-subtitle'))).toMatchObject({ flexShrink: 0 });
+    expect(screen.getByTestId('room-subtitle-row')).toHaveProp(
+      'accessibilityLabel',
+      `בשביל הכיף · ${iso('2')} מתוך ${iso('4')} בחדר`,
+    );
+  });
+
+  it('no tagline: the count alone', async () => {
+    await show({ view: guestView() });
+    expect(screen.queryByTestId('room-tagline')).toBeNull();
+    expect(screen.getByTestId('room-subtitle')).toHaveTextContent(`${iso('2')} מתוך ${iso('4')} בחדר`);
+  });
+
+  it('a guest in by a code the owner changed: "הקוד הוחלף", no copy, no share, the chairs no invites', async () => {
+    await show({ view: guestView({ code: undefined, codeRotated: true }) });
+    const plate = screen.getByTestId('room-plate-code-rotated');
+    expect(plate).toHaveTextContent('הקוד הוחלף');
+    expect(plate).toHaveProp('accessibilityLabel', 'קוד החדר הוחלף. אפשר לבקש את הקוד החדש מבעל החדר.');
+    expect(screen.queryByTestId('room-copy')).toBeNull();
+    expect(screen.queryByTestId('room-share')).toBeNull();
+    expect(screen.queryByTestId('room-plate-code-hidden')).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /הזמן/ })).toHaveLength(0);
+  });
+
+  it('the screen reader hears "Dana: מוכן" and the lock, once each; the owner not the lock it changed', async () => {
+    const before = ownerWith([DANA_ID, {}]);
+    const { rerender } = await show({ view: before });
+    await act(async () => rerender({ view: ownerWith([DANA_ID, { ready: true }]) }));
+    await act(async () => rerender({ view: { ...ownerWith([DANA_ID, { ready: true }]), locked: true } }));
+    expect(env.announced()).toEqual(['⁨Dana⁩: מוכן']);
+  });
+
+  it('a guest hears the owner lock the room', async () => {
+    const { rerender } = await show({ view: guestView() });
+    await act(async () => rerender({ view: { ...guestView(), locked: true } }));
+    expect(env.announced()).toEqual(['החדר ננעל']);
+  });
+
+  it('behind the settings or "חסומים" (not focused) nothing is said, and nothing old when the table is back', async () => {
+    const { rerender } = await show({ view: guestView(), focused: false });
+    await act(async () => rerender({ view: { ...guestView(), locked: true }, focused: false }));
+    await act(async () => rerender({ view: { ...guestView(), locked: true }, focused: true }));
+    expect(env.announced()).toEqual([]);
+    await act(async () => rerender({ view: guestView(), focused: true }));
+    expect(env.announced()).toEqual(['החדר נפתח']);
+  });
+
+  it('every touch on the screen is activity (seen as it starts, never taken from what was touched)', async () => {
+    const onActivity = jest.fn();
+    await show({ onActivity });
+    const root = screen.getByTestId('room-table');
+    expect(root.props.onStartShouldSetResponderCapture()).toBe(false);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+  });
+});

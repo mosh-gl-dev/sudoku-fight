@@ -13,8 +13,11 @@ import {
   type RoomClosedReason,
   type RoomOwner,
   type RoomPlace,
+  type RoomsCap,
   type RoomsErrorCode,
+  type RoomTagline,
   type RoomTicket,
+  type RoomVisibility,
   type VisitedRoomsResponse,
 } from '@sudoku-fight/protocol';
 
@@ -51,6 +54,7 @@ import { restartHoldOf, RoomSessions } from './sessions';
 import {
   activeBanOf,
   banCountOf,
+  codeGenOf,
   ensureRoom,
   liftBan,
   listBans,
@@ -59,6 +63,9 @@ import {
   roomByCode,
   roomById,
   roomOfOwner,
+  rotateRoomCode,
+  rotationsOf,
+  setRoomTagline,
   visitOf,
   visitRowsOf,
   writeBan,
@@ -81,6 +88,9 @@ import { type VisitedRoomInput, visitedRoomsView, visitToRecord } from './visits
  *   claims it by a single-use id. A server update closes them all (`serverRestart`); the next one keeps the
  *   guests' seats for the holders of a return ticket for 90 s.
  * - "התחל משחק": a RoomGame per game, claimed the same way; it reports GO, a player out of the game, gameOver.
+ * - The owner's settings (A2): "סגנון החדר" (patchMine) and "החלף קוד" (rotateCode): the row first, then the live
+ *   session, whose members get a new roomState at once (the owner the new code; a guest by the old code none).
+ *   The admin's "סגור את החדר" and "הפוך לפרטי" (adminClose, roomVisibilityChanged).
  * Nothing is persisted but the rows of §16.5: a server update forgets the sessions and the places (§16.5).
  */
 
@@ -106,7 +116,12 @@ export interface RoomsRefusal {
   target?: RoomOwner;
   /** A code or link that did not open: the router counts it against the IP (limits.ts). */
   countsAsMiss: boolean;
+  /** tooManyRequests of a cap (A2 "החלף קוד"): how long until it frees. */
+  cap?: RoomsCap;
+  retryAfterMs?: number;
 }
+
+export type MyRoomResult = { ok: true; room: MyRoomResponse } | RoomsRefusal;
 
 export type EntryResult = { ok: true; ticket: RoomTicket } | RoomsRefusal;
 
@@ -163,6 +178,8 @@ export interface LobbyControl {
   suspend(userId: PlayerId): void;
   /** Everyone out with this reason, then the room closes. */
   close(reason: RoomClosedReason): void;
+  /** The admin's "סגור את החדר" (A2): now, or at the end of a running game (RoomSession.adminClose). */
+  adminClose(): void;
   /** The session's game room reports. */
   game(event: RoomGameEvent): void;
 }
@@ -178,7 +195,10 @@ interface LiveGame {
 /** A room with a live session. */
 export interface LiveRoom {
   readonly roomId: string;
-  readonly code: string;
+  /** The room's code now: a rotation (A2) changes it, and the next roomState shows the new one. */
+  code: string;
+  /** The code's generation (rooms.code_set_at ms; 0: never rotated), signed into the return tickets (D158). */
+  codeGen: number;
   readonly ownerId: PlayerId;
   readonly owner: RoomOwner;
   readonly session: RoomSession;
@@ -328,6 +348,7 @@ export class RoomsService {
       blockedInside: facts.blockedInside,
       visit: facts.visit,
       ticket: facts.ticket,
+      codeGen: live?.codeGen ?? (row === null ? 0 : codeGenOf(row)),
       restartedFrom: live?.restartedFrom ?? null,
       budgetFull: this.sessions.budgetFull(1),
       place: this.placeOf(caller.userId),
@@ -341,6 +362,17 @@ export class RoomsService {
       if (!isOwner && row !== null) refusal.target = live?.owner ?? (await this.ownerCard(db, row));
       return refusal;
     }
+    // "החלף קוד" (A2) that committed while this entry read its facts: the row was found by the old code (or by a
+    // `code` visit row the rotation deleted). The old code is a code that does not exist (D157), so the answer is
+    // the one it now gets. Checked in the same synchronous step as the seat below, against the live generation.
+    if (
+      !isOwner &&
+      row !== null &&
+      live !== undefined &&
+      live.codeGen !== codeGenOf(row) &&
+      (route === 'code' || (route === 'visited' && facts.visit === 'code'))
+    )
+      return this.refuse('notOpen', route === 'code');
     if (decision.leave !== null) this.leavePlace(caller.userId, decision.leave);
 
     let target: LiveRoom | null;
@@ -355,10 +387,13 @@ export class RoomsService {
           caller.userId,
           decision.via,
           decision.seat === 'ticket' ? 'ticket' : 'new',
+          { codeStale: decision.codeStale === true },
         );
         if (!r.ok) return this.refuse(r.error);
       }
     }
+    // In with the room's code as it is now (A2): a guest who lost an older one to a rotation sees it again.
+    if (req.route === 'code') target.session.codeKnown(caller.userId);
 
     let reservation: MatchSeatReservation;
     let profile: RoomMemberProfile;
@@ -380,9 +415,10 @@ export class RoomsService {
     }
 
     // Written before the answer: the member can't be in the room (and taken out of it, which deletes the row)
-    // before its row exists. A failure is logged; the entry stands.
+    // before its row exists. A failure is logged; the entry stands. A guest who lost the code to a rotation (A2,
+    // D157/D158) gets no `code` row back: that row would be a way in with the new code.
     const visitVia = visitToRecord(decision, isOwner);
-    if (visitVia !== null)
+    if (visitVia !== null && !(visitVia === 'code' && target.session.isCodeStale(caller.userId)))
       await recordVisitRow(db, { userId: caller.userId, roomId: target.roomId, via: visitVia, now }).catch(
         (error: unknown) => this.logError('[rooms] the visit row could not be written', error),
       );
@@ -395,12 +431,7 @@ export class RoomsService {
       ticket: {
         reservation,
         room: roomTicketRoomOf(target.session, target.owner, this.rules.maxMembers),
-        back: this.signer.sign({
-          roomId: target.roomId,
-          sessionId: target.session.sessionId,
-          playerId: caller.userId,
-          via,
-        }),
+        back: this.backFor(target, caller.userId, via, target.session.isCodeStale(caller.userId)),
       },
     };
   }
@@ -408,17 +439,53 @@ export class RoomsService {
   /** GET /v1/rooms/mine. */
   async myRoom(userId: PlayerId): Promise<MyRoomResponse> {
     const row = await roomOfOwner(this.db(), userId);
-    if (row === null) return { room: null };
+    return { room: row === null ? null : await this.myRoomOf(row) };
+  }
+
+  /**
+   * PATCH /v1/rooms/mine (A2): "סגנון החדר" [R4]. The row first; then the live session, whose members all see
+   * it at once. No row yet (the owner never entered): notOpen.
+   */
+  async patchMine(userId: PlayerId, patch: { tagline: RoomTagline | null }): Promise<MyRoomResult> {
+    const row = await setRoomTagline(this.db(), userId, patch.tagline, this.deps.now());
+    if (row === null) return this.refuse('notOpen');
     const live = this.lives.get(row.id);
-    return {
-      room: {
-        code: row.code,
-        gameType: live?.session.gameType ?? gameTypeOf(row.gameType),
-        open: live !== undefined,
-        members: live?.session.taken ?? 0,
-        maxMembers: this.rules.maxMembers,
-      },
-    };
+    if (live !== undefined && !live.session.isClosed) {
+      live.session.setTagline(row.tagline);
+      live.control?.changed();
+    }
+    return { ok: true, room: { room: await this.myRoomOf(row) } };
+  }
+
+  /**
+   * POST /v1/rooms/mine/code (A2): "החלף קוד" [R3] (store.ts rotateRoomCode: the cap, the new code, the old one
+   * retired, the `code` visit rows gone). On the live session: the new code is the room's at once (the owner's
+   * next roomState has it), and every guest who came in by code loses it (`codeRotated`, D158). No codes in the
+   * log. The session's open or closed state does not matter; no row: notOpen; the cap: 429 with `cap`.
+   */
+  async rotateCode(userId: PlayerId): Promise<MyRoomResult> {
+    const now = this.deps.now();
+    const r = await rotateRoomCode(this.db(), { ownerId: userId, random: this.deps.random, now });
+    if (!r.ok) {
+      if (r.error === 'noRoom') return this.refuse('notOpen');
+      const refusal = this.refuse('tooManyRequests', false, 'the code was changed too often: wait');
+      refusal.cap = 'codeRotations';
+      refusal.retryAfterMs = r.retryAfterMs;
+      return refusal;
+    }
+    const live = this.lives.get(r.room.id);
+    let stale = 0;
+    if (live !== undefined && !live.session.isClosed) {
+      live.code = r.room.code;
+      live.codeGen = codeGenOf(r.room);
+      stale = live.session.codeRotated();
+      live.control?.changed();
+    }
+    this.deps.log.info(
+      `[rooms ${r.room.id}] code rotated (${r.rotations.left} left; ${stale} guests lose it; ` +
+        `${r.visitsDeleted} visit rows gone)`,
+    );
+    return { ok: true, room: { room: await this.myRoomOf(r.room) } };
   }
 
   /** GET /v1/rooms/mine/bans. */
@@ -601,6 +668,32 @@ export class RoomsService {
     return this.adminSessions().find((r) => r.roomId === roomId) ?? null;
   }
 
+  /**
+   * The admin's "סגור את החדר" (A2, D163): no game, the session closes now (`closed` to everyone); a game running,
+   * "נסגר בסוף המשחק" for good. Null: no live session (nothing done). Returns the session as it was (for the
+   * audit log) and as it is now (null when it closed).
+   */
+  adminClose(roomId: string): { before: AdminRoomSessionRow; after: AdminRoomSessionRow | null } | null {
+    const live = this.lives.get(roomId);
+    const before = this.adminSessionOf(roomId);
+    if (live === undefined || before === null) return null;
+    if (live.control !== null) live.control.adminClose();
+    else {
+      const change = live.session.adminClose();
+      if (change.closed !== null) this.sessionClosed(live, change.closed);
+    }
+    this.deps.log.info(`[rooms ${roomId}] closed by an admin (${before.phase})`);
+    return { before, after: this.adminSessionOf(roomId) };
+  }
+
+  /** The room's visibility was changed in the database (the admin's "הפוך לפרטי", A2): the live session follows. */
+  roomVisibilityChanged(roomId: string, visibility: RoomVisibility): void {
+    const live = this.lives.get(roomId);
+    if (live === undefined || live.session.isClosed) return;
+    live.session.setVisibility(visibility);
+    live.control?.changed();
+  }
+
   /** GET /dev/metrics. */
   report(): Record<string, unknown> {
     return {
@@ -648,13 +741,18 @@ export class RoomsService {
     this.places.clear(userId, { kind: 'room', roomId: live.roomId });
   }
 
-  /** The receiver's fresh return ticket (roomState.back). */
-  backFor(live: LiveRoom, userId: PlayerId, entry: RoomEntryVia): string {
+  /**
+   * The receiver's fresh return ticket (roomState.back). A guest who lost the code to a rotation (`codeStale`)
+   * gets generation 0, which is never the room's now after a rotation: back after a server update, it is still
+   * without the code (D158).
+   */
+  backFor(live: LiveRoom, userId: PlayerId, entry: RoomEntryVia, codeStale = false): string {
     return this.signer.sign({
       roomId: live.roomId,
       sessionId: live.session.sessionId,
       playerId: userId,
       via: entry,
+      codeGen: codeStale ? 0 : live.codeGen,
     });
   }
 
@@ -795,6 +893,21 @@ export class RoomsService {
 
   // -- helpers ---------------------------------------------------------------------------------------------
 
+  /** "החדר שלי" of a row, with the live session's state, the tagline and the rotations left (A2). */
+  private async myRoomOf(row: RoomRow): Promise<NonNullable<MyRoomResponse['room']>> {
+    const live = this.lives.get(row.id);
+    const room: NonNullable<MyRoomResponse['room']> = {
+      code: row.code,
+      gameType: live?.session.gameType ?? gameTypeOf(row.gameType),
+      open: live !== undefined,
+      members: live?.session.taken ?? 0,
+      maxMembers: this.rules.maxMembers,
+      rotations: await rotationsOf(this.db(), row.id, this.deps.now()),
+    };
+    if (row.tagline !== null) room.tagline = row.tagline;
+    return room;
+  }
+
   private async reserveGame(game: LiveGame, userId: PlayerId, name: string): Promise<MatchSeatReservation> {
     const kinds = game.kinds.get(userId);
     return this.deps.colyseus.reserve(
@@ -831,12 +944,12 @@ export class RoomsService {
       ownerSuspended: false,
       blockedByInside: false,
       blockedInside: false,
-      ticket: null as { sessionId: string; via: RoomEntryVia } | null,
+      ticket: null as { sessionId: string; via: RoomEntryVia; codeGen: number } | null,
     };
     if (row === null) return none;
     if (req.route === 'back' && req.back !== undefined) {
       const t = this.signer.verify(req.back, { playerId: caller.userId, roomId: row.id });
-      if (t !== null) none.ticket = { sessionId: t.sessionId, via: t.via };
+      if (t !== null) none.ticket = { sessionId: t.sessionId, via: t.via, codeGen: t.codeGen };
     }
     if (req.route === 'visited') none.visit = await visitOf(db, caller.userId, row.id);
     if (isOwner) return none;
@@ -920,10 +1033,21 @@ export class RoomsService {
     }
   }
 
-  private async open(row: RoomRow, caller: RoomsCaller): Promise<LiveRoom | null> {
+  private async open(entered: RoomRow, caller: RoomsCaller): Promise<LiveRoom | null> {
     const db = this.db();
     const profile = await this.profileOf(caller);
-    const previous = await latestSessionOf(db, row.id).catch(() => null);
+    const previous = await latestSessionOf(db, entered.id).catch(() => null);
+    // The row again, after the last await before the session is set: a rotation, a tagline or "הפוך לפרטי" that
+    // committed while the room opened found no live session to update, so the session starts from the row as it
+    // is now. No await from here to `lives.set`: anything later finds the live room.
+    let row: RoomRow | null;
+    try {
+      row = await roomById(db, entered.id);
+    } catch (error) {
+      this.logError(`[rooms ${entered.id}] the room could not be read again`, error);
+      return null;
+    }
+    if (row === null) return null;
     const already = this.lives.get(row.id);
     if (already !== undefined && !already.session.isClosed) return already;
     const now = this.deps.now();
@@ -936,6 +1060,8 @@ export class RoomsService {
       sessionId: this.deps.newId(),
       owner: profile,
       gameType: gameTypeOf(row.gameType),
+      visibility: row.visibility,
+      tagline: row.tagline,
       now: this.deps.now,
       rules: this.rules,
       restartHold,
@@ -944,6 +1070,7 @@ export class RoomsService {
     const live: LiveRoom = {
       roomId: row.id,
       code: row.code,
+      codeGen: codeGenOf(row),
       ownerId: row.ownerId,
       owner: { name: profile.name, avatarId: profile.avatarId, country: profile.country },
       session,
@@ -960,7 +1087,12 @@ export class RoomsService {
     this.lives.set(row.id, live);
     this.lobbyClaims.set(live.claimId, live);
     try {
-      await writeSessionOpened(db, { sessionId: session.sessionId, roomId: row.id, now, wasPublic: false });
+      await writeSessionOpened(db, {
+        sessionId: session.sessionId,
+        roomId: row.id,
+        now,
+        wasPublic: row.visibility === 'public',
+      });
       live.lobbyId = await this.deps.colyseus.openLobby(live.claimId);
     } catch (error) {
       this.logError(`[rooms ${row.id}] the room did not open`, error);

@@ -37,8 +37,8 @@ import type { RateLimitRule } from './rateLimiter';
  * (spec §3.5: /v1/reports, /v1/me/blocks), the admin API (/admin/api), the admin site's files (/admin), the
  * legal pages (stage 14: /legal/privacy, /legal/terms, /legal/delete-account), and the permanent rooms (phase A1:
  * the /v1/rooms/… routes of roomsPermanent/router.ts when a RoomsService is given; always the room links' page
- * /r/:code and /.well-known/assetlinks.json, /.well-known/apple-app-site-association). The 1.0.4 routes POST
- * /v1/rooms and /v1/rooms/join are not mounted: they answer the bare /v1 404 [R39].
+ * /r/:code and /.well-known/assetlinks.json, /.well-known/apple-app-site-association). The 1.0.4 routes are gone
+ * (D167): POST /v1/rooms and /v1/rooms/join are unknown paths like any other.
  *
  * Colyseus 0.18 builds an Express 5 app on its HTTP server when `defineServer({ express })` is given, and
  * passes it here once the database is open (createAppServer). A request that no Colyseus route matches

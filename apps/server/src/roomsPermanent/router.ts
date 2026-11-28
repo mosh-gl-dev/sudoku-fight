@@ -3,12 +3,14 @@ import {
   APP_TOO_OLD_STATUS,
   type AppTooOldBody,
   isRoomId,
+  isRoomTagline,
   normalizeRoomCode,
   parseDeclaredInterferenceKinds,
   PLAYER_ID_PATTERN,
   ROOM_BACK_MAX_LENGTH,
   ROOMS_ERROR_STATUS,
   ROOMS_PATHS,
+  type RoomPatchMineRequest,
   type RoomsError,
   type RoomsErrorCode,
   type RoomsField,
@@ -29,12 +31,14 @@ import { clientKey } from '../http/clientKey';
 import { errorForLog } from '../http/errors';
 import { RateLimiter, type RateLimitRule } from '../http/rateLimiter';
 import { reportError } from '../monitoring/report';
-import type { EntryRequest, EntryResult, RoomsCaller, RoomsService } from './service';
+import type { EntryRequest, EntryResult, MyRoomResult, RoomsCaller, RoomsService } from './service';
 
 /**
  * The app's routes of the permanent rooms (phase A1; rooms spec §16.3; the contract: protocol rooms.ts):
  *   POST   /v1/rooms/mine/enter          { interferenceKinds?, leaveRoom? }        → 200 RoomTicket
  *   GET    /v1/rooms/mine                                                          → 200 MyRoomResponse
+ *   PATCH  /v1/rooms/mine                { tagline: <ROOM_TAGLINES> | null }       → 200 MyRoomResponse (A2)
+ *   POST   /v1/rooms/mine/code                                                     → 200 MyRoomResponse (A2)
  *   GET    /v1/rooms/mine/bans                                                     → 200 RoomBansResponse
  *   DELETE /v1/rooms/mine/bans/:playerId                                           → 204
  *   POST   /v1/rooms/code/join           { code, interferenceKinds?, leaveRoom? }  → 200 RoomTicket
@@ -42,19 +46,22 @@ import type { EntryRequest, EntryResult, RoomsCaller, RoomsService } from './ser
  *   GET    /v1/rooms/visited                                                       → 200 VisitedRoomsResponse
  *   POST   /v1/rooms/visited/join        { roomId, interferenceKinds?, leaveRoom? } → 200 RoomTicket
  *   DELETE /v1/rooms/visited/:roomId                                               → 204
- * The two routes of 1.0.4 (POST /v1/rooms, POST /v1/rooms/join) are not here: they fall through to the /v1 404,
- * without `rooms: true`, which an old app reads as "notAvailable" [R39].
  *
  * Each request passes, in order: a per-IP flood limit (before the token: checking one costs); the accounts
  * switch (503 `disabled`); the token (401 `unauthorized`); the limits of §8.7 (429 with Retry-After); the body
  * (JSON, ROOMS_BODY_BYTES at most); the live account (404 `notRegistered`). Then the service decides. A code goes
- * through normalizeRoomCode: six digits are `oldCode` (410, never counted); a code that is not one is
- * `badRequest` (400, field code); a `notOpen` to a code counts against the IP, and past 30 an hour that IP gets an
+ * through normalizeRoomCode: a code that is not one (six digits too: D167, no 1.0.4 codes) is `badRequest`
+ * (400, field code, never counted); a `notOpen` to a code counts against the IP, and past 30 an hour that IP gets an
  * hour with no code joins (§8.7) [S15].
  *
  * "The app is too old" [R77]: the four entries judge it themselves (appVersion/gate.ts exempts them): a player of
  * the room's running game gets back in whatever the version; anyone else, or a request without a token, gets the
  * 426. The GETs and DELETEs are judged by the guard, as every /v1 route is.
+ *
+ * The owner's settings (A2; §3.2, §3.4) [R3, R4]: PATCH /v1/rooms/mine (the tagline) and POST /v1/rooms/mine/code
+ * ("החלף קוד") share the settings limit (20 in 10 minutes) with "חסומים"; a suspended account gets 403; no room
+ * row yet, 404 notOpen. "החלף קוד" past its cap (3 in 30 days) is 429 tooManyRequests with `cap: 'codeRotations'`
+ * and the Retry-After of the oldest rotation leaving the window; the settings limit's 429 has no `cap`.
  *
  * Every error answer carries `rooms: true` (RoomsError): that is how the app tells a refusal from a server
  * without these routes. Answers are personal: never cached. No code goes to the log from here.
@@ -79,6 +86,7 @@ interface FailDetails {
   message?: string;
   field?: RoomsField;
   retryAfterMs?: number;
+  cap?: RoomsError['cap'];
   place?: RoomsError['place'];
   target?: RoomsError['target'];
 }
@@ -92,6 +100,7 @@ export function sendRoomsError(res: Response, error: RoomsErrorCode, details: Fa
   if (error === 'tooManyRequests') {
     body.retryAfterSec = retryAfterSecOf(details.retryAfterMs);
     res.set('Retry-After', String(body.retryAfterSec));
+    if (details.cap !== undefined) body.cap = details.cap;
   }
   if (details.place !== undefined) body.place = details.place;
   if (details.target !== undefined) body.target = details.target;
@@ -138,8 +147,7 @@ function limit(limiter: RateLimiter, key: (req: Request, res: Response) => strin
 // ---- bodies -----------------------------------------------------------------------------------------------------
 
 type Parsed<T> =
-  | { ok: true; value: T }
-  | { ok: false; error: 'badRequest' | 'oldCode'; field?: RoomsField; message: string };
+  { ok: true; value: T } | { ok: false; error: 'badRequest'; field?: RoomsField; message: string };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -184,13 +192,11 @@ export function parseEnterMine(raw: unknown): Parsed<EntryRequest> {
   return { ok: true, value: { route: 'mine', ...common.value } };
 }
 
-/** The code as typed (any form normalizeRoomCode reads): six digits are an old code (410). */
+/** The code as typed (any form normalizeRoomCode reads); anything else is badRequest, field code. */
 export function parseCodeJoin(raw: unknown): Parsed<EntryRequest> {
   const body = objectOf(raw, false);
   if (body === null) return bad('body', 'expected a JSON object (Content-Type: application/json)');
   const reading = normalizeRoomCode(body.code);
-  if (reading.kind === 'oldCode')
-    return { ok: false, error: 'oldCode', message: 'a code of the earlier version: ask for a new link' };
   if (reading.kind !== 'code') return bad('code', 'a room code: 6 characters, letters and digits');
   const common = parseCommon(body, true);
   if (!common.ok) return common;
@@ -212,6 +218,15 @@ export function parseBack(raw: unknown): Parsed<EntryRequest> {
   if (typeof body.back === 'string') value.back = body.back;
   if (common.value.interferenceKinds !== undefined) value.interferenceKinds = common.value.interferenceKinds;
   return { ok: true, value };
+}
+
+/** PATCH /v1/rooms/mine (A2): `{ tagline }`, one of ROOM_TAGLINES or null; other keys are left out. */
+export function parsePatchMine(raw: unknown): Parsed<RoomPatchMineRequest> {
+  const body = objectOf(raw, false);
+  if (body === null) return bad('body', 'expected a JSON object (Content-Type: application/json)');
+  if (!('tagline' in body) || !(body.tagline === null || isRoomTagline(body.tagline)))
+    return bad('tagline', 'one of the room taglines, or null');
+  return { ok: true, value: { tagline: body.tagline } };
 }
 
 export function parseVisitedJoin(raw: unknown): Parsed<EntryRequest> {
@@ -256,10 +271,11 @@ const roomsErrorHandler: ErrorRequestHandler = (err, req, res, next) => {
 
 // ---- the router -------------------------------------------------------------------------------------------------
 
-/** The paths this router answers (its error handler covers them only, never the retired /v1/rooms). */
+/** The paths this router answers (its error handler covers them only; any other /v1/rooms… is the /v1 404). */
 const OWN_PATHS = [
   ROOMS_PATHS.mineEnter,
   ROOMS_PATHS.mine,
+  ROOMS_PATHS.mineCode,
   ROOMS_PATHS.mineBans,
   ROOMS_PATHS.mineBan,
   ROOMS_PATHS.codeJoin,
@@ -394,6 +410,37 @@ export function createRoomsRouter({
     const caller = await callerOf(res);
     if (caller === undefined) return;
     res.json(await rooms.myRoom(caller.userId));
+  });
+
+  /** A settings answer: the room, or the refusal (the cap with its own Retry-After). */
+  const sendMyRoom = (res: Response, result: MyRoomResult) => {
+    if (result.ok) return res.status(200).json(result.room);
+    const { error, message, cap, retryAfterMs } = result;
+    sendRoomsError(res, error, { message, cap, retryAfterMs });
+  };
+  /** The owner of the request, for a settings change: a live account, not suspended. */
+  async function ownerOf(res: Response): Promise<RoomsCaller | undefined> {
+    const caller = await callerOf(res);
+    if (caller === undefined) return undefined;
+    if (caller.suspended) {
+      sendRoomsError(res, 'suspended', { message: 'this account is suspended' });
+      return undefined;
+    }
+    return caller;
+  }
+
+  router.patch(ROOMS_PATHS.mine, ...before, limit(l.settings, accountKey), body, async (req, res) => {
+    const parsed = parsePatchMine(req.body);
+    if (!parsed.ok) return sendRoomsError(res, parsed.error, parsed);
+    const caller = await ownerOf(res);
+    if (caller === undefined) return;
+    sendMyRoom(res, await rooms.patchMine(caller.userId, parsed.value));
+  });
+
+  router.post(ROOMS_PATHS.mineCode, ...before, limit(l.settings, accountKey), async (_req, res) => {
+    const caller = await ownerOf(res);
+    if (caller === undefined) return;
+    sendMyRoom(res, await rooms.rotateCode(caller.userId));
   });
 
   router.get(ROOMS_PATHS.mineBans, ...before, limit(l.settings, accountKey), async (_req, res) => {

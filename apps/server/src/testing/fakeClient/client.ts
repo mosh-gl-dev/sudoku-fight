@@ -594,11 +594,7 @@ export class FakeClient {
   private async joinRoom(): Promise<void> {
     const read = normalizeRoomCode(this.opts.room);
     if (read.kind !== 'code')
-      throw new Error(
-        read.kind === 'oldCode'
-          ? `"${this.opts.room}" is a code of 1.0.4 (6 digits): ask for the room's new code`
-          : `"${this.opts.room}" is not a room code (6 letters and digits)`,
-      );
+      throw new Error(`"${this.opts.room}" is not a room code (6 letters and digits)`);
     const ticket = await this.roomTicket(ROOMS_PATHS.codeJoin, { code: read.code });
     this.roomCode = formatRoomCode(read.code);
     this.stage = 'lobby';
@@ -1047,13 +1043,8 @@ export class FakeClient {
     if (room !== this.room || this.ended) return;
     switch (m.type) {
       case 'lobby': {
-        // A friends room's seats say who is away and who hosts (1.0.4).
-        const host = m.players.find((p) => p.id === m.hostId)?.name;
-        const who = m.players.map((p) => `${p.name}${p.away === true ? ' (away)' : ''}`).join(', ');
-        this.log(
-          `lobby ${m.code}: ${who} (${m.players.length}/${m.playerCount}, ${m.gameType}` +
-            `${host === undefined ? '' : `, host ${host}`})`,
-        );
+        const who = m.players.map((p) => p.name).join(', ');
+        this.log(`lobby ${m.code}: ${who} (${m.players.length}/${m.playerCount}, ${m.gameType})`);
         return;
       }
       case 'countdown': {
@@ -1104,14 +1095,6 @@ export class FakeClient {
         return;
       case 'pong':
         this.sync.pong(m.t, m.serverTime, performance.now(), Date.now());
-        return;
-      // A friends room (1.0.4): out of the room, and why; a host's command refused (this client sends none).
-      case 'roomClosed':
-        this.closedReason = m.reason;
-        this.log(`the room closed for me: ${m.reason}`);
-        return;
-      case 'lobbyRefused':
-        this.log(`${m.command} refused: ${m.reason}`);
         return;
     }
   }

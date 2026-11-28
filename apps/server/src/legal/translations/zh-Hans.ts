@@ -92,6 +92,8 @@ export const EVENT_DETAILS_ZH_HANS: Record<TelemetryEventName, [string, string]>
   room_ready: ['你打开或关闭“准备好了”', '打开还是关闭，以及当时是否有对局在进行'],
   rooms_visited: ['显示“我去过的房间”列表', '列表中的房间数，以及现在可以进入的房间数'],
   rooms_visited_remove: ['从“我去过的房间”中移除一个房间', '—'],
+  room_settings: ['房主更改房间设置', '选择的房间风格（或无）'],
+  room_code_rotate: ['房主更换房间代码', '30 天内还剩几次更换（不是代码本身）'],
 };
 
 const eventRows = () =>

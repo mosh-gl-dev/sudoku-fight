@@ -18,6 +18,7 @@ import {
   ROOM_BAN_KINDS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  ROOM_TAGLINES,
   ROOM_VIAS,
   ROOM_VISIBILITIES,
   type TelemetryEventName,
@@ -279,9 +280,10 @@ export type RoomCodeRetireReason = (typeof ROOM_CODE_RETIRE_REASONS)[number];
  * One permanent room per account [R1], made on its owner's first entry (POST /v1/rooms/mine/enter), never on
  * registration. `id` is a random uuid that is never shown; `code` is the 6-character key the owner shares
  * [R3], canonical (upper case, no space), unique among the rooms; a code that left a room (room_codes_retired)
- * is not drawn again for ROOM_RULES.codeRetireMs. The columns of later phases ((A2) tagline, (B) visibility,
- * gate, settled_only, language, (C1) voice_enabled) are here with their defaults, so those phases need no
- * change to this table; A1 code neither reads nor writes them (an A1 room is always 'private').
+ * is not drawn again for ROOM_RULES.codeRetireMs. The columns of later phases ((B) visibility, gate,
+ * settled_only, language, (C1) voice_enabled) are here with their defaults. A2 (0014) uses `tagline` [R4] and
+ * adds `code_set_at`: when the code was last rotated (null: the first code), the code's "generation" that a
+ * return ticket carries (roomsPermanent/backTicket.ts `k`).
  */
 export const rooms = pgTable(
   'rooms',
@@ -301,7 +303,7 @@ export const rooms = pgTable(
     /** (B) "רק שחקנים עם דירוג קבוע" [R11]. */
     settledOnly: boolean('settled_only').notNull().default(false),
     /** (A2) One of ROOM_TAGLINES [R4]; null: none. */
-    tagline: text('tagline'),
+    tagline: text('tagline', { enum: ROOM_TAGLINES }),
     /** (B) [R25]. */
     language: text('language'),
     /** (C1) [R32]. */
@@ -310,6 +312,8 @@ export const rooms = pgTable(
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     /** When a session last opened (the owner came in). */
     lastOpenedAt: timestamptz('last_opened_at'),
+    /** (A2) When the code was last rotated ("החלף קוד"); null: the room's first code. */
+    codeSetAt: timestamptz('code_set_at'),
   },
   (t) => [
     // Canonical: 6 symbols of the alphabet (the letter-and-digit rule is the allocation's, roomsPermanent/codes.ts).
@@ -319,6 +323,7 @@ export const rooms = pgTable(
     ),
     check('rooms_visibility_check', sql`${t.visibility} in (${inList(ROOM_VISIBILITIES)})`),
     check('rooms_game_type_check', sql`${t.gameType} in (${inList(GAME_TYPES)})`),
+    check('rooms_tagline_check', sql`${t.tagline} is null or ${t.tagline} in (${inList(ROOM_TAGLINES)})`),
   ],
 );
 
@@ -384,6 +389,10 @@ export const roomVisits = pgTable(
  * Codes that left their room ('rotated' in A2, or the room of a deleted account): free again
  * ROOM_RULES.codeRetireMs (180 days) after `retired_at`. The allocation treats an older row as free and
  * deletes it in the same transaction when it draws that code: no sweep job.
+ *
+ * `room_id` (A2, 0014): the room a 'rotated' code left. The rotation cap ("החלף קוד": 3 in 30 days) counts these
+ * rows, so there is no counter to drift from them. Null for a deleted account's code, and SET NULL when the room
+ * goes (the code stays retired). Its partial index serves the count.
  */
 export const roomCodesRetired = pgTable(
   'room_codes_retired',
@@ -391,9 +400,13 @@ export const roomCodesRetired = pgTable(
     code: text('code').primaryKey(),
     retiredAt: timestamptz('retired_at').notNull(),
     reason: text('reason', { enum: ROOM_CODE_RETIRE_REASONS }).notNull(),
+    roomId: text('room_id').references(() => rooms.id, { onDelete: 'set null' }),
   },
   (t) => [
     check('room_codes_retired_reason_check', sql`${t.reason} in (${inList(ROOM_CODE_RETIRE_REASONS)})`),
+    index('room_codes_retired_room_idx')
+      .on(t.roomId, t.retiredAt.desc())
+      .where(sql`${t.roomId} is not null`),
   ],
 );
 

@@ -20,6 +20,7 @@ import {
   type RoomHostEvent,
   type RoomsProblem,
   type RoomsResult,
+  type RoomTagline,
   type RoomTicket,
   type RoomView,
   roomViewOf,
@@ -35,8 +36,8 @@ import type { RoomsHttp } from './rooms';
  * - Entering (enterMine, joinByCode, joinVisited, returnTo): the HTTP route answers a RoomTicket, whose
  *   reservation joins the waiting room (`room` in Colyseus) at once. From then on every `roomState` (each
  *   receiver its own copy) comes as a RoomView through subscribe(), and the other messages (gameTicket,
- *   commandRefused, gameFailed, roomClosed) through onEvent(). A code is checked here first: six digits are
- *   `oldCode` and anything that is not a code is `badRequest`, with no call (3.2, 3.5).
+ *   commandRefused, gameFailed, roomClosed) through onEvent(). A code is checked here first: anything that is
+ *   not a code (six digits too, D167) is `badRequest`, with no call (3.2).
  * - The current room is kept as { roomId, back, until, mine } (current()), never the code (16.3): `back` is the
  *   latest return ticket (the ticket's, then each roomState's), `until` how long the server holds the place.
  * - The connection dropped (not closed by the server): `connection: lost`, and the way back is tried after the
@@ -51,8 +52,9 @@ import type { RoomsHttp } from './rooms';
  * entry asked for (a return of the same connection is not one); room_open when my own room's session opens
  * with my entry; room_close {reason, sec, games, peakMembers} once this phone is out of the room (`left` on
  * purpose); room_game_start {players, members, waitedSec} per gameTicket; room_ready, room_lock and room_kick
- * as the commands go; rooms_visited {shown, open} per list read; room_ban_lift per ban lifted. room_game_back
- * is the results screen's (step 11).
+ * as the commands go; rooms_visited {shown, open} per list read; room_ban_lift per ban lifted; room_settings
+ * {tagline} per tagline the server took, and room_code_rotate {left} per rotation (A2); room_game_back {sec} when
+ * the results' "חזרה לחדר" takes the phone back to the table (gameBack()).
  *
  * Pure: the routes, the connection, the clock and the timers come in (net/roomsDevice.ts on the phone, fakes
  * in tests).
@@ -150,7 +152,7 @@ export class RemoteRoomHost implements RoomHost {
     const via = opts.via ?? 'code';
     const read = normalizeRoomCode(code);
     if (read.kind !== 'code') {
-      const out = failed(read.kind === 'oldCode' ? 'oldCode' : 'badRequest');
+      const out = failed('badRequest');
       this.trackEnter(via, out.problem.code);
       return Promise.resolve(out);
     }
@@ -275,6 +277,31 @@ export class RemoteRoomHost implements RoomHost {
       if (result.ok && kind) this.track('room_ban_lift', { kind });
       return result;
     });
+  }
+
+  // -- my room's settings (A2) ----------------------------------------------------------------------------
+
+  setTagline(tagline: RoomTagline | null): Promise<RoomsResult<MyRoom>> {
+    return this.http((h) => h.patchMine({ tagline })).then((result) => {
+      if (result.ok) this.track('room_settings', { tagline: result.value.tagline ?? 'none' });
+      return result;
+    });
+  }
+
+  /** "החלף קוד": the new code comes in the answer and in the next roomState; the host keeps none (16.3). */
+  rotateCode(): Promise<RoomsResult<MyRoom>> {
+    return this.http((h) => h.rotateCode()).then((result) => {
+      if (result.ok) {
+        this.log('room: code rotated');
+        this.track('room_code_rotate', { left: result.value.rotations.left });
+      }
+      return result;
+    });
+  }
+
+  /** The results' "חזרה לחדר" (9.6): back at the table `sinceMs` after the game ended. */
+  gameBack(sinceMs: number): void {
+    this.track('room_game_back', { sec: Math.max(0, Math.round(sinceMs / 1000)) });
   }
 
   // -- inside ---------------------------------------------------------------------------------------------

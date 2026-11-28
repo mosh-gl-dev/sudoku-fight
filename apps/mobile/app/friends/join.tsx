@@ -19,15 +19,14 @@ const readClipboard = async (): Promise<string | null> => {
 const toast = (message: string) => useToast.getState().show({ variant: 'info', message });
 
 /**
- * /friends/join: "הצטרף עם קוד" (rooms spec 3.2, 8.8), from "משחק חדש", a room that closed, or a link of before
- * the permanent room (`?old=1`: "הקישור הזה כבר לא פעיל", no call; `&n=`: one that came while the app ran).
- * `?code=`: prefilled (any case; the protocol's normaliser reads it). Every entry goes through the room store (state/roomStore.ts): in, the table
+ * /friends/join: "הצטרף עם קוד" (rooms spec 3.2, 8.8; the route keeps its 1.0.4 name, D168), from "משחק חדש" or
+ * a room that closed. `?code=`: prefilled (any case; the protocol's normaliser reads it). Every entry goes through the room store (state/roomStore.ts): in, the table
  * replaces this screen. Leaving the screen before the server answered calls the entry off (roomStore.cancel()):
  * a late ticket enters nothing. The list "חדרים שהייתי בהם" is read again every ROOMS_UI.listRefreshMs while this
  * screen shows and the app is in front.
  */
 export default function RoomJoinRoute() {
-  const { code, old, n } = useLocalSearchParams<{ code?: string; old?: string; n?: string }>();
+  const { code } = useLocalSearchParams<{ code?: string }>();
   const [focused, setFocused] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
 
@@ -48,9 +47,8 @@ export default function RoomJoinRoute() {
   const store = useRoomStore.getState;
   return (
     <JoinCodeScreen
-      // A link that arrives while this screen shows (`n`, config/links.ts oldLinkPathNow) starts it over: its
-      // line and empty boxes, not the last refusal (M11).
-      key={`${old ?? ''}|${code ?? ''}|${n ?? ''}`}
+      // Another code for this screen starts it over: its boxes, not the last refusal (M11).
+      key={code ?? ''}
       onJoin={(c, opts) => store().joinByCode(c, opts)}
       onJoinVisited={(roomId, opts) => store().joinVisited(roomId, opts)}
       loadVisited={() => store().visited()}
@@ -60,7 +58,6 @@ export default function RoomJoinRoute() {
       readClipboard={readClipboard}
       onBack={goBack}
       initialCode={typeof code === 'string' ? roomCodeOf(code) : null}
-      oldLink={old === '1'}
       active={focused && foreground}
     />
   );

@@ -34,7 +34,4 @@ export const ROOM_PAGE_TEXTS_IT: PageTexts = {
   badHeading: 'Questo link è incompleto',
   badText:
     'Questo link non contiene un codice della stanza valido. Chiedi il codice della stanza (6 caratteri) a chi te l’ha inviato, poi, nell’app: {path}.',
-  oldTitle: 'Link vecchio · Sudoku Fight',
-  oldHeading: 'Questo link è di una versione precedente',
-  oldText: 'Questo link è di una versione precedente del gioco. Chiedi un link nuovo.',
 };

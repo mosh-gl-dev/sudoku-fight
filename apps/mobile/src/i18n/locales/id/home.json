@@ -99,10 +99,7 @@
       "label": "Mode ranked · 4 pemain"
     },
     "friends": {
-      "create": "Room baru",
-      "createHint": "Membuka ruang tunggu dengan kode untuk dikirim ke teman-temanmu",
-      "join": "Masukkan kode",
-      "joinHint": "Ketik 6 angka yang kamu terima"
+      "join": "Masukkan kode"
     },
     "solo": {
       "name": "Latihan solo",

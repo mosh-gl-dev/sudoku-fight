@@ -130,15 +130,15 @@ import {
  * the soft phase, hard, back from it: counted from the engine's events) and the moves made offline (applied,
  * or lost by reason).
  *
- * Friends rooms (1.0.4, rooms/FriendsRoom.ts) are this room with a waiting room of their own. The points they
- * hook into change nothing for the rooms above (friends-room.md §7.1):
- * 1. roomSetup() and roomIdIsCode(): the setup comes from the friends service's claim, and the room keeps
- *    Colyseus's random id (the 6-digit code is only a key in the service, never the room's id).
- * 2. They never use joinLobby(): their lobby has no auto-start; the host's `start` runs countDown().
- * 3. Their lobby holds a dropped seat (D84a) and lets the same account take its seat over, with the protected
- *    seat helpers (takeSeat, moveSeat, freeSeat, keepSeats), in place of leaveLobby() and `alreadyInRoom`.
- * 4. lobbyContent(): their `lobby` carries avatar, flag, rating, `away` and the host.
- * 5. gameMaker(): their game's config (a ranked-pool puzzle, nobody rated) and its record (stored unrated).
+ * A permanent room's game (rooms/RoomGame.ts, rooms spec 16.4) is this room with hook points of its own; they
+ * change nothing for the rooms above. The 1.0.4 friends room added them and is gone (stage 18, D167):
+ * 1. roomSetup() and roomIdIsCode(): the setup comes from the rooms service's claim, and the room keeps
+ *    Colyseus's random id (a room's code is never a game room's id).
+ * 2. It never uses joinLobby(): its own onJoin seats the players; countDown() starts the game.
+ * 3. The protected seat helpers (takeSeat, moveSeat, freeSeat, keepSeats), in place of leaveLobby() and
+ *    `alreadyInRoom`: the same account takes its seat over.
+ * 4. lobbyContent(): the seats of `lobby`.
+ * 5. gameMaker(): its game's config (a ranked-pool puzzle, nobody rated) and its record (stored unrated).
  *
  * The stealth bot (stealth-bot.md §7) [D90]: a match's setup may name a persona's seat (`bots`), which has no
  * connection, ever. The room seats it `readyAfterMs` after it opened (the `lobby` goes out, and matchmaking hears
@@ -236,15 +236,12 @@ export const GAME_ROOM_DEFAULTS = {
 export type GameRoomPhase = 'lobby' | 'countdown' | 'starting' | 'playing' | 'over';
 type Phase = GameRoomPhase;
 
-/** What makes a game's config and records it (hook 5): a rated room's RankedGames, or a friends room's. */
+/** What makes a game's config and records it (hook 5): a rated room's RankedGames, or a room's game's. */
 export type GameMaker = Pick<RankedGames, 'createConfig' | 'record'>;
 
-/** The `lobby` message's own fields (hook 4): the seats, and a friends room's host and seat counts. */
+/** The `lobby` message's own fields (hook 4): the seats. */
 export interface GameRoomLobbyContent {
   players: LobbyPlayer[];
-  hostId?: PlayerId;
-  minPlayers?: number;
-  maxPlayers?: number;
 }
 
 /**
@@ -325,10 +322,10 @@ export abstract class GameRoom extends Room {
   private goAt: number | null = null;
   private readonly seats: Seat[] = [];
   private game: ServerGame | null = null;
-  /** What made this game's config and records it (hook 5), once a rated or friends game starts. */
+  /** What made this game's config and records it (hook 5), once a rated game or a room's game starts. */
   private maker: GameMaker | null = null;
   private recorder: GameRecorder | null = null;
-  /** GO of a room that counts down by itself (countDown(): a friends room's `start`). */
+  /** GO of a room that counts down by itself (countDown(): a room's game, once its players are in). */
   private goTimer: unknown = null;
   private gate: MessageGate | null = null;
   private closeTimer: unknown = null;
@@ -389,7 +386,7 @@ export abstract class GameRoom extends Room {
         `a room already has the code ${setup.code}`,
       );
     this.code = setup.code ?? (await this.freeCode());
-    // Hook 1: a friends room keeps Colyseus's own random id; its code is a key in the friends service only.
+    // Hook 1: a room's game keeps Colyseus's own random id.
     if (codeIsId) this.roomId = this.code;
     this.gameType = setup.gameType;
     this.playerCount = setup.playerCount;
@@ -636,7 +633,7 @@ export abstract class GameRoom extends Room {
     this.match?.leave(seat.playerId);
   }
 
-  // -- hook points of a room with a lobby of its own (the friends room, 1.0.4) ---------------------------
+  // -- hook points of a room with a lobby of its own (a permanent room's game, RoomGame) ------------------
 
   /**
    * Hook 1: this room's setup from its create options. Here: a matchmaking match's claim, or a dev room's
@@ -647,7 +644,7 @@ export abstract class GameRoom extends Room {
     return matchId === null ? parseCreateOptions(options, this.deps.nodeEnv) : this.claimMatch(matchId);
   }
 
-  /** Hook 1: the room's id is its code (dev and match rooms). A friends room keeps a random one. */
+  /** Hook 1: the room's id is its code (dev and match rooms). A room's game keeps a random one. */
   protected roomIdIsCode(): boolean {
     return true;
   }
@@ -684,7 +681,7 @@ export abstract class GameRoom extends Room {
     return this.phase;
   }
 
-  /** The room's code: a dev room's id, a friends room's 6 digits. */
+  /** The room's code: a dev or match room's id ('' for a room's game). */
   protected get roomCode(): string {
     return this.code;
   }
@@ -744,7 +741,7 @@ export abstract class GameRoom extends Room {
   }
 
   /**
-   * A room that starts by itself (a friends room's `start`): from now the seats are fixed (leaving is
+   * A room that starts by itself (a room's game, RoomGame): from now the seats are fixed (leaving is
    * abandonment [D32]); everyone gets the `countdown`, and the game starts at GO, as in a match's room.
    */
   protected countDown(countdownMs: number): void {
@@ -849,7 +846,7 @@ export abstract class GameRoom extends Room {
     });
   }
 
-  /** The room's game type until the start (a friends room's host changes it [D82]). */
+  /** The room's game type until the start (no hook uses it since the 1.0.4 friends room went, D168). */
   protected setGameType(gameType: GameType): void {
     if (this.phase === 'lobby') this.gameType = gameType;
   }
@@ -873,7 +870,7 @@ export abstract class GameRoom extends Room {
     this.watchBlocks();
     const id = randomUUID();
     const seed = this.deps.random(2 ** 31);
-    // Hook 5: a rated room's deps.ranked, a friends room's own; none for a dev room.
+    // Hook 5: a rated room's deps.ranked, a room's game's own; none for a dev room.
     const ranked = this.gameMaker();
     this.maker = ranked;
     const rules = this.gameRules();
@@ -1044,8 +1041,8 @@ export abstract class GameRoom extends Room {
    * match's countdown, or a rated game being set up) there is nothing to send but the countdown: the
    * snapshot goes to everyone in the room when the game starts.
    *
-   * The room's `lobby` follows (the countdown, or the snapshot): the seats' cards (a friends room's avatars and
-   * flags, a match's from "found"). An app that came back on a new connection after it was killed has nothing
+   * The room's `lobby` follows (the countdown, or the snapshot): the seats' cards (a match's avatars and flags,
+   * from "found"). An app that came back on a new connection after it was killed has nothing
    * kept of the lobby it saw, and drew the others with the grey avatar and no flag to the end (QA
    * rejoin-opponent-avatar-lost). After the countdown or the snapshot, never before: a `lobby` with no game and
    * no count yet is what the app shows as the waiting room.

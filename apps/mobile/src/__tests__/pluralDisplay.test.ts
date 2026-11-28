@@ -177,7 +177,7 @@ describe('plurals as they show', () => {
     const changed = [...onOldPhone]
       .filter(([id, text]) => /^(he|en) /.test(id) && !id.includes(' sample:') && onPhone.get(id) !== text)
       .map(([id]) => id);
-    // The 8 keys below with a "two" of their own, but game:hit.seconds, whose "two" reads as its plural at 2.
+    // The keys below with a "two" of their own, but game:hit.seconds, whose "two" reads as its plural at 2.
     expect(changed.sort()).toEqual(
       [
         'game:live.leadMine',
@@ -188,6 +188,10 @@ describe('plurals as they show', () => {
         'levels:hud.puzzle.moving',
         'moderation:report.errors.rateLimited',
         'player:mistakes.long',
+        // Rooms A2 (28.11.2026): "בעוד יומיים", "היומיים הקרובים", and the line that nests the latter.
+        'rooms:settings.code.left',
+        'rooms:settings.code.nextDays',
+        'rooms:settings.code.nextIn',
       ].map((key) => `he ${key} 2`),
     );
   });
@@ -223,7 +227,7 @@ describe('plurals as they show', () => {
     );
   });
 
-  // The 8 Hebrew keys whose "two" differs from the plural: these now show on the phone (an allowed change).
+  // The 10 Hebrew keys whose "two" differs from the plural: these now show on the phone (an allowed change).
   it('lists the Hebrew keys whose "two" form the phone shows now', () => {
     const differ = PLURALS.filter(({ lang, ns }) => lang === 'he' && ns !== 'sample').flatMap(
       ({ ns, base }) => {
@@ -240,6 +244,8 @@ describe('plurals as they show', () => {
       'levels:hud.puzzle.moving',
       'moderation:report.errors.rateLimited',
       'player:mistakes.long',
+      'rooms:settings.code.nextDays',
+      'rooms:settings.code.nextIn',
     ]);
   });
 });

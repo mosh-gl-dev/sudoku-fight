@@ -102,10 +102,7 @@
       "label": "Rangliste · 4 Spieler"
     },
     "friends": {
-      "create": "Neuer Raum",
-      "createHint": "Öffnet einen Warteraum mit einem Code für deine Freunde",
-      "join": "Code eingeben",
-      "joinHint": "Gib den 6-stelligen Code ein"
+      "join": "Code eingeben"
     },
     "solo": {
       "name": "Solotraining",

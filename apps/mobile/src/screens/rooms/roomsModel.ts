@@ -67,16 +67,14 @@ export function deleteKey(boxes: CodeBoxes): CodeBoxes {
   return next;
 }
 
-/** What the six boxes say, once filled: a code to enter, an old six-digit code, or no code at all. */
-export type TypedCode =
-  { kind: 'incomplete' } | { kind: 'code'; code: string } | { kind: 'oldCode' } | { kind: 'invalid' };
+/** What the six boxes say, once filled: a code to enter, or no code at all (six digits too: D167). */
+export type TypedCode = { kind: 'incomplete' } | { kind: 'code'; code: string } | { kind: 'invalid' };
 
 export function typedCodeOf(boxes: CodeBoxes): TypedCode {
   const filled = filledOf(boxes);
   if (filled === null) return { kind: 'incomplete' };
   const read = normalizeRoomCode(filled);
-  if (read.kind === 'code') return { kind: 'code', code: read.code };
-  return read.kind === 'oldCode' ? { kind: 'oldCode' } : { kind: 'invalid' };
+  return read.kind === 'code' ? { kind: 'code', code: read.code } : { kind: 'invalid' };
 }
 
 /**
@@ -89,8 +87,6 @@ export interface TypedText {
   boxes: CodeBoxes;
   /** A character never in a code was typed (the message line names the look-alikes). */
   rejected: boolean;
-  /** An old six-digit code was pasted. */
-  oldCode: boolean;
   /** A paste with no code in it: the boxes stay as they were ("לא מצאנו קוד במה שהודבק."). */
   missed: boolean;
 }
@@ -100,11 +96,8 @@ export function typedTextOf(boxes: CodeBoxes, text: string): TypedText {
   // A paste or an autofill: a whole code (or a message or a link with one), every box at once.
   if (text.length > before.length + 1) {
     const found = extractRoomCode(text);
-    if (found?.kind === 'code')
-      return { boxes: boxesOf(found.code), rejected: false, oldCode: false, missed: false };
-    if (found?.kind === 'oldCode')
-      return { boxes: EMPTY_BOXES, rejected: false, oldCode: true, missed: false };
-    if (!text.startsWith(before)) return { boxes, rejected: false, oldCode: false, missed: true };
+    if (found?.kind === 'code') return { boxes: boxesOf(found.code), rejected: false, missed: false };
+    if (!text.startsWith(before)) return { boxes, rejected: false, missed: true };
   }
   let kept = '';
   let rejected = false;
@@ -113,17 +106,15 @@ export function typedTextOf(boxes: CodeBoxes, text: string): TypedText {
     if (read.kind === 'char') kept += read.char;
     else if (read.kind === 'rejected') rejected = true;
   }
-  return { boxes: boxesOf(kept.slice(0, ROOM_CODE_LENGTH)), rejected, oldCode: false, missed: false };
+  return { boxes: boxesOf(kept.slice(0, ROOM_CODE_LENGTH)), rejected, missed: false };
 }
 
 /** "הדבק": the code in a pasted text (whole, from a link, or a stand-alone word), as boxes; or why not. */
-export type PasteResult = { kind: 'code'; boxes: CodeBoxes } | { kind: 'oldCode' } | { kind: 'none' };
+export type PasteResult = { kind: 'code'; boxes: CodeBoxes } | { kind: 'none' };
 
 export function pasteOf(text: string | null): PasteResult {
   const found = text ? extractRoomCode(text) : null;
-  if (found?.kind === 'code') return { kind: 'code', boxes: boxesOf(found.code) };
-  if (found?.kind === 'oldCode') return { kind: 'oldCode' };
-  return { kind: 'none' };
+  return found?.kind === 'code' ? { kind: 'code', boxes: boxesOf(found.code) } : { kind: 'none' };
 }
 
 /** "בקוד אין ⁦0⁩, ⁦O⁩, ⁦1⁩, ⁦I⁩, ⁦L⁩": the characters a code never has, each isolated left to right. */
@@ -148,7 +139,6 @@ const OWN_TEXT: ReadonlySet<string> = new Set([
   'kicked',
   'suspended',
   'roomsBusy',
-  'oldCode',
   'badRequest',
   'network',
   'notAvailable',

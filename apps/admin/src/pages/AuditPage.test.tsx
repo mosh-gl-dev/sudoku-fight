@@ -105,3 +105,65 @@ describe('audit log', () => {
     expect(within(table).getByText('השמות נמחקו עם החשבון')).toBeTruthy();
   });
 });
+
+describe('audit log: the rooms\u2019 actions (A2)', () => {
+  const page = (now = Date.now()): AdminPage<AdminAuditEntry> => ({
+    items: [
+      auditEntry(
+        {
+          id: 'a-3',
+          action: 'roomClose',
+          targetUserId: USER_A,
+          details: { roomId: 'r-1', sessionId: 's-1', phase: 'waiting', members: 3 },
+        },
+        now,
+      ),
+      auditEntry(
+        {
+          id: 'a-2',
+          action: 'roomClose',
+          targetUserId: USER_A,
+          details: { roomId: 'r-1', sessionId: 's-2', phase: 'playing', members: 2 },
+          createdAt: now - HOUR,
+        },
+        now,
+      ),
+      auditEntry(
+        {
+          id: 'a-1',
+          action: 'roomPrivate',
+          targetUserId: USER_A,
+          details: { roomId: 'r-1', from: 'public' },
+          createdAt: now - DAY,
+        },
+        now,
+      ),
+    ],
+    page: 1,
+    pageSize: 50,
+    total: 3,
+  });
+
+  it('names each action and words its details: closed at once or at the end, how many; what it was', async () => {
+    const server = fakeServer({ 'GET /session': SIGNED_IN, 'GET /audit': { body: page() } });
+    renderSite(server, { hash: '#/audit' });
+    const table = await screen.findByRole('table', { name: 'Audit log' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    const cells = (row: HTMLElement) => [...row.querySelectorAll('td')].map((td) => td.textContent);
+    expect(rows.map((r) => [cells(r)[2], cells(r)[4]])).toEqual([
+      ['Room closed', 'Closed at once · 3 in the room'],
+      ['Room closed', 'Closed at the end of the game · 2 in the room'],
+      ['Room made private', 'was Public'],
+    ]);
+  });
+
+  it('in Hebrew', async () => {
+    const server = fakeServer({ 'GET /session': SIGNED_IN, 'GET /audit': { body: page() } });
+    renderSite(server, { hash: '#/audit', lang: 'he' });
+    const table = await screen.findByRole('table', { name: 'יומן פעולות' });
+    expect(within(table).getAllByText('סגירת חדר')).toHaveLength(2);
+    expect(within(table).getByText('נסגר מיד · 3 בחדר')).toBeTruthy();
+    expect(within(table).getByText('נסגר בסוף המשחק · 2 בחדר')).toBeTruthy();
+    expect(within(table).getByText('היה ציבורי')).toBeTruthy();
+  });
+});

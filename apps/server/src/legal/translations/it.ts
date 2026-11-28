@@ -128,6 +128,14 @@ export const EVENT_DETAILS_IT: Record<TelemetryEventName, [string, string]> = {
     'Quante stanze contiene e in quante puoi entrare ora',
   ],
   rooms_visited_remove: ['Una stanza viene tolta da «Stanze in cui sono stato»', '—'],
+  room_settings: [
+    'Il proprietario cambia le impostazioni della stanza',
+    'Lo stile della stanza scelto (o nessuno)',
+  ],
+  room_code_rotate: [
+    'Il proprietario cambia il codice della stanza',
+    'Quanti cambi restano nei 30 giorni (non il codice)',
+  ],
 };
 
 const eventRows = () =>

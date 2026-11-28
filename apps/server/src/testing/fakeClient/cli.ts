@@ -35,7 +35,6 @@ export const FAKE_CLIENT_USAGE = `Usage: npm run fake-client -- (--code <code> |
   --room <code>            join the permanent room with this code (6 letters and digits, e.g. K7M 4QX),
                            as an account (--token): a ticket from POST /v1/rooms/code/join, "ready", and
                            its owner (the app) starts the game; one game, then it leaves the room
-                           (--friends <code> is the same; a 6-digit code of 1.0.4 is refused)
   --name <name>            display name, 3-16 letters/digits/_/. (default Fake<number>); with --queue the
                            account's name when it registers one
   --id <id>                dev user id (default fake-<name>); with --queue the uid of the dev token
@@ -105,7 +104,6 @@ const VALUE_FLAGS = [
   'rules',
   'queue',
   'room',
-  'friends',
   'token',
   'avatar',
   'country',
@@ -183,15 +181,11 @@ function build(
 ): FakeClientCli {
   const create = switches.has('create');
   const queued = values.get('queue');
-  // --friends (1.0.4's flag) is --room since phase A1: a permanent room's code.
-  if (values.has('room') && values.has('friends'))
-    throw new ArgError('--room and --friends are the same: one');
-  const roomFlag = values.has('friends') ? 'friends' : 'room';
-  const roomCode = values.get(roomFlag);
+  const roomCode = values.get('room');
   if (roomCode !== undefined && (create || queued !== undefined || values.has('code')))
-    throw new ArgError(`--${roomFlag} joins a permanent room: not with --code, --create or --queue`);
+    throw new ArgError('--room joins a permanent room: not with --code, --create or --queue');
   if (roomCode !== undefined && switches.has('account'))
-    throw new ArgError(`--${roomFlag} plays as an account already`);
+    throw new ArgError('--room plays as an account already');
   for (const flag of ['game-type', 'players', 'grace', 'soft-grace', 'rules'] as const)
     if (values.has(flag) && !create) throw new ArgError(`--${flag} goes with --create`);
   if (switches.has('rated') && !create) throw new ArgError('--rated goes with --create');
@@ -272,12 +266,8 @@ function build(
     options.queue = parseQueue(queued, values, switches);
   } else if (roomCode !== undefined) {
     const read = normalizeRoomCode(roomCode);
-    if (read.kind === 'oldCode')
-      throw new ArgError(
-        `--${roomFlag}: "${roomCode}" is a code of 1.0.4 (6 digits): ask for the room's new code`,
-      );
     if (read.kind !== 'code')
-      throw new ArgError(`--${roomFlag}: "${roomCode}" is not a room code (6 letters and digits)`);
+      throw new ArgError(`--room: "${roomCode}" is not a room code (6 letters and digits)`);
     options.room = read.code;
   } else {
     options.code = code;

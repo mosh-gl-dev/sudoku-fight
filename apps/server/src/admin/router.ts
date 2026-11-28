@@ -47,7 +47,7 @@ import {
   usersQuerySchema,
 } from './params';
 import { qaAdminRoutes } from './qa';
-import { getRoomOfOwner, getRooms, type RoomsView } from './rooms';
+import { getRoomOfOwner, getRooms, roomsAdminRoutes, type RoomsView } from './rooms';
 import { getScreens } from './screens';
 import {
   type AdminIdentity,
@@ -83,8 +83,9 @@ import { getUser, listUsers } from './users';
  * - GET /session → AdminSession, or 401. Every other route needs the cookie too (401 `unauthorized`). A session
  *   ends early when its method is turned off, or its address taken off ADMIN_EMAILS (checked on each request).
  * - Everything else is GET, but the moderation POSTs (JSON `{}` bodies only), the stealth bot's switch
- *   (POST /stealth/switch `{"on": …}`, ./stealth) and the minimum app version (POST /app-version/min
- *   `{"platform": …, "version": …}`, ./appVersion); any other method or path is 404.
+ *   (POST /stealth/switch `{"on": …}`, ./stealth), the minimum app version (POST /app-version/min
+ *   `{"platform": …, "version": …}`, ./appVersion) and the room actions (POST /rooms/:roomId/close and
+ *   /rooms/:roomId/private, JSON `{}`, ./rooms); any other method or path is 404.
  * - The QA module (/qa, ./qa): before the session check, with a gate of its own that takes the session cookie
  *   or Claude's key (`Authorization: Bearer <QA_AGENT_TOKEN>`), and answers 503 `qaDisabled` with QA_ENABLED
  *   off. The key opens nothing else: every other route still wants the cookie.
@@ -106,9 +107,9 @@ export interface AdminRouterDeps {
   /** The moderation actions' word filter and randomness (default: the server's list, crypto randomInt). */
   moderationTools?: ModerationTools;
   /**
-   * The permanent rooms (phase A1; roomsPermanent/service.ts), for GET /rooms and /rooms/owner/:id (the live
-   * sessions, no codes) and the suspension's effect on them. Absent (a server without them): no live sessions;
-   * the history still comes from the database.
+   * The permanent rooms (phases A1, A2; roomsPermanent/service.ts), for GET /rooms and /rooms/owner/:id (the live
+   * sessions, no codes), the room actions (A2) and the suspension's effect on them. Absent (a server without
+   * them): no live sessions (close answers 404); the history still comes from the database.
    */
   rooms?: RoomsView & { suspended(userId: string): void };
   /**
@@ -441,6 +442,16 @@ export function createAdminRouter({
   api.get(
     `${ADMIN_ROOMS_PATH}/owner/:id`,
     byId((id) => getRoomOfOwner(db, rooms, id, now())),
+  );
+  // The room actions (A2): "סגור את החדר", "הפוך לפרטי", each in the audit log.
+  api.use(
+    roomsAdminRoutes({
+      db,
+      now,
+      ...(rooms === undefined ? null : { rooms }),
+      adminOf: (req) => sessionOf(req)?.admin ?? null,
+      googleRequired: google !== null,
+    }),
   );
   api.get(
     '/installs',

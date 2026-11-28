@@ -99,10 +99,7 @@
       "label": "Xếp hạng · 4 người chơi"
     },
     "friends": {
-      "create": "Phòng mới",
-      "createHint": "Mở phòng chờ có mã để gửi cho bạn bè",
-      "join": "Vào bằng mã",
-      "joinHint": "Nhập 6 chữ số bạn nhận được"
+      "join": "Vào bằng mã"
     },
     "solo": {
       "name": "Tự luyện tập",

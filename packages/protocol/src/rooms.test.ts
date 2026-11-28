@@ -1,25 +1,29 @@
 import {
+  ADMIN_AUDIT_ACTIONS,
+  APP_LINK_FILES,
+  ADMIN_ROOM_CLOSE_PATH,
+  ADMIN_ROOM_PRIVATE_PATH,
   ADMIN_ROOM_SESSIONS_MAX,
   ADMIN_ROOMS_PATH,
+  adminRoomClosePath,
   adminRoomOfOwnerPath,
+  adminRoomPrivatePath,
   awayHoldMs,
   compareVisitedRooms,
   currentRoomOf,
   extractRoomCode,
-  FRIENDS_APP_SCHEME,
   formatRoomCode,
   isCurrentRoom,
   isEnterableVisitedState,
-  isOldRoomCode,
   isRoomCode,
   inRoomRefusalText,
   isRoomOwnerCommand,
+  isRoomTagline,
   MATCHMAKING_ERRORS,
   matchmakingErrorOf,
   matchmakingInRoomOf,
   NO_AVATAR_ID,
   normalizeRoomCode,
-  OLD_ROOM_CODE_PATTERN,
   readMyRoom,
   readRoomBans,
   readRoomCodeChar,
@@ -31,7 +35,6 @@ import {
   ROOM_BAN_KINDS,
   ROOM_CLOSE_REASONS,
   ROOM_CLOSED_REASONS,
-  ROOM_CLOSED_TELEMETRY_EVENTS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_BACKSPACE,
   ROOM_CODE_CONFUSABLES,
@@ -49,6 +52,7 @@ import {
   ROOM_OWNER_COMMANDS,
   ROOM_RULES,
   ROOM_SERVER_MESSAGE_TYPES,
+  ROOM_TAGLINES,
   roomBanPath,
   roomCodeAppLink,
   roomCodeDenied,
@@ -60,11 +64,11 @@ import {
   roomCommandOf,
   roomEnterResultOf,
   ROOMS_APP_SCHEME,
+  ROOMS_CAPS,
   ROOMS_ERROR_CODES,
   ROOMS_ERROR_STATUS,
   ROOMS_LATER_ERROR_CODES,
   ROOMS_PATHS,
-  ROOMS_RETIRED_PATHS,
   roomsErrorOf,
   roomStateOf,
   type RoomStateMessage,
@@ -188,30 +192,31 @@ describe('P3. the normaliser (3.2 steps 1–7)', () => {
   });
 });
 
-describe('P4. an old code (six digits) answers oldCode: typed, pasted, in a link, in a body', () => {
-  it('typed or pasted', () => {
-    expect(normalizeRoomCode('123456')).toEqual({ kind: 'oldCode' });
-    expect(normalizeRoomCode('123 456')).toEqual({ kind: 'oldCode' });
-    expect(normalizeRoomCode('١٢٣٤٥٦')).toEqual({ kind: 'oldCode' });
-    expect(extractRoomCode('123-456')).toEqual({ kind: 'oldCode' });
-    expect(isOldRoomCode('123456')).toBe(true);
-    expect(isOldRoomCode('K7M4QX')).toBe(false);
-    expect(OLD_ROOM_CODE_PATTERN.test('12345')).toBe(false);
+describe("P4′. six digits are not a code, anywhere (D167: 'אין שחקנים ישנים', no 1.0.4 codes)", () => {
+  it('typed or pasted: not a code (no letter; 0 and 1 are never in a code)', () => {
+    expect(normalizeRoomCode('234567')).toEqual({ kind: 'invalid' });
+    expect(normalizeRoomCode('234 567')).toEqual({ kind: 'invalid' });
+    expect(normalizeRoomCode('٢٣٤٥٦٧')).toEqual({ kind: 'invalid' });
+    expect(normalizeRoomCode('123456')).toEqual({ kind: 'rejected', chars: ['1'] });
+    expect(roomCodeOf('234567')).toBeNull();
+    expect(isRoomCode('234567')).toBe(false);
+    expect(extractRoomCode('234-567')).toBeNull();
   });
 
-  it('an old share message, and an old link', () => {
+  it('a 1.0.4 share message and link carry no code', () => {
     expect(
       extractRoomCode('בוא לשחק איתי סודוקו פייט! קוד החדר: 123456\nhttps://sudokufight.app/r/123456'),
-    ).toEqual({ kind: 'oldCode' });
+    ).toBeNull();
     expect(roomCodeFromLink('https://sudokufight.app/r/123456', 'sudokufight.app')).toEqual({
-      kind: 'oldCode',
+      kind: 'badCode',
     });
-    expect(roomCodeFromLink('sudokufight://room/123456')).toEqual({ kind: 'oldCode' });
+    expect(roomCodeFromLink('sudokufight://room/234567')).toEqual({ kind: 'badCode' });
   });
 
-  it('the server answers it 410, by the shape alone', () => {
-    expect(ROOMS_ERROR_STATUS.oldCode).toBe(410);
-    expect(roomsErrorOf(410, { error: 'oldCode', rooms: true })).toBe('oldCode');
+  it('no oldCode error, no 410: a six-digit body is a plain badRequest on the server', () => {
+    expect(ROOMS_ERROR_CODES as readonly string[]).not.toContain('oldCode');
+    expect(Object.values(ROOMS_ERROR_STATUS)).not.toContain(410);
+    expect(roomsErrorOf(410, { error: 'oldCode', rooms: true })).toBe('internal');
   });
 });
 
@@ -289,7 +294,7 @@ describe('P7. links', () => {
     expect(roomCodeLinkPath('K7M4QX')).toBe('/r/K7M4QX');
     expect(() => roomCodeLink('sudokufight.app', '123456')).toThrow(RangeError);
     expect(() => roomCodeAppLink('nope')).toThrow(RangeError);
-    expect(ROOMS_APP_SCHEME).toBe(FRIENDS_APP_SCHEME); // the same scheme: no native change
+    expect(ROOMS_APP_SCHEME).toBe('sudokufight'); // app.json's scheme: no native change
   });
 
   it('/r/K7M4QX, /r/k7m4qx and sudokufight://room/K7M4QX give the same code', () => {
@@ -303,8 +308,8 @@ describe('P7. links', () => {
     expect(roomCodeFromLink('https://sudokufight.app:8443/r/K7M4QX', 'sudokufight.app')).toEqual(same);
   });
 
-  it('an old link is recognised; a bad segment is badCode; a link to another server is not ours', () => {
-    expect(roomCodeFromLink('/r/123456')).toEqual({ kind: 'oldCode' });
+  it('six digits and a bad segment are badCode; a link to another server is not ours', () => {
+    expect(roomCodeFromLink('/r/123456')).toEqual({ kind: 'badCode' });
     expect(roomCodeFromLink('/r/K7M4Q0')).toEqual({ kind: 'badCode' });
     expect(roomCodeFromLink('/r/')).toEqual({ kind: 'badCode' });
     expect(roomCodeFromLink('/r/%E0%A4%A')).toEqual({ kind: 'badCode' });
@@ -514,7 +519,14 @@ describe('P8. the room messages are checked on read; every command has its check
 
   it('my room, "חסומים" and "חדרים שהייתי בהם" read checked', () => {
     expect(readMyRoom({ room: null })).toEqual({ room: null });
-    const mine = { code: 'K7M4QX', gameType: 'fast', open: true, members: 2, maxMembers: 4 };
+    const mine = {
+      code: 'K7M4QX',
+      gameType: 'fast',
+      open: true,
+      members: 2,
+      maxMembers: 4,
+      rotations: { left: 3, max: 3, nextAt: null },
+    };
     expect(readMyRoom({ room: mine })).toEqual({ room: mine });
     expect(readMyRoom({ room: { ...mine, code: '123456' } })).toBeNull();
     expect(readMyRoom({})).toBeNull();
@@ -550,7 +562,6 @@ describe('P9. errors: each code of 8.6 has its HTTP status; an old server reads 
     expect(Object.keys(ROOMS_ERROR_STATUS).sort()).toEqual([...ROOMS_ERROR_CODES].sort());
     expect(ROOMS_ERROR_STATUS).toMatchObject({
       notOpen: 404,
-      oldCode: 410,
       roomFull: 409,
       cantJoin: 403,
       kicked: 403,
@@ -622,6 +633,7 @@ describe('the contract around the code: names, paths and rules', () => {
     expect(ROOMS_PATHS).toEqual({
       mineEnter: '/v1/rooms/mine/enter',
       mine: '/v1/rooms/mine',
+      mineCode: '/v1/rooms/mine/code',
       mineBans: '/v1/rooms/mine/bans',
       mineBan: '/v1/rooms/mine/bans/:playerId',
       codeJoin: '/v1/rooms/code/join',
@@ -631,7 +643,10 @@ describe('the contract around the code: names, paths and rules', () => {
       visitedRoom: '/v1/rooms/visited/:roomId',
       link: '/r/:code',
     });
-    expect(ROOMS_RETIRED_PATHS).toEqual(['/v1/rooms', '/v1/rooms/join']);
+    expect(APP_LINK_FILES).toEqual({
+      assetLinks: '/.well-known/assetlinks.json',
+      appleAppSiteAssociation: '/.well-known/apple-app-site-association',
+    });
     expect(roomBanPath('ben')).toBe('/v1/rooms/mine/bans/ben');
     expect(visitedRoomPath(ROOM_ID)).toBe(`/v1/rooms/visited/${ROOM_ID}`);
   });
@@ -788,7 +803,7 @@ describe('RoomView: the roomState as the table draws it', () => {
 });
 
 describe('usage data and the admin page (A1 step 6, protocol side)', () => {
-  it('eleven room events of generation 4, in the sent list (A1 step 6); four friends_room_* events closed', () => {
+  it('thirteen room events of generation 4 (A1, and A2 its two), in the sent list; no friends_room_* event', () => {
     expect(ROOM_EVENT_NAMES).toEqual([
       'room_enter',
       'room_open',
@@ -801,21 +816,23 @@ describe('usage data and the admin page (A1 step 6, protocol side)', () => {
       'room_ready',
       'rooms_visited',
       'rooms_visited_remove',
+      'room_settings',
+      'room_code_rotate',
     ]);
     expect(ROOM_EVENTS_GENERATION).toBe(4);
     for (const name of ROOM_EVENT_NAMES) {
       expect(TELEMETRY_EVENT_NAMES as readonly string[]).toContain(name);
       expect(TELEMETRY_EVENT_GENERATION[name]).toBe(ROOM_EVENTS_GENERATION);
     }
-    // Closed: out of the sent list, so the app sends them no more and the server skips them (S29).
-    for (const name of ROOM_CLOSED_TELEMETRY_EVENTS)
-      expect(TELEMETRY_EVENT_NAMES as readonly string[]).not.toContain(name);
-    expect(ROOM_CLOSED_TELEMETRY_EVENTS).toEqual([
-      'friends_room_open',
-      'friends_room_join',
-      'friends_room_start',
-      'friends_room_close',
+    // The 1.0.4 room's own four are gone with it (D167): not in the sent list, and no constant names them.
+    expect(TELEMETRY_EVENT_NAMES.filter((n) => n.startsWith('friends_room_'))).toEqual([]);
+    // Generation 3 keeps the two link events (D168); 36 events in all since A2.
+    expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 3)).toEqual([
+      'friends_invite_share',
+      'friends_link_open',
     ]);
+    expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 2)).toHaveLength(6);
+    expect(TELEMETRY_EVENT_NAMES).toHaveLength(36);
   });
 
   it("an entry result is a known code or other; the close reasons are the server's plus left", () => {
@@ -833,6 +850,83 @@ describe('usage data and the admin page (A1 step 6, protocol side)', () => {
     expect(ADMIN_ROOMS_PATH).toBe('/rooms');
     expect(adminRoomOfOwnerPath('a b')).toBe('/rooms/owner/a%20b');
     expect(ADMIN_ROOM_SESSIONS_MAX).toBe(20);
+  });
+});
+
+describe('A2: the settings, the code rotation and the admin actions (protocol side)', () => {
+  it('six taglines and none; one checker', () => {
+    expect(ROOM_TAGLINES).toEqual(['everyoneWelcome', 'serious', 'forFun', 'beginners', 'fastOnly', 'quiet']);
+    for (const t of ROOM_TAGLINES) expect(isRoomTagline(t)).toBe(true);
+    for (const t of ['none', 'ForFun', '', null, 3, undefined]) expect(isRoomTagline(t)).toBe(false);
+  });
+
+  it('my room reads its tagline and rotations, checked; an answer without rotations is refused', () => {
+    const mine = { code: 'K7M4QX', gameType: 'fast', open: true, members: 2, maxMembers: 4 };
+    const rotations = { left: 2, max: 3, nextAt: 1_000 };
+    expect(readMyRoom({ room: { ...mine, tagline: 'quiet', rotations } })).toEqual({
+      room: { ...mine, tagline: 'quiet', rotations },
+    });
+    expect(readMyRoom({ room: { ...mine, rotations: { left: 3, max: 3, nextAt: null } } })?.room).toEqual({
+      ...mine,
+      rotations: { left: 3, max: 3, nextAt: null },
+    });
+    expect(readMyRoom({ room: mine })).toBeNull();
+    for (const bad of [
+      { tagline: 'party' },
+      { tagline: null },
+      { rotations: { left: 4, max: 3, nextAt: 5 } },
+      { rotations: { left: 3, max: 3, nextAt: 5 } },
+      { rotations: { left: 1, max: 3, nextAt: null } },
+      { rotations: { left: -1, max: 3, nextAt: 5 } },
+      { rotations: 'x' },
+    ])
+      expect([bad, readMyRoom({ room: { ...mine, rotations, ...bad } })]).toEqual([bad, null]);
+  });
+
+  it('roomState carries the tagline to everyone; codeRotated and a code never together', () => {
+    const base = ownerCopy();
+    expect(readRoomState({ ...base, tagline: 'forFun' })?.tagline).toBe('forFun');
+    expect(readRoomState(base)?.tagline).toBeUndefined();
+    expect(readRoomState({ ...base, tagline: 'party' })).toBeNull();
+    const { code, ...noCode } = base;
+    void code;
+    expect(readRoomState({ ...noCode, codeRotated: true })?.codeRotated).toBe(true);
+    expect(readRoomState({ ...base, codeRotated: true })).toBeNull();
+  });
+
+  it('the cap of a 429 is kept apart from the rate limit', () => {
+    expect(ROOMS_CAPS).toEqual(['codeRotations']);
+    expect(
+      readRoomsProblem(429, {
+        error: 'tooManyRequests',
+        rooms: true,
+        retryAfterSec: 60,
+        cap: 'codeRotations',
+      }),
+    ).toEqual({ code: 'tooManyRequests', retryAfterSec: 60, cap: 'codeRotations' });
+    expect(readRoomsProblem(429, { error: 'tooManyRequests', rooms: true, retryAfterSec: 60 }).cap).toBe(
+      undefined,
+    );
+    expect(readRoomsProblem(429, { error: 'tooManyRequests', rooms: true, cap: 'other' }).cap).toBe(
+      undefined,
+    );
+    expect(readRoomsProblem(404, { error: 'notOpen', rooms: true, cap: 'codeRotations' }).cap).toBe(
+      undefined,
+    );
+  });
+
+  it('the admin actions: their paths, their audit actions', () => {
+    expect(ADMIN_ROOM_CLOSE_PATH).toBe('/rooms/:roomId/close');
+    expect(ADMIN_ROOM_PRIVATE_PATH).toBe('/rooms/:roomId/private');
+    expect(adminRoomClosePath(ROOM_ID)).toBe(`/rooms/${ROOM_ID}/close`);
+    expect(adminRoomPrivatePath('a b')).toBe('/rooms/a%20b/private');
+    expect(ADMIN_AUDIT_ACTIONS).toEqual(expect.arrayContaining(['roomClose', 'roomPrivate']));
+  });
+
+  it('two telemetry events of generation 4, never a code', () => {
+    expect(TELEMETRY_EVENT_GENERATION.room_settings).toBe(4);
+    expect(TELEMETRY_EVENT_GENERATION.room_code_rotate).toBe(4);
+    expect(TELEMETRY_EVENT_NAMES).toHaveLength(36);
   });
 });
 

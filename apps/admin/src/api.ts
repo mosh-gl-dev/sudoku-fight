@@ -19,6 +19,8 @@ import {
   type AdminAuditEntry,
   type AdminAuthMethods,
   type AdminError,
+  type AdminRoomActionResult,
+  type AdminRoomDetail,
   type AdminRooms,
   type AdminGameDetail,
   type AdminGameRow,
@@ -49,6 +51,9 @@ import {
   type AdminUserRow,
   adminQaItemPath,
   adminQaRunPath,
+  adminRoomClosePath,
+  adminRoomOfOwnerPath,
+  adminRoomPrivatePath,
   type AppPlatform,
   isAdminGoogleLoginErrorCode,
   type QaCatalog,
@@ -63,8 +68,9 @@ import {
  *
  * The moderation actions (spec §3.5) are the site's writes, each a POST with the JSON body `{}` (the server
  * refuses anything else); the stealth bot's switch (stealth-bot.md §8), a POST of `{"on": …}`; and the minimum
- * app version (rooms spec §16.3), a POST of `{"platform": …, "version": …}`. The page asks for a confirmation first. The QA module (qa-module/plan.md) writes too: opening and closing a run, and
- * a task's mark.
+ * app version (rooms spec §16.3), a POST of `{"platform": …, "version": …}`; the rooms' actions (A2: "סגור את
+ * החדר", "הפוך לפרטי"), each a POST of `{}`. The page asks for a confirmation first. The QA module
+ * (qa-module/plan.md) writes too: opening and closing a run, and a task's mark.
  */
 
 /**
@@ -173,6 +179,12 @@ export interface AdminApi {
   levels(days: number, allRevs?: boolean): Promise<AdminLevels>;
   /** The permanent rooms (A1): the live sessions (no codes), the budget, games and sessions per day. */
   rooms(days: number): Promise<AdminRooms>;
+  /** A player's room, by its owner (never its code); 404 notFound when that player has none. */
+  roomOfOwner(playerId: string): Promise<AdminRoomDetail>;
+  /** "סגור את החדר" (A2): now, or at the end of its game. 404 notFound when not live. */
+  closeRoom(roomId: string): Promise<AdminRoomActionResult>;
+  /** "הפוך לפרטי" (A2): a public room becomes private. */
+  makeRoomPrivate(roomId: string): Promise<AdminRoomActionResult>;
   /** Reported players, the most reported first (spec §3.5). */
   reports(query: ReportListQuery): Promise<AdminPage<AdminReportedPlayer>>;
   resolveReport(reportId: string): Promise<AdminReport>;
@@ -335,6 +347,11 @@ export function createApi(options: ApiOptions = {}): AdminApi {
     levels: (days, allRevs = false) =>
       request<AdminLevels>('GET', `/levels${queryString({ days, allRevs: allRevs ? 1 : undefined })}`),
     rooms: (days) => request<AdminRooms>('GET', `${ADMIN_ROOMS_PATH}${queryString({ days })}`),
+    roomOfOwner: (playerId) => request<AdminRoomDetail>('GET', adminRoomOfOwnerPath(playerId)),
+    closeRoom: (roomId) =>
+      request<AdminRoomActionResult>('POST', adminRoomClosePath(roomId), { body: ACTION_BODY }),
+    makeRoomPrivate: (roomId) =>
+      request<AdminRoomActionResult>('POST', adminRoomPrivatePath(roomId), { body: ACTION_BODY }),
     reports: (q) =>
       request<AdminPage<AdminReportedPlayer>>(
         'GET',

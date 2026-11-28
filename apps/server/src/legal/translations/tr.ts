@@ -120,6 +120,11 @@ export const EVENT_DETAILS_TR: Record<TelemetryEventName, [string, string]> = {
     'Listede kaç oda olduğu ve şu anda kaçına girebileceğin',
   ],
   rooms_visited_remove: ['Bir oda "Bulunduğum odalar" listesinden kaldırılır', '—'],
+  room_settings: ['Oda sahibi odanın ayarlarını değiştirir', 'Seçilen oda tarzı (ya da hiçbiri)'],
+  room_code_rotate: [
+    'Oda sahibi odanın kodunu değiştirir',
+    '30 gün içinde kalan değişiklik sayısı (kodun kendisi değil)',
+  ],
 };
 
 const eventRows = () =>

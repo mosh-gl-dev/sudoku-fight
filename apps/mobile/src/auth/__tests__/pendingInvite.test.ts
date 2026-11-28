@@ -211,7 +211,7 @@ describe('what the player is in the middle of', () => {
     online: { status: o.status ?? 'live', startsAt: o.startsAt ?? null },
   });
   const of = (s: Partial<ActivitySources>) =>
-    activityOf({ path: '', session: null, online: null, match: null, friendsRoom: null, ...s });
+    activityOf({ path: '', session: null, online: null, match: null, ...s });
 
   it('nothing: idle (Home, the menus)', () => {
     expect(of({})).toEqual({ kind: 'idle' });
@@ -252,20 +252,8 @@ describe('what the player is in the middle of', () => {
     });
   });
 
-  it("a friends room before its game: room, with that room's code; its game: game", () => {
-    expect(of({ path: 'friends/room', online: online({ status: 'lobby' }), friendsRoom: 'C5D8G2' })).toEqual({
-      kind: 'room',
-      code: 'C5D8G2',
-    });
-    expect(of({ online: online({ status: 'reconnecting' }), friendsRoom: 'C5D8G2' })).toEqual({
-      kind: 'room',
-      code: 'C5D8G2',
-    });
-    expect(of({ online: online({ hasGame: true }), friendsRoom: 'C5D8G2' })).toEqual({ kind: 'game' });
-  });
-
-  it("a friends room's 3… 2… 1… (the host started, no board yet): game, so a link asks inGame", () => {
-    const counting = of({ online: online({ status: 'lobby', startsAt: 5000 }), friendsRoom: 'C5D8G2' });
+  it("a room's game's 3… 2… 1… (no board yet): game, so a link asks inGame", () => {
+    const counting = of({ online: online({ status: 'lobby', startsAt: 5000 }), room: { code: 'C5D8G2' } });
     expect(counting).toEqual({ kind: 'game' });
     expect(linkStepOf(counting, 'K7M4QX')).toEqual({ kind: 'ask', question: 'inGame' });
   });

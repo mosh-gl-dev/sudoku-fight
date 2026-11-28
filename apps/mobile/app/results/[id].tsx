@@ -7,9 +7,9 @@ import { refreshMe } from '../../src/auth/authStore';
 import { useScreenFocused } from '../../src/avatars/useScreenFocused';
 import { afterFrames } from '../../src/components/ui/retire';
 import { useToast } from '../../src/components/ui/toastStore';
+import { systemClock } from '../../src/game/clock';
 import { useGameStore } from '../../src/game/gameStore';
 import i18n from '../../src/i18n';
-import { friendsRoomOfSession } from '../../src/net/friends';
 import { startAndOpen, startRankedAndOpen } from '../../src/screens/home';
 import { MY_ROOM_ROUTE, ROOM_TABLE_ROUTE } from '../../src/config/rooms';
 import { newGameTarget, type PlayAgain, type ResultsRoom, ResultsScreen } from '../../src/screens/results';
@@ -76,10 +76,7 @@ const newGame = async (again: PlayAgain): Promise<boolean> => {
     router.replace('/modes');
     return false;
   }
-  const target = newGameTarget(
-    again,
-    online ? { queueKey: online.queueKey, friendsHost: friendsRoomOfSession(online)?.isHost === true } : null,
-  );
+  const target = newGameTarget(again, online ? { queueKey: online.queueKey } : null);
   leave();
   switch (target.kind) {
     case 'practice': {
@@ -90,9 +87,8 @@ const newGame = async (again: PlayAgain): Promise<boolean> => {
     case 'ranked':
       startRankedAndOpen({ gameType: target.gameType, players: target.players }, 'push');
       return true;
-    case 'friends':
-      if (target.host) router.replace({ pathname: '/friends/room', params: { create: '1' } });
-      else router.replace('/friends/join');
+    case 'modes':
+      router.replace('/modes');
       return false;
     case 'rooms':
       router.dismissTo(__DEV__ ? '/dev/online' : '/modes');
@@ -126,9 +122,11 @@ function useRoomResults(id: string): ResultsRoom | null {
  * is acknowledged by the table as it opens, once these results are gone: never on the screen that goes, in the
  * moment it goes (components/ui/afterExit.ts).
  */
-const toRoom = (room: ResultsRoom) => {
+const toRoom = (room: ResultsRoom, shownAt: number) => {
   leave();
   if (room.kind === 'backToRoom') {
+    // room_game_back: the results open as the game ends, so the time since they opened is the time since it ended.
+    useRoomStore.getState().backToRoomAfterGame(shownAt);
     router.replace(ROOM_TABLE_ROUTE as Href);
     return;
   }
@@ -138,6 +136,7 @@ const toRoom = (room: ResultsRoom) => {
 export default function ResultsRoute() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const room = useRoomResults(id);
+  const [shownAt] = useState(() => systemClock.now());
   // Just played here (the store still holds it): a full board, or a win, gets its fanfare.
   const [celebrate] = useState(() => {
     const { session, online } = useGameStore.getState();
@@ -194,7 +193,7 @@ export default function ResultsRoute() {
       onNewGame={onNewGame}
       onHome={goHome}
       room={room}
-      onRoom={room ? () => toRoom(room) : undefined}
+      onRoom={room ? () => toRoom(room, shownAt) : undefined}
     />
   );
 }

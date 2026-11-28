@@ -230,6 +230,46 @@ describe('a server update, and the connection budget', () => {
     }
   }, 30_000);
 
+  it('[S39] after "החלף קוד", a guest by the old code comes back from a server update still without the code', async () => {
+    await stop();
+    await start(400);
+    const cy = await Member.enter('Cy', await ticket('Cy', ROOMS_PATHS.mineEnter));
+    const roomId = cy.state!.roomId;
+    const ben = await Member.enter(
+      'Ben',
+      await ticket('Ben', ROOMS_PATHS.codeJoin, { code: cy.state!.code! }),
+    );
+    const rotated = await post<{ room: { code: string } }>('Cy', ROOMS_PATHS.mineCode, {});
+    expect(rotated.status).toBe(200);
+    const fresh = rotated.body.room.code;
+    await ben.until(() => ben.state?.codeRotated === true, 'codeRotated');
+    // Eve comes in with the new code.
+    const eve = await Member.enter('Eve', await ticket('Eve', ROOMS_PATHS.codeJoin, { code: fresh }));
+    expect(eve.state?.code).toBe(fresh);
+    await cy.until(() => cy.state!.members.length === 3, 'everyone in');
+    const [benTicket, eveTicket] = [ben.state!.back, eve.state!.back];
+
+    // The update.
+    await stop();
+    await start(400);
+    const cy2 = await Member.enter('Cy', await ticket('Cy', ROOMS_PATHS.mineEnter));
+    expect(cy2.state?.code).toBe(fresh);
+    const ben2 = await Member.enter(
+      'Ben',
+      await ticket('Ben', ROOMS_PATHS.back, { roomId, back: benTicket }),
+    );
+    expect([ben2.state?.code, ben2.state?.codeRotated]).toEqual([undefined, true]);
+    const eve2 = await Member.enter(
+      'Eve',
+      await ticket('Eve', ROOMS_PATHS.back, { roomId, back: eveTicket }),
+    );
+    expect([eve2.state?.code, eve2.state?.codeRotated]).toEqual([fresh, undefined]);
+    for (const m of [ben2, eve2, cy2]) {
+      m.room.send('leave');
+      await m.until(() => m.left !== null, 'out');
+    }
+  }, 30_000);
+
   it('logged nothing unexpected', () => {
     expect(log.errors).toEqual([]);
   });

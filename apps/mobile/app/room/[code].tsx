@@ -1,4 +1,4 @@
-import { isOldRoomCode, type RoomsProblem, roomCodeOf } from '@sudoku-fight/protocol';
+import { type RoomsProblem, roomCodeOf } from '@sudoku-fight/protocol';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +12,6 @@ import { Spinner } from '../../src/components/ui/Spinner';
 import { StateView } from '../../src/components/ui/StateView';
 import { Text } from '../../src/components/ui/Text';
 import { useToast } from '../../src/components/ui/toastStore';
-import { OLD_LINK_PATH } from '../../src/config/links';
 import { JOIN_CODE_ROUTE, ROOM_TABLE_ROUTE } from '../../src/config/rooms';
 import {
   failureText,
@@ -39,8 +38,7 @@ type Phase =
  * - The entry waits for the sign-in to be restored (a link that starts the app mounts this screen under the
  *   Splash, before the auth store knows the player): only a ready player goes in. Signed out, mid-registration or
  *   before a new name, the auth gate takes the invite through the sign-in and brings the player back here.
- * - A code of before the permanent room (six digits): "הצטרף עם קוד" with its own line, no call (3.5). Not a code
- *   at all: "הקישור לא תקין", Home.
+ * - Not a code (six digits too: D167): "הקישור לא תקין", Home.
  * - Leaving the screen before the server answered calls the entry off (roomStore.cancel()).
  * - A refusal is said here, in the words of 8.6, with "נסה שוב" when trying again can help, "הצטרף עם קוד" and
  *   "לבית".
@@ -51,8 +49,7 @@ export default function RoomByCodeRoute() {
   const { t: tf } = useTranslation('friends');
   const { top, bottom } = useSafeAreaInsets();
   const params = useLocalSearchParams<{ code?: string; leave?: string }>();
-  const raw = typeof params.code === 'string' ? params.code : '';
-  const code = roomCodeOf(raw);
+  const code = roomCodeOf(typeof params.code === 'string' ? params.code : '');
   const ready = useAuth((s) => s.status === 'ready' && !needsNewName(s.me));
   const [phase, setPhase] = useState<Phase>({ kind: 'entering' });
   const [asking, setAsking] = useState(false);
@@ -98,17 +95,14 @@ export default function RoomByCodeRoute() {
     if (started.current) return;
     if (!code) {
       started.current = true;
-      if (isOldRoomCode(raw)) router.replace(OLD_LINK_PATH as Href);
-      else {
-        useToast.getState().show({ variant: 'warning', message: tf('link.badCode') });
-        router.replace('/');
-      }
+      useToast.getState().show({ variant: 'warning', message: tf('link.badCode') });
+      router.replace('/');
       return;
     }
     if (!ready) return;
     started.current = true;
     enter(code, params.leave === '1');
-  }, [code, enter, params.leave, raw, ready, tf]);
+  }, [code, enter, params.leave, ready, tf]);
 
   const home = () => router.dismissTo('/');
   const withCode = () =>

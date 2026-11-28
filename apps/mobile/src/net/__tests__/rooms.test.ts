@@ -96,7 +96,6 @@ describe('M1 net/rooms.ts', () => {
         },
       },
       { status: 429, body: { error: 'tooManyRequests', rooms: true }, headers: { 'Retry-After': '120' } },
-      { status: 410, body: { error: 'oldCode', rooms: true } },
     ]);
     expect(await http.codeJoin({ code: 'K7M4QX' })).toEqual({
       ok: false,
@@ -106,7 +105,6 @@ describe('M1 net/rooms.ts', () => {
       ok: false,
       problem: { code: 'tooManyRequests', retryAfterSec: 120 },
     });
-    expect(await http.codeJoin({ code: '123456' })).toEqual({ ok: false, problem: { code: 'oldCode' } });
   });
 
   it('an answer that does not read is internal, never half used', async () => {
@@ -126,5 +124,65 @@ describe('M1 net/rooms.ts', () => {
       ['DELETE', `https://s.test/v1/rooms/visited/${ROOM_ID}`],
       ['DELETE', 'https://s.test/v1/rooms/mine/bans/dana'],
     ]);
+  });
+});
+
+describe('M20 net/rooms.ts: the settings of my room (A2)', () => {
+  const mine = {
+    code: 'K7M4QX',
+    gameType: 'normal',
+    open: true,
+    members: 1,
+    maxMembers: 4,
+    tagline: 'forFun',
+    rotations: { left: 2, max: 3, nextAt: 9_000 },
+  };
+
+  it('PATCH mine with { tagline } (null for none); POST mine/code with no body; each answers my room', async () => {
+    const { http, calls } = setup([
+      { status: 200, body: { room: mine } },
+      { status: 200, body: { room: { ...mine, tagline: undefined } } },
+      { status: 200, body: { room: { ...mine, code: 'P3W8NT' } } },
+    ]);
+    expect(await http.patchMine({ tagline: 'forFun' })).toEqual({ ok: true, value: mine });
+    const { tagline, ...none } = mine;
+    void tagline;
+    expect(await http.patchMine({ tagline: null })).toEqual({ ok: true, value: none });
+    expect(await http.rotateCode()).toEqual({ ok: true, value: { ...mine, code: 'P3W8NT' } });
+    expect(calls.map((c) => [c.init.method, c.url, c.init.body])).toEqual([
+      ['PATCH', `https://s.test${ROOMS_PATHS.mine}`, JSON.stringify({ tagline: 'forFun' })],
+      ['PATCH', `https://s.test${ROOMS_PATHS.mine}`, JSON.stringify({ tagline: null })],
+      ['POST', `https://s.test${ROOMS_PATHS.mineCode}`, undefined],
+    ]);
+    expect(calls[0]!.init.headers).toEqual(expect.objectContaining({ 'Content-Type': 'application/json' }));
+  });
+
+  it('the cap of "החלף קוד": 429 with cap and Retry-After kept; the settings limit has no cap', async () => {
+    const { http } = setup([
+      {
+        status: 429,
+        body: { error: 'tooManyRequests', rooms: true, cap: 'codeRotations', retryAfterSec: 86_400 },
+      },
+      { status: 429, body: { error: 'tooManyRequests', rooms: true }, headers: { 'Retry-After': '40' } },
+    ]);
+    expect(await http.rotateCode()).toEqual({
+      ok: false,
+      problem: { code: 'tooManyRequests', cap: 'codeRotations', retryAfterSec: 86_400 },
+    });
+    expect(await http.patchMine({ tagline: 'quiet' })).toEqual({
+      ok: false,
+      problem: { code: 'tooManyRequests', retryAfterSec: 40 },
+    });
+  });
+
+  it('no room (notOpen), or an answer without a room or without rotations: refused, never half used', async () => {
+    const { http } = setup([
+      { status: 404, body: { error: 'notOpen', rooms: true } },
+      { status: 200, body: { room: null } },
+      { status: 200, body: { room: { ...mine, rotations: undefined } } },
+    ]);
+    expect(await http.rotateCode()).toEqual({ ok: false, problem: { code: 'notOpen' } });
+    expect(await http.patchMine({ tagline: null })).toEqual({ ok: false, problem: { code: 'internal' } });
+    expect(await http.rotateCode()).toEqual({ ok: false, problem: { code: 'internal' } });
   });
 });

@@ -104,6 +104,11 @@ export const EVENT_DETAILS_JA: Record<TelemetryEventName, [string, string]> = {
   room_ready: ['「準備OK」をオンまたはオフにする', 'オンかオフか、その時対戦中だったかどうか'],
   rooms_visited: ['「入ったことのあるルーム」の一覧が表示される', '一覧のルームの数と、今入れるルームの数'],
   rooms_visited_remove: ['「入ったことのあるルーム」からルームを削除する', '—'],
+  room_settings: ['オーナーがルームの設定を変更する', '選んだルームのスタイル（またはなし）'],
+  room_code_rotate: [
+    'オーナーがルームのコードを変更する',
+    '30日間で残っている変更回数（コードそのものではない）',
+  ],
 };
 
 const eventRows = () =>

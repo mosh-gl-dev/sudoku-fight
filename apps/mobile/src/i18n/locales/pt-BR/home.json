@@ -105,10 +105,7 @@
       "label": "Ranqueada · 4 jogadores"
     },
     "friends": {
-      "create": "Nova sala",
-      "createHint": "Abre uma sala de espera com um código para enviar aos amigos",
-      "join": "Usar código",
-      "joinHint": "Digite os 6 dígitos que você recebeu"
+      "join": "Usar código"
     },
     "solo": {
       "name": "Treino solo",

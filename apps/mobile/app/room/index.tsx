@@ -18,6 +18,7 @@ import { friendsRoomSceneOf } from '../../src/music/musicModel';
 import { useMusicScene } from '../../src/music/musicScene';
 import { goBack } from '../../src/screens/home/navigation';
 import { handGoCover } from '../../src/screens/match/goHandoff';
+import { warmGameLater, warmRoomGameSteps } from '../../src/screens/match/warmGame';
 import { useModerationFlow } from '../../src/screens/moderation';
 import { dropWhenCovered } from '../../src/screens/results/dropWhenCovered';
 import {
@@ -29,24 +30,25 @@ import {
   isRetryable,
 } from '../../src/screens/rooms';
 import { copyRoomCode } from '../../src/screens/rooms/copyCode';
+import type { GoLobby } from '../../src/screens/rooms/goModel';
+import { useRoomIdle } from '../../src/screens/rooms/roomIdle';
 import { RoomTableScreen } from '../../src/screens/rooms/RoomTableScreen';
 import { gamePlayersOf } from '../../src/screens/rooms/tableModel';
+import { track } from '../../src/services/analytics';
 import { useRoomStore } from '../../src/state/roomStore';
 import { tokens } from '../../src/theme';
 
 type Entry = { kind: 'asking'; question: InRoomQuestion } | { kind: 'failed'; problem: RoomsProblem } | null;
 
-/** The players of the game that starts, as the friends GO! frame draws them (GoCover over the game's mount). */
-function goLobbyOf(view: RoomView) {
+/** The players of the game that starts, as the room's GO! frame draws them (GoCover over the game's mount). */
+function goLobbyOf(view: RoomView): GoLobby {
   return {
-    code: '',
     gameType: view.gameType,
     players: gamePlayersOf(view).map((m) => ({
       id: m.id,
       name: m.name,
       avatarId: m.avatarId,
       country: m.country,
-      rating: m.rating,
     })),
     hostId: view.ownerId,
   };
@@ -63,6 +65,9 @@ function goLobbyOf(view: RoomView) {
  *   the game already runs), over this screen, which leaves the history once covered; the others stay at the
  *   table and see the running game. Back at the table from the results ("חזרה לחדר").
  * - The room's music (config/music.ts): the menus' while waiting, silence for 3… 2… 1… and GO! (M15).
+ * - "שתף" opens the share sheet and sends friends_invite_share {by: host | guest} (never the code).
+ * - The screen is kept on, as everywhere, until the room has waited 20 minutes with nothing happening at its
+ *   table (5.5 [R41], A2: screens/rooms/roomIdle.ts).
  * - Leaving changes nothing on this screen (28.11.2026: a blank screen after "למסך הבית", components/ui/afterExit.ts):
  *   a dialog's way out runs once the dialog has left the screen; from then the table keeps what it drew (the store
  *   may change under it: "יציאה" empties the room at once); and the closed note is acknowledged only once this
@@ -195,7 +200,16 @@ export default function RoomTableRoute() {
     };
   }, [navigation, routeKey]);
 
-  // M15: the menus' music while waiting, silence for the count and GO!, as the friends room had it.
+  // 5.5 [R41] (A2): a waiting table with nothing happening for 20 minutes lets the phone sleep (roomIdle.ts).
+  const idle = useRoomIdle(table.view, focused);
+
+  // While the table waits and is in front: the first game's sounds and code, one step per idle moment, so GO! does
+  // not hold on a phone that came by a link right after the launch (warmGame.ts, QA go-hold-long-on-joiner). Stops
+  // at the count, and when the settings or the game cover the table.
+  const warmNow = focused && table.view?.phase === 'waiting';
+  useEffect(() => (warmNow ? warmGameLater(warmRoomGameSteps) : undefined), [warmNow]);
+
+  // M15: the menus' music while waiting, silence for the count and GO! (musicModel friendsRoomSceneOf, D168).
   useMusicScene('/room', friendsRoomSceneOf(view?.phase === 'starting' ? 'countdown' : 'waiting'));
 
   // The count holds Android's back and the swipe; at other times back is "יציאה" (the screen handles it).
@@ -218,6 +232,8 @@ export default function RoomTableRoute() {
     router.dismissTo('/');
   };
   const share = (code: string) => {
+    // friends_invite_share {by} (generation 3, its 1.0.4 name kept: D168): never the code.
+    track('friends_invite_share', { by: useRoomStore.getState().view?.isOwner ? 'host' : 'guest' });
     const message = t('table.shareMessage', {
       code: codeText(code),
       link: roomCodeLink(httpBaseUrl(), code),
@@ -289,6 +305,8 @@ export default function RoomTableRoute() {
         }}
         toast={(message) => useToast.getState().show({ variant: 'warning', message })}
         backLeaves={focused && !counting}
+        onActivity={idle.touch}
+        focused={focused}
       />
       {moderation.view}
       <InRoomDialog

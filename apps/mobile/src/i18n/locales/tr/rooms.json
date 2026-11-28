@@ -13,8 +13,6 @@
     "rejected": "Kodlarda {{chars}} yok",
     "submit": "Odaya gir",
     "joining": "Odaya giriliyor…",
-    "oldCode": "Bu kod eski bir sürümden. Oda sahibinden yeni bir bağlantı iste.",
-    "oldLink": "Bu bağlantı artık çalışmıyor. Yeni bir bağlantı iste.",
     "keypad": "Kod klavyesi",
     "backspace": "Bir karakter sil"
   },
@@ -26,7 +24,6 @@
     "suspended": "Hesabın askıya alındı, bu yüzden şu an odalara giremezsin.",
     "roomsBusy": "Şu an yoğunluk var. Birkaç dakika sonra tekrar dene.",
     "tooManyRequests": "Çok fazla deneme. {{wait}} sonra tekrar dene.",
-    "oldCode": "Bu kod eski bir sürümden. Oda sahibinden yeni bir bağlantı iste.",
     "badRequest": "Bu bir oda kodu değil. Karakterleri kontrol et.",
     "network": "Sunucuya bağlantı yok. İnternetini kontrol edip tekrar dene.",
     "notAvailable": "Bu henüz kullanılamıyor.",
@@ -110,11 +107,26 @@
     "myRoomOpen": "Açık · içeride {{n}}",
     "myRoomTap": "Girmek için dokun"
   },
+  "tagline": {
+    "none": "Yok",
+    "everyoneWelcome": "Herkes hoş geldi",
+    "serious": "Ciddi oynuyoruz",
+    "forFun": "Sadece eğlencesine",
+    "beginners": "Yeni başlayanlar",
+    "fastOnly": "Sadece hızlı oyunlar",
+    "quiet": "Sohbet yok"
+  },
   "results": {
     "backToRoom": "Odaya dön",
     "closed": "Oda kapandı",
     "kicked": "Oda sahibi seni odadan çıkardı.",
     "myRoom": "Odama"
+  },
+  "a11y": {
+    "ready": "{{name}}: hazır",
+    "notReady": "{{name}}: hazır değil",
+    "locked": "Oda kilitlendi",
+    "unlocked": "Odanın kilidi açıldı"
   },
   "settings": {
     "bans": {
@@ -132,7 +144,9 @@
       "loading": "Engellenenler yükleniyor",
       "retry": "Tekrar dene",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Engellenenler"
+      "title": "Engellenenler",
+      "row": "Engellenenler · {{n}}",
+      "rowHint": "Bir süreliğine çıkarılanlar da dahil"
     },
     "left": {
       "ban": "Odadan engelle",
@@ -151,6 +165,33 @@
     },
     "lock": "Odayı kilitle",
     "lockClosed": "Oda açıkken kilitleyebilirsin",
+    "loading": "Oda ayarları yükleniyor",
+    "loadError": "Yüklenemedi.",
+    "retry": "Tekrar dene",
+    "tagline": {
+      "title": "Oda tarzı",
+      "sheetTitle": "Oda tarzı",
+      "failed": "Tarz kaydedilemedi. Tekrar dene."
+    },
+    "code": {
+      "title": "Oda kodu",
+      "rotate": "Kodu değiştir",
+      "left_one": "$t(rooms:settings.code.nextDays, {\"count\": {{days}} }) içinde {{count}} değişiklik hakkın kaldı",
+      "left_other": "$t(rooms:settings.code.nextDays, {\"count\": {{days}} }) içinde {{count}} değişiklik hakkın kaldı",
+      "nextDays_one": "önümüzdeki {{count}} gün",
+      "nextDays_other": "önümüzdeki {{count}} gün",
+      "nextIn_one": "{{count}} gün sonra yeniden değiştirebilirsin",
+      "nextIn_other": "{{count}} gün sonra yeniden değiştirebilirsin",
+      "confirm": {
+        "title": "Oda kodu değişsin mi?",
+        "body": "Eski kod ve bağlantı hemen çalışmaz olur. Şu an odada olanlar kalır ama yeni kodu almaz.",
+        "confirm": "Kodu değiştir",
+        "cancel": "İptal"
+      },
+      "done": "Kod değişti. Eski kod ve bağlantı artık çalışmıyor.",
+      "failed": "Kod değiştirilemedi. Tekrar dene.",
+      "cap": "Şimdilik kod değiştirme hakkın kalmadı."
+    },
     "lockHint": "Sen açana ya da oda kapanana kadar yeni kimse giremez",
     "subtitle": "{{name}} adlı oyuncunun odası",
     "title": "Oda ayarları"
@@ -231,6 +272,8 @@
       "title_other": "Oda kapansın mı? İçeride {{count}} oyuncu var."
     },
     "members": "Odada {{max}} kişiden {{n}}",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Oyun bitince geçerli olur",
       "ban": "Odadan engelle",
@@ -283,6 +326,10 @@
     "settings": "Oda ayarları",
     "share": "Bağlantıyı paylaş",
     "shareFailed": "Paylaşım açılamadı",
+    "plate": {
+      "codeRotated": "Kod değişti",
+      "codeRotatedA11y": "Oda kodu değişti. Yeni kodu oda sahibinden iste."
+    },
     "shareMessage": "Benimle Sudoku Fight oyna! Oda kodu: {{code}}\n{{link}}",
     "title": "{{name}} adlı oyuncunun odası"
   }

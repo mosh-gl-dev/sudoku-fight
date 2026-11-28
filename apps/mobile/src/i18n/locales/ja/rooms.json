@@ -12,8 +12,6 @@
     "rejected": "コードに{{chars}}は使われません",
     "submit": "ルームに入る",
     "joining": "ルームに入っています…",
-    "oldCode": "以前のバージョンのコードです。ルームのオーナーに新しいリンクをもらってください。",
-    "oldLink": "このリンクはもう使えません。新しいリンクをもらってください。",
     "keypad": "コード入力キー",
     "backspace": "1文字消す"
   },
@@ -25,7 +23,6 @@
     "suspended": "アカウントが停止中のため、今はルームに入れません。",
     "roomsBusy": "現在混み合っています。数分後にもう一度試してください。",
     "tooManyRequests": "試行回数が多すぎます。{{wait}}後にもう一度試してください。",
-    "oldCode": "以前のバージョンのコードです。ルームのオーナーに新しいリンクをもらってください。",
     "badRequest": "ルームコードではありません。文字を確認してください。",
     "network": "サーバーに接続できません。インターネットを確認してもう一度試してください。",
     "notAvailable": "まだ利用できません。",
@@ -106,11 +103,26 @@
     "myRoomOpen": "開いています · {{n}}人",
     "myRoomTap": "タップして入る"
   },
+  "tagline": {
+    "none": "なし",
+    "everyoneWelcome": "だれでも歓迎",
+    "serious": "真剣勝負",
+    "forFun": "楽しく遊ぼう",
+    "beginners": "初心者向け",
+    "fastOnly": "速い対戦のみ",
+    "quiet": "おしゃべりなし"
+  },
   "results": {
     "backToRoom": "ルームに戻る",
     "closed": "ルームは閉じました",
     "kicked": "ルームのオーナーにルームから退出させられました。",
     "myRoom": "マイルームへ"
+  },
+  "a11y": {
+    "ready": "{{name}}：準備完了",
+    "notReady": "{{name}}：準備中",
+    "locked": "ルームがロックされました",
+    "unlocked": "ルームのロックが解除されました"
   },
   "settings": {
     "bans": {
@@ -126,7 +138,9 @@
       "loading": "ブロック中の人を読み込み中",
       "retry": "再試行",
       "rowLabel": "{{name}}、{{state}}",
-      "title": "ブロック中"
+      "title": "ブロック中",
+      "row": "ブロック中 · {{n}}",
+      "rowHint": "一時的に退出させた人も含みます"
     },
     "left": {
       "ban": "ルームからブロック",
@@ -145,6 +159,30 @@
     },
     "lock": "ルームをロック",
     "lockClosed": "ルームが開いているときにロックできます",
+    "loading": "ルーム設定を読み込み中",
+    "loadError": "読み込めませんでした。",
+    "retry": "再試行",
+    "tagline": {
+      "title": "ルームのスタイル",
+      "sheetTitle": "ルームのスタイル",
+      "failed": "スタイルを保存できませんでした。もう一度お試しください。"
+    },
+    "code": {
+      "title": "ルームコード",
+      "rotate": "コードを変更",
+      "left_other": "$t(rooms:settings.code.nextDays, {\"count\": {{days}} })で残り{{count}}回変更できます",
+      "nextDays_other": "これから{{count}}日間",
+      "nextIn_other": "あと{{count}}日で再び変更できます",
+      "confirm": {
+        "title": "ルームコードを変更しますか？",
+        "body": "古いコードとリンクはすぐに使えなくなります。いまルームにいる人はそのまま残りますが、新しいコードは届きません。",
+        "confirm": "コードを変更",
+        "cancel": "キャンセル"
+      },
+      "done": "コードを変更しました。古いコードとリンクはもう使えません。",
+      "failed": "コードを変更できませんでした。もう一度お試しください。",
+      "cap": "いまはこれ以上コードを変更できません。"
+    },
     "lockHint": "開けるかルームが閉じるまで、新しい人は入れません",
     "subtitle": "{{name}}のルーム",
     "title": "ルーム設定"
@@ -221,6 +259,8 @@
       "title_other": "ルームを閉じますか？中に{{count}}人います。"
     },
     "members": "ルームに{{n}}/{{max}}人",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "ゲーム終了時に有効になります",
       "ban": "ルームからブロック",
@@ -270,6 +310,10 @@
     "settings": "ルーム設定",
     "share": "リンクを共有",
     "shareFailed": "共有を開けませんでした",
+    "plate": {
+      "codeRotated": "コードが変わりました",
+      "codeRotatedA11y": "ルームコードが変更されました。新しいコードはルームのオーナーに聞いてください。"
+    },
     "shareMessage": "一緒にSudoku Fightで遊ぼう！ルームコード：{{code}}\n{{link}}",
     "title": "{{name}}のルーム"
   }

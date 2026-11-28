@@ -58,6 +58,9 @@ import { type GameRoomLog, logRoomException } from './GameRoom';
  *   connection here stays open through the game. The game room reports GO, a player out, gameOver.
  * - A block between two members, a suspension, an account deletion and a server update reach it through the
  *   service; everyone out of the room gets `roomClosed` with the reason, then the connection closes.
+ * - A2: the owner's settings change outside it (the routes: "סגנון החדר", "החלף קוד"), and the admin's "סגור את
+ *   החדר"; the service calls `changed` (or `adminClose`), and every copy is built again with the room's code as it
+ *   is now and the tagline. A guest by the old code gets `codeRotated` and no code (view.ts).
  */
 
 export interface RoomLobbyDeps {
@@ -291,6 +294,9 @@ export abstract class RoomLobby extends Room {
       close: (reason) => {
         if (this.live !== null && !this.closed) this.apply(this.live.session.close(reason));
       },
+      adminClose: () => {
+        if (this.live !== null && !this.closed) this.apply(this.live.session.adminClose());
+      },
       game: (event) => this.onGameEvent(event),
     };
   }
@@ -463,9 +469,10 @@ export abstract class RoomLobby extends Room {
     for (const member of snap.members) {
       const client = this.clientOf.get(member.id);
       if (client === undefined || this.holds.has(client.sessionId)) continue;
+      // live.code is read on every send: a rotation (A2) shows at once.
       const state = roomStateFor(snap, member.id, {
         code: live.code,
-        back: this.deps.service.backFor(live, member.id, member.entry),
+        back: this.deps.service.backFor(live, member.id, member.entry, member.codeStale),
         serverTime: now,
       });
       if (state !== null) this.tell(client, state);

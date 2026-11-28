@@ -57,9 +57,9 @@ describe('M7 the six boxes', () => {
     expect(deleteKey(EMPTY_BOXES)).toBe(EMPTY_BOXES);
   });
 
-  it('what six boxes say: a code; six digits an old code; all letters no code at all', () => {
+  it('what six boxes say: a code; six digits or all letters no code at all (D167)', () => {
     expect(typedCodeOf(boxesOf('K7M4QX'))).toEqual({ kind: 'code', code: 'K7M4QX' });
-    expect(typedCodeOf(boxesOf('234567'))).toEqual({ kind: 'oldCode' });
+    expect(typedCodeOf(boxesOf('234567'))).toEqual({ kind: 'invalid' });
     expect(typedCodeOf(boxesOf('CDFGHJ'))).toEqual({ kind: 'invalid' });
     expect(typedCodeOf(boxesOf('K7M'))).toEqual({ kind: 'incomplete' });
   });
@@ -68,51 +68,46 @@ describe('M7 the six boxes', () => {
     expect(typedTextOf(EMPTY_BOXES, 'k7m')).toEqual({
       boxes: boxesOf('K7M'),
       rejected: false,
-      oldCode: false,
       missed: false,
     });
     expect(typedTextOf(boxesOf('K7M'), 'K7Ms')).toEqual({
       boxes: boxesOf('K7M5'),
       rejected: false,
-      oldCode: false,
       missed: false,
     });
     expect(typedTextOf(boxesOf('K7M'), 'K7MO')).toEqual({
       boxes: boxesOf('K7M'),
       rejected: true,
-      oldCode: false,
       missed: false,
     });
     expect(typedTextOf(EMPTY_BOXES, 'K7M4QXC')).toEqual({
       boxes: boxesOf('K7M4QX'),
       rejected: false,
-      oldCode: false,
       missed: false,
     });
   });
 
-  it('a paste into the field: a whole message reads its code; an old one says so', () => {
+  it('a paste into the field: a whole message reads its code; six digits are typed as they are (then no code)', () => {
     expect(typedTextOf(EMPTY_BOXES, 'בוא לחדר שלי! קוד החדר: ⁦K7M4QX⁩ https://x/r/K7M4QX').boxes).toEqual(
       boxesOf('K7M4QX'),
     );
-    expect(typedTextOf(EMPTY_BOXES, '123456')).toEqual({
-      boxes: EMPTY_BOXES,
+    expect(typedTextOf(EMPTY_BOXES, '234567')).toEqual({
+      boxes: boxesOf('234567'),
       rejected: false,
-      oldCode: true,
       missed: false,
     });
+    expect(typedCodeOf(typedTextOf(EMPTY_BOXES, '234567').boxes)).toEqual({ kind: 'invalid' });
     expect(typedTextOf(boxesOf('K7'), 'שלום לכולם')).toEqual({
       boxes: boxesOf('K7'),
       rejected: false,
-      oldCode: false,
       missed: true,
     });
   });
 
-  it('"הדבק": a code, a link, a message; an old code; nothing (no mapping of a word inside a message)', () => {
+  it('"הדבק": a code, a link, a message; six digits or nothing: none (no mapping of a word inside a message)', () => {
     expect(pasteOf('k7m 4qx')).toEqual({ kind: 'code', boxes: boxesOf('K7M4QX') });
     expect(pasteOf('https://sudokufight.app/r/C5D8G2')).toEqual({ kind: 'code', boxes: boxesOf('C5D8G2') });
-    expect(pasteOf('123456')).toEqual({ kind: 'oldCode' });
+    expect(pasteOf('123456')).toEqual({ kind: 'none' });
     expect(pasteOf('shhhhh brrrrr')).toEqual({ kind: 'none' });
     expect(pasteOf(null)).toEqual({ kind: 'none' });
   });
@@ -140,7 +135,6 @@ describe('M7 the words of a refusal (8.6), M13 isolated', () => {
       'kicked',
       'suspended',
       'roomsBusy',
-      'oldCode',
       'badRequest',
       'network',
       'notAvailable',

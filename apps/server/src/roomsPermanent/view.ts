@@ -12,7 +12,8 @@ import type { RoomSession, SessionSnapshot } from './session';
 
 /**
  * Each receiver's own copy of roomState (§16.4א) and who sees the code (§7.2) [R43] [S11]: the code goes to
- * the owner and to members who came in by code (a link, a `code` visit row); a member from the list never gets
+ * the owner and to members who came in by code (a link, a `code` visit row), unless the code was rotated since
+ * (A2, D158: `codeRotated` instead); a member from the list never gets
  * the field at all, not after a return, not after the room turned private. The owner's copy alone carries how
  * each guest came in (`via`), who goes at gameOver (`leaving`), the guests who left (`left`) and "אני לא משחק
  * הפעם" (`sitOut`).
@@ -71,7 +72,10 @@ export function roomStateFor(
     back: x.back,
     serverTime: x.serverTime,
   };
-  if (seesRoomCode(me.entry)) state.code = x.code;
+  // After "החלף קוד" (A2, D158): a guest in by the old code gets no code, and is told so.
+  if (seesRoomCode(me.entry) && !me.codeStale) state.code = x.code;
+  else if (me.entry === 'code' && me.codeStale) state.codeRotated = true;
+  if (s.tagline !== null) state.tagline = s.tagline;
   if (s.game !== null && s.phase !== 'waiting')
     state.game = { startsAt: s.game.startsAt, players: [...s.game.players] };
   if (isOwner) {

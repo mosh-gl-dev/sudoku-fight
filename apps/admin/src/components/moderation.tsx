@@ -8,7 +8,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 /**
  * The moderation actions (spec §3.5, §27.3: the admin site's only writes): close a report as resolved or
- * dismissed, reset a display name, suspend an account or lift its suspension. Each one is asked for in a
+ * dismissed, reset a display name, suspend an account or lift its suspension; and a room's (rooms spec §16.8, A2):
+ * close it ("סגור את החדר": now, or at the end of its game) or make it private. Each one is asked for in a
  * ConfirmDialog; when it is done the page says what happened (a polite status message) and reloads.
  */
 
@@ -25,6 +26,12 @@ export type ModerationAction =
       name: string | null;
       /** A stealth bot's persona: a name reset gives it a new invented name at once. */
       persona?: boolean;
+    }
+  | {
+      kind: 'roomClose' | 'roomPrivate';
+      roomId: string;
+      /** The owner's name. */
+      owner: string;
     };
 
 /** Refusals that mean the page shows something that has changed meanwhile: it reloads. */
@@ -71,6 +78,25 @@ async function perform(api: AdminApi, i18n: I18n, action: ModerationAction): Pro
           ? 'done.unsuspend'
           : 'done.unsuspendNoChange';
       return <Rich k={k} nodes={{ name: nameNode(i18n, action.name) }} />;
+    }
+    case 'roomClose': {
+      // A session still there: a game runs, and the room closes at its end.
+      const { live } = await api.closeRoom(action.roomId);
+      return (
+        <Rich
+          k={live === null ? 'done.roomClose' : 'done.roomCloseAtEnd'}
+          nodes={{ owner: nameNode(i18n, action.owner) }}
+        />
+      );
+    }
+    case 'roomPrivate': {
+      const { audit } = await api.makeRoomPrivate(action.roomId);
+      return (
+        <Rich
+          k={audit ? 'done.roomPrivate' : 'done.roomPrivateNoChange'}
+          nodes={{ owner: nameNode(i18n, action.owner) }}
+        />
+      );
     }
   }
 }
@@ -120,6 +146,20 @@ function question(
         title: <Rich k="confirm.unsuspend.title" nodes={{ name: nameNode(i18n, action.name) }} />,
         body: <p>{t('confirm.unsuspend.body')}</p>,
         confirm: t('confirm.unsuspend.confirm'),
+        danger: false,
+      };
+    case 'roomClose':
+      return {
+        title: <Rich k="confirm.roomClose.title" nodes={{ owner: nameNode(i18n, action.owner) }} />,
+        body: <p>{t('confirm.roomClose.body')}</p>,
+        confirm: t('confirm.roomClose.confirm'),
+        danger: true,
+      };
+    case 'roomPrivate':
+      return {
+        title: <Rich k="confirm.roomPrivate.title" nodes={{ owner: nameNode(i18n, action.owner) }} />,
+        body: <p>{t('confirm.roomPrivate.body')}</p>,
+        confirm: t('confirm.roomPrivate.confirm'),
         danger: false,
       };
   }
@@ -267,6 +307,46 @@ export function AccountActions({
           onAsk({ kind: user.suspended ? 'unsuspend' : 'suspend', userId: user.id, name: user.name })
         }
       />
+    </div>
+  );
+}
+
+/**
+ * A room's actions (rooms spec §16.8, A2): "סגור את החדר" while it is live (not once it is closing already), and
+ * "הפוך לפרטי" for a public room. Never its code.
+ */
+export function RoomActions({
+  room,
+  disabled,
+  onAsk,
+}: {
+  room: { roomId: string; owner: string; live: boolean; closing: boolean; visibility: 'private' | 'public' };
+  disabled: boolean;
+  onAsk: (action: ModerationAction) => void;
+}) {
+  const { t } = useI18n();
+  const canClose = room.live && !room.closing;
+  const canPrivate = room.visibility === 'public';
+  if (!canClose && !canPrivate) return null;
+  return (
+    <div className="actions">
+      {canClose && (
+        <ActionButton
+          label={t('action.roomClose')}
+          target={room.owner}
+          danger
+          disabled={disabled}
+          onClick={() => onAsk({ kind: 'roomClose', roomId: room.roomId, owner: room.owner })}
+        />
+      )}
+      {canPrivate && (
+        <ActionButton
+          label={t('action.roomPrivate')}
+          target={room.owner}
+          disabled={disabled}
+          onClick={() => onAsk({ kind: 'roomPrivate', roomId: room.roomId, owner: room.owner })}
+        />
+      )}
     </div>
   );
 }

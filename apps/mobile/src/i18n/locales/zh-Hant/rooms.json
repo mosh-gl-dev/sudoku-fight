@@ -12,8 +12,6 @@
     "rejected": "房間碼中沒有 {{chars}}",
     "submit": "進入房間",
     "joining": "正在進入房間…",
-    "oldCode": "這是舊版本的房間碼。請向房主要一個新連結。",
-    "oldLink": "這個連結已失效。請要一個新連結。",
     "keypad": "房間碼鍵盤",
     "backspace": "刪除一個字元"
   },
@@ -25,7 +23,6 @@
     "suspended": "你的帳號已被停用，現在無法進入房間。",
     "roomsBusy": "現在比較忙碌。請幾分鐘後再試。",
     "tooManyRequests": "嘗試次數過多。請在 {{wait}}後再試。",
-    "oldCode": "這是舊版本的房間碼。請向房主要一個新連結。",
     "badRequest": "這不是房間碼。請檢查字元。",
     "network": "無法連線到伺服器。請檢查網路後再試。",
     "notAvailable": "暫不可用。",
@@ -106,11 +103,26 @@
     "myRoomOpen": "開放中 · {{n}} 人在裡面",
     "myRoomTap": "點按進入"
   },
+  "tagline": {
+    "none": "無",
+    "everyoneWelcome": "歡迎所有人",
+    "serious": "認真對戰",
+    "forFun": "只為好玩",
+    "beginners": "新手友善",
+    "fastOnly": "只玩快速局",
+    "quiet": "安靜遊戲"
+  },
   "results": {
     "backToRoom": "回到房間",
     "closed": "房間已關閉",
     "kicked": "房主把你移出了房間。",
     "myRoom": "去我的房間"
+  },
+  "a11y": {
+    "ready": "{{name}}：已準備",
+    "notReady": "{{name}}：未準備",
+    "locked": "房間已鎖定",
+    "unlocked": "房間已解鎖"
   },
   "settings": {
     "bans": {
@@ -126,7 +138,9 @@
       "loading": "正在載入封鎖名單",
       "retry": "重試",
       "rowLabel": "{{name}}，{{state}}",
-      "title": "已封鎖"
+      "title": "已封鎖",
+      "row": "已封鎖 · {{n}}",
+      "rowHint": "也包括被暫時請出的人"
     },
     "left": {
       "ban": "封鎖出房間",
@@ -145,6 +159,30 @@
     },
     "lock": "鎖定房間",
     "lockClosed": "房間開放時才能鎖定",
+    "loading": "正在載入房間設定",
+    "loadError": "載入失敗。",
+    "retry": "重試",
+    "tagline": {
+      "title": "房間風格",
+      "sheetTitle": "房間風格",
+      "failed": "沒能儲存風格，請再試一次。"
+    },
+    "code": {
+      "title": "房間碼",
+      "rotate": "更換房間碼",
+      "left_other": "$t(rooms:settings.code.nextDays, {\"count\": {{days}} })內還可更換 {{count}} 次",
+      "nextDays_other": "未來 {{count}} 天",
+      "nextIn_other": "{{count}} 天後可以再次更換",
+      "confirm": {
+        "title": "要更換房間碼嗎？",
+        "body": "舊的房間碼和連結會立即失效。現在在房間裡的人會留下，但不會收到新的房間碼。",
+        "confirm": "更換房間碼",
+        "cancel": "取消"
+      },
+      "done": "房間碼已更換。舊的房間碼和連結已失效。",
+      "failed": "沒能更換房間碼，請再試一次。",
+      "cap": "目前已無法再更換房間碼。"
+    },
     "lockHint": "在你開放或房間關閉之前，新的人進不來",
     "subtitle": "{{name}} 的房間",
     "title": "房間設定"
@@ -221,6 +259,8 @@
       "title_other": "關閉房間？裡面有 {{count}} 名玩家。"
     },
     "members": "房間裡 {{n}}/{{max}} 人",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "遊戲結束時生效",
       "ban": "封鎖出房間",
@@ -270,6 +310,10 @@
     "settings": "房間設定",
     "share": "分享連結",
     "shareFailed": "無法開啟分享",
+    "plate": {
+      "codeRotated": "房間碼已更換",
+      "codeRotatedA11y": "房間碼已更換。請向房主索取新的房間碼。"
+    },
     "shareMessage": "來和我玩 Sudoku Fight！房間碼：{{code}}\n{{link}}",
     "title": "{{name}} 的房間"
   }

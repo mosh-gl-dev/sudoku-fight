@@ -8,12 +8,12 @@ import {
   MAX_EVENTS_PER_BATCH,
   ROOM_BAN_KINDS,
   ROOM_CLOSE_REASONS,
-  ROOM_CLOSED_TELEMETRY_EVENTS,
   ROOM_ENTER_RESULTS,
   ROOM_ENTER_VIAS,
   ROOM_EVENT_NAMES,
   ROOM_EVENTS_GENERATION,
   ROOM_KICK_FROM,
+  ROOM_TAGLINES,
   type RoomEventProps,
   TELEMETRY_EVENT_GENERATION,
   TELEMETRY_EVENT_NAMES,
@@ -121,11 +121,11 @@ describe('level events after 1.0.3 (additive: old apps still valid)', () => {
 });
 
 /**
- * Playing with friends (1.0.4, generation 3): the two events that stay (sharing a room's link, opening the app by
- * one), every value checked against the protocol's lists, an extra key let through. The four room events of 1.0.4
- * are closed by phase A1 (§18.1) [S29]: no names of this server, so an old app's are skipped, alone.
+ * The two link events (named in 1.0.4, generation 3, D168): sharing a room's link, opening the app by one, every
+ * value checked against the protocol's lists, an extra key let through. The 1.0.4 room's own four are gone (D167):
+ * names this server does not know, so they are skipped, alone, like any other.
  */
-describe('friends events (1.0.4, generation 3)', () => {
+describe('the link events (generation 3)', () => {
   const VALID: Pick<FriendsEventProps, 'friends_invite_share' | 'friends_link_open'> = {
     friends_invite_share: { by: 'guest' },
     friends_link_open: { signedIn: false },
@@ -148,15 +148,9 @@ describe('friends events (1.0.4, generation 3)', () => {
     });
   });
 
-  it('[S29] the four room events of 1.0.4 are closed: skipped as unknown names, the rest of the batch stored', () => {
-    expect(ROOM_CLOSED_TELEMETRY_EVENTS).toEqual([
-      'friends_room_open',
-      'friends_room_join',
-      'friends_room_start',
-      'friends_room_close',
-    ]);
-    for (const name of ROOM_CLOSED_TELEMETRY_EVENTS)
-      expect((TELEMETRY_EVENT_NAMES as readonly string[]).includes(name)).toBe(false);
+  it('the 1.0.4 room events are no names of this server: skipped as unknown, the rest of the batch stored', () => {
+    const gone = ['friends_room_open', 'friends_room_join', 'friends_room_start', 'friends_room_close'];
+    for (const name of gone) expect((TELEMETRY_EVENT_NAMES as readonly string[]).includes(name)).toBe(false);
     const old = [
       { gameType: 'fast', via: 'create' },
       { via: 'code', result: 'ok' },
@@ -164,7 +158,7 @@ describe('friends events (1.0.4, generation 3)', () => {
       { reason: 'left', players: 1, waitedSec: 0 },
     ].map((props, i) => ({
       id: randomUUID(),
-      name: ROOM_CLOSED_TELEMETRY_EVENTS[i],
+      name: gone[i],
       props,
       t: NOW - 60_000,
     }));
@@ -188,10 +182,10 @@ describe('friends events (1.0.4, generation 3)', () => {
 });
 
 /**
- * [S29] The permanent rooms' eleven events (phase A1, generation 4; rooms spec §18.1): every value checked against
+ * [S29][S42] The permanent rooms' thirteen events (phases A1 and A2, generation 4; rooms spec §18.1): every value checked against
  * the protocol's lists and ranges, an extra key let through, never a code, an id or a name among the props.
  */
-describe('room events (phase A1, generation 4) [S29]', () => {
+describe('room events (phases A1, A2; generation 4) [S29][S42]', () => {
   const VALID: RoomEventProps = {
     room_enter: { via: 'code', result: 'ok' },
     room_open: { visibility: 'private' },
@@ -204,6 +198,8 @@ describe('room events (phase A1, generation 4) [S29]', () => {
     room_ready: { on: true, waiting: false },
     rooms_visited: { shown: 3, open: 1 },
     rooms_visited_remove: {},
+    room_settings: { tagline: 'forFun' },
+    room_code_rotate: { left: 2 },
   };
   const roomEvent = (name: keyof RoomEventProps, props: TelemetryProps = {}) =>
     event(name, { ...(VALID[name] as unknown as TelemetryProps), ...props });
@@ -234,6 +230,9 @@ describe('room events (phase A1, generation 4) [S29]', () => {
       roomEvent('room_game_start', { players: 4, members: 4 }),
       roomEvent('rooms_visited', { shown: 20, open: 0 }),
       roomEvent('room_ready', { on: false, waiting: true }),
+      // [S42] A2: every tagline and none; the rotations left after one, 0 to 2.
+      ...[...ROOM_TAGLINES, 'none'].map((tagline) => roomEvent('room_settings', { tagline })),
+      ...[0, 1, 2].map((left) => roomEvent('room_code_rotate', { left })),
     ];
     for (let i = 0; i < events.length; i += MAX_EVENTS_PER_BATCH) {
       const part = events.slice(i, i + MAX_EVENTS_PER_BATCH);
@@ -267,6 +266,13 @@ describe('room events (phase A1, generation 4) [S29]', () => {
     ['a lock as text', roomEvent('room_lock', { on: 'yes' })],
     ['a lamp without waiting', event('room_ready', { on: true })],
     ['more rows than the list keeps', roomEvent('rooms_visited', { shown: 21 })],
+    // [S42] A2: never a code, a tagline that is none, a count past the cap.
+    ['a tagline that is none', roomEvent('room_settings', { tagline: 'party' })],
+    ['a code as the tagline', roomEvent('room_settings', { tagline: 'K7M4QX' })],
+    ['a missing tagline', event('room_settings', {})],
+    ['3 rotations left after one', roomEvent('room_code_rotate', { left: 3 })],
+    ['a negative count', roomEvent('room_code_rotate', { left: -1 })],
+    ['a code as the count', roomEvent('room_code_rotate', { left: 'K7M4QX' })],
   ];
 
   it.each(bad)('%s: refused, saying which prop', (_name, e) => {
@@ -283,7 +289,7 @@ describe('app_update_required (1.2.0, generation 4)', () => {
   const shown = (props: TelemetryProps = { shown: true, min: '1.3.0' }) =>
     event('app_update_required', props);
 
-  it('is a generation-4 name (with the eleven of the rooms), and with valid props is taken as sent', () => {
+  it('is a generation-4 name (with the thirteen of the rooms), and with valid props is taken as sent', () => {
     expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 4)).toEqual([
       'app_update_required',
       ...ROOM_EVENT_NAMES,

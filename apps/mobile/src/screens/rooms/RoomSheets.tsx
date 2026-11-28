@@ -1,4 +1,5 @@
 import { GAME_TYPES, type GameType } from '@sudoku-fight/engine';
+import type { RoomTagline } from '@sudoku-fight/protocol';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -8,12 +9,13 @@ import { Avatar } from '../../components/player/Avatar';
 import { Sheet } from '../../components/ui/Sheet';
 import { Text } from '../../components/ui/Text';
 import { ROOMS_UI } from '../../config/rooms';
-import { color, radius, size, space, text } from '../../theme';
+import { color, radius, size, space, text, tokens } from '../../theme';
 import { Choice, SwitchRow } from '../home/SettingControls';
+import { TAGLINE_CHOICES, taglineLabelOf } from './settingsModel';
 import type { PlayerAction, PlayerSheetModel } from './tableModel';
 
 /**
- * The table's two sheets (17.5): the player's [R63, R73] (rows of 52 in groups, mine / the owner's / safety,
+ * The table's two sheets (17.5) and the settings' tagline sheet (A2): the player's [R63, R73] (rows of 52 in groups, mine / the owner's / safety,
  * each with its line; no gold), and the game's (the owner's tap on the card: fast, normal or hard, and "אני לא
  * משחק הפעם").
  */
@@ -138,7 +140,60 @@ export function GameSheet({ visible, gameType, sitOut, onGameType, onSitOut, onC
   );
 }
 
+export interface TaglineSheetProps {
+  visible: boolean;
+  /** The tagline now (null: none). */
+  value: RoomTagline | null;
+  /** A row picked (the sheet closes; the screen saves it). */
+  onPick: (tagline: RoomTagline | null) => void;
+  onClose: () => void;
+}
+
+/** "סגנון החדר" (A2, R4; D160): seven radio rows, none first, the current one marked. */
+export function TaglineSheet({ visible, value, onPick, onClose }: TaglineSheetProps) {
+  const { t } = useTranslation('rooms');
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title={t('settings.tagline.sheetTitle')}
+      testID="tagline-sheet"
+    >
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t('settings.tagline.sheetTitle')}
+        style={styles.taglines}
+      >
+        {TAGLINE_CHOICES.map((choice) => {
+          const checked = choice === value;
+          const label = taglineLabelOf(t, choice);
+          return (
+            <Pressable
+              key={choice ?? 'none'}
+              accessibilityRole="radio"
+              accessibilityLabel={label}
+              accessibilityState={{ checked }}
+              onPress={() => onPick(choice)}
+              style={({ pressed }) => [styles.taglineRow, pressed && styles.pressed]}
+              testID={`tagline-sheet-${choice ?? 'none'}`}
+            >
+              <View style={[styles.radio, checked && styles.radioChecked]}>
+                {checked ? <View style={styles.radioDot} /> : null}
+              </View>
+              <Text style={[styles.rowTitle, styles.taglineText]} numberOfLines={2}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Sheet>
+  );
+}
+
 const ROW = ROOMS_UI.table.sheetRowHeight;
+const RADIO = space[9];
+const DOT = space[5];
 
 const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
@@ -172,5 +227,26 @@ const styles = StyleSheet.create({
   rowHint: { ...text('micro'), color: color.textMuted },
   danger: { color: color.danger },
   gameBody: { gap: space[8], paddingBottom: space[4] },
+  taglines: { paddingBottom: space[4] },
+  taglineRow: {
+    minHeight: ROW,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[6],
+    borderRadius: radius.md,
+    paddingHorizontal: space[2],
+  },
+  taglineText: { flex: 1 },
+  radio: {
+    width: RADIO,
+    height: RADIO,
+    borderRadius: radius.pill,
+    borderWidth: tokens.border.focus,
+    borderColor: color.textMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioChecked: { borderColor: color.accent },
+  radioDot: { width: DOT, height: DOT, borderRadius: radius.pill, backgroundColor: color.accent },
   gameNote: { ...text('caption'), color: color.textMuted },
 });

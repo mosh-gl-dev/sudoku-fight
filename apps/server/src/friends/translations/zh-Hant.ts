@@ -34,7 +34,4 @@ export const ROOM_PAGE_TEXTS_ZH_HANT: PageTexts = {
   badHeading: '這個連結不完整',
   badText:
     '這個連結中沒有有效的房間代碼。請向傳送連結的好友索取房間代碼（6個字元），然後在應用程式中：{path}。',
-  oldTitle: '舊連結 · Sudoku Fight',
-  oldHeading: '此連結來自舊版本',
-  oldText: '此連結來自遊戲的舊版本。請索取新的連結。',
 };

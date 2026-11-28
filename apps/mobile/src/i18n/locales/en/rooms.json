@@ -15,8 +15,6 @@
     "rejected": "Codes have none of {{chars}}",
     "submit": "Enter the room",
     "joining": "Entering the room…",
-    "oldCode": "This code is from an older version. Ask the room's owner for a new link.",
-    "oldLink": "This link no longer works. Ask for a new link.",
     "keypad": "Code keypad",
     "backspace": "Delete a character"
   },
@@ -28,7 +26,6 @@
     "suspended": "Your account is suspended, so you can't enter rooms right now.",
     "roomsBusy": "It's busy right now. Try again in a few minutes.",
     "tooManyRequests": "Too many tries. Try again in {{wait}}.",
-    "oldCode": "This code is from an older version. Ask the room's owner for a new link.",
     "badRequest": "That isn't a room code. Check the characters.",
     "network": "No connection to the server. Check your internet and try again.",
     "notAvailable": "This isn't available yet.",
@@ -118,9 +115,20 @@
     "myRoomOpen": "Open · {{n}} inside",
     "myRoomTap": "Tap to go in"
   },
+  "tagline": {
+    "none": "None",
+    "everyoneWelcome": "Everyone welcome",
+    "serious": "Playing for real",
+    "forFun": "Just for fun",
+    "beginners": "Beginners",
+    "fastOnly": "Fast games only",
+    "quiet": "No chatter"
+  },
   "table": {
     "title": "{{name}}'s room",
     "members": "{{n}} of {{max}} in the room",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "leave": "Leave",
     "settings": "Room settings",
     "badge": {
@@ -137,6 +145,10 @@
     "share": "Share link",
     "shareMessage": "Come play Sudoku Fight with me! Room code: {{code}}\n{{link}}",
     "shareFailed": "We couldn't open sharing",
+    "plate": {
+      "codeRotated": "Code changed",
+      "codeRotatedA11y": "The room's code was changed. Ask the owner for the new code."
+    },
     "banner": {
       "lost": "Connection lost. Reconnecting…",
       "serverUpdating": "The server is updating. Taking you back to the room…",
@@ -269,8 +281,43 @@
     "lock": "Lock the room",
     "lockHint": "No one new gets in until you unlock it or the room closes",
     "lockClosed": "You can lock it while the room is open",
+    "loading": "Loading the room settings",
+    "loadError": "We couldn't load it.",
+    "retry": "Try again",
+    "tagline": {
+      "title": "Room style",
+      "sheetTitle": "Room style",
+      "failed": "We couldn't save the style. Try again."
+    },
+    "code": {
+      "title": "Room code",
+      "rotate": "Change code",
+      "left_one": "{{count}} change left in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_two": "{{count}} changes left in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_many": "{{count}} changes left in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "{{count}} changes left in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "the next {{count}} day",
+      "nextDays_two": "the next {{count}} days",
+      "nextDays_many": "the next {{count}} days",
+      "nextDays_other": "the next {{count}} days",
+      "nextIn_one": "You can change it again in {{count}} day",
+      "nextIn_two": "You can change it again in {{count}} days",
+      "nextIn_many": "You can change it again in {{count}} days",
+      "nextIn_other": "You can change it again in {{count}} days",
+      "confirm": {
+        "title": "Change the room code?",
+        "body": "The old code and link stop working at once. Anyone in the room now stays, but won't get the new code.",
+        "confirm": "Change code",
+        "cancel": "Cancel"
+      },
+      "done": "Code changed. The old code and link no longer work.",
+      "failed": "We couldn't change the code. Try again.",
+      "cap": "No code changes left for now."
+    },
     "bans": {
       "title": "Banned",
+      "row": "Banned · {{n}}",
+      "rowHint": "Including players removed for a while",
       "count": "{{n}} of {{max}}",
       "explain": "Anyone who came into your room with the code can come back in one tap while it's open. A room ban stops that.",
       "empty": "You haven't banned anyone from the room",
@@ -311,5 +358,11 @@
     "closed": "The room closed",
     "kicked": "The room's owner removed you from the room.",
     "myRoom": "To my room"
+  },
+  "a11y": {
+    "ready": "{{name}}: ready",
+    "notReady": "{{name}}: not ready",
+    "locked": "The room is locked",
+    "unlocked": "The room is unlocked"
   }
 }

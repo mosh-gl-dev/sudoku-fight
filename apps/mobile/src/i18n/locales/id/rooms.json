@@ -12,8 +12,6 @@
     "rejected": "Kode tidak memakai {{chars}}",
     "submit": "Masuk ruang",
     "joining": "Masuk ke ruang…",
-    "oldCode": "Kode ini dari versi lama. Minta tautan baru ke pemilik ruang.",
-    "oldLink": "Tautan ini sudah tidak berlaku. Minta tautan baru.",
     "keypad": "Papan kode",
     "backspace": "Hapus karakter"
   },
@@ -25,7 +23,6 @@
     "suspended": "Akunmu ditangguhkan, jadi kamu tidak bisa masuk ruang sekarang.",
     "roomsBusy": "Sedang ramai. Coba lagi beberapa menit lagi.",
     "tooManyRequests": "Terlalu banyak percobaan. Coba lagi dalam {{wait}}.",
-    "oldCode": "Kode ini dari versi lama. Minta tautan baru ke pemilik ruang.",
     "badRequest": "Itu bukan kode ruang. Periksa karakternya.",
     "network": "Tidak ada koneksi ke server. Periksa internetmu lalu coba lagi.",
     "notAvailable": "Ini belum tersedia.",
@@ -106,11 +103,26 @@
     "myRoomOpen": "Terbuka · {{n}} di dalam",
     "myRoomTap": "Ketuk untuk masuk"
   },
+  "tagline": {
+    "none": "Tidak ada",
+    "everyoneWelcome": "Semua boleh masuk",
+    "serious": "Main serius",
+    "forFun": "Sekadar seru-seruan",
+    "beginners": "Pemula",
+    "fastOnly": "Hanya permainan cepat",
+    "quiet": "Tanpa obrolan"
+  },
   "results": {
     "backToRoom": "Kembali ke ruang",
     "closed": "Ruang ditutup",
     "kicked": "Pemilik ruang mengeluarkanmu dari ruang.",
     "myRoom": "Ke ruangku"
+  },
+  "a11y": {
+    "ready": "{{name}}: siap",
+    "notReady": "{{name}}: belum siap",
+    "locked": "Ruang terkunci",
+    "unlocked": "Ruang terbuka"
   },
   "settings": {
     "bans": {
@@ -126,7 +138,9 @@
       "loading": "Memuat yang diblokir",
       "retry": "Coba lagi",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Diblokir"
+      "title": "Diblokir",
+      "row": "Diblokir · {{n}}",
+      "rowHint": "Termasuk yang dikeluarkan untuk sementara"
     },
     "left": {
       "ban": "Blokir dari ruang",
@@ -145,6 +159,30 @@
     },
     "lock": "Kunci ruang",
     "lockClosed": "Bisa dikunci saat ruang terbuka",
+    "loading": "Memuat pengaturan ruang",
+    "loadError": "Gagal memuat.",
+    "retry": "Coba lagi",
+    "tagline": {
+      "title": "Gaya ruang",
+      "sheetTitle": "Gaya ruang",
+      "failed": "Gagal menyimpan gaya. Coba lagi."
+    },
+    "code": {
+      "title": "Kode ruang",
+      "rotate": "Ganti kode",
+      "left_other": "Sisa {{count}} kali ganti dalam $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_other": "{{count}} hari ke depan",
+      "nextIn_other": "Bisa diganti lagi dalam {{count}} hari",
+      "confirm": {
+        "title": "Ganti kode ruang?",
+        "body": "Kode dan tautan lama langsung tidak berlaku. Yang ada di ruang sekarang tetap di dalam, tapi tidak mendapat kode baru.",
+        "confirm": "Ganti kode",
+        "cancel": "Batal"
+      },
+      "done": "Kode diganti. Kode dan tautan lama sudah tidak berlaku.",
+      "failed": "Gagal mengganti kode. Coba lagi.",
+      "cap": "Untuk sekarang jatah ganti kode sudah habis."
+    },
     "lockHint": "Tak ada yang baru masuk sampai kamu buka atau ruang ditutup",
     "subtitle": "Ruang {{name}}",
     "title": "Pengaturan ruang"
@@ -221,6 +259,8 @@
       "title_other": "Tutup ruang? Ada {{count}} pemain di dalam."
     },
     "members": "{{n}} dari {{max}} di ruang",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Berlaku saat permainan selesai",
       "ban": "Blokir dari ruang",
@@ -270,6 +310,10 @@
     "settings": "Pengaturan ruang",
     "share": "Bagikan tautan",
     "shareFailed": "Gagal membuka berbagi",
+    "plate": {
+      "codeRotated": "Kode diganti",
+      "codeRotatedA11y": "Kode ruang sudah diganti. Minta kode baru ke pemilik ruang."
+    },
     "shareMessage": "Ayo main Sudoku Fight bareng! Kode ruang: {{code}}\n{{link}}",
     "title": "Ruang {{name}}"
   }

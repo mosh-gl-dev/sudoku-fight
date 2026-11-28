@@ -49,7 +49,7 @@ describe('music model: routes', () => {
       '/achievements',
       '/edit-profile',
       '/player/[id]',
-      '/friends/room',
+      '/room',
       '/friends/join',
       '/levels',
       '/replay/[id]',

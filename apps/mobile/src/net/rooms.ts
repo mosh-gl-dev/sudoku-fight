@@ -13,6 +13,7 @@ import {
   type RoomBan,
   type RoomCodeJoinRequest,
   type RoomEnterMineRequest,
+  type RoomPatchMineRequest,
   ROOMS_PATHS,
   type RoomsProblem,
   type RoomsResult,
@@ -60,9 +61,13 @@ export interface RoomsHttp {
   liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
   visited(): Promise<RoomsResult<VisitedRoom[]>>;
   removeVisited(roomId: string): Promise<RoomsResult<void>>;
+  /** PATCH /v1/rooms/mine (A2): the tagline. */
+  patchMine(body: RoomPatchMineRequest): Promise<RoomsResult<MyRoom>>;
+  /** POST /v1/rooms/mine/code (A2): "החלף קוד". A cap answer keeps `cap` and `retryAfterSec`. */
+  rotateCode(): Promise<RoomsResult<MyRoom>>;
 }
 
-type Method = 'GET' | 'POST' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 const fail = (problem: RoomsProblem): { ok: false; problem: RoomsProblem } => ({ ok: false, problem });
 const problemOf = (code: RoomsProblem['code']) => fail({ code });
@@ -140,6 +145,8 @@ export function createRoomsHttp(deps: RoomsHttpDeps): RoomsHttp {
   const none = (result: RoomsResult<unknown>): RoomsResult<void> =>
     result.ok ? { ok: true, value: undefined } : result;
   const ticket = as(readRoomTicket);
+  /** A MyRoomResponse whose room is there (PATCH and POST answer one only for a room that exists). */
+  const myRoom = as((v): MyRoom | null => readMyRoom(v)?.room ?? null);
 
   return {
     enterMine: (body) => call('POST', ROOMS_PATHS.mineEnter, body).then(ticket),
@@ -160,6 +167,8 @@ export function createRoomsHttp(deps: RoomsHttpDeps): RoomsHttp {
         .then(as(readVisitedRooms))
         .then(mapOk((r) => r.rooms)),
     removeVisited: (roomId) => call('DELETE', visitedRoomPath(roomId)).then(none),
+    patchMine: (body) => call('PATCH', ROOMS_PATHS.mine, body).then(myRoom),
+    rotateCode: () => call('POST', ROOMS_PATHS.mineCode).then(myRoom),
   };
 }
 

@@ -275,6 +275,34 @@ describe("S13 back: the held seat first, then an earlier session's ticket, then 
     expect(back({ ...t, place: null })).toEqual(enters('ticket', 'code'));
   });
 
+  it('S37 a code guest back after a server update with a ticket of an older code generation: in, without the code', () => {
+    const s = session({ sessionId: 's2', freeSeats: 0, freeSeatsForTicket: 1 });
+    const restarted = { session: s, restartedFrom: 's1', codeGen: 5000 };
+    const stale = { ...enters('ticket', 'code'), codeStale: true };
+    expect(back({ ...restarted, ticket: { sessionId: 's1', via: 'code', codeGen: 0 } })).toEqual(stale);
+    expect(back({ ...restarted, ticket: { sessionId: 's1', via: 'code', codeGen: 4000 } })).toEqual(stale);
+    // The current generation: in with the code.
+    expect(back({ ...restarted, ticket: { sessionId: 's1', via: 'code', codeGen: 5000 } })).toEqual(
+      enters('ticket', 'code'),
+    );
+    // Never rotated (0 = 0, or a ticket without one): with the code.
+    expect(back({ ...restarted, codeGen: 0, ticket: { sessionId: 's1', via: 'code' } })).toEqual(
+      enters('ticket', 'code'),
+    );
+    // A list guest and the owner have no code to lose.
+    expect(back({ ...restarted, ticket: { sessionId: 's1', via: 'list', codeGen: 0 } })).toEqual(
+      enters('ticket', 'list'),
+    );
+    expect(
+      back({ ...restarted, isOwner: true, ticket: { sessionId: 's1', via: 'owner', codeGen: 0 } }),
+    ).toEqual(notOpen(false));
+    // A held seat keeps the session's own flag: the decision says nothing of it.
+    const held = session({ holdsSeat: true, heldVia: 'code' });
+    expect(
+      back({ session: held, codeGen: 5000, ticket: { sessionId: 's1', via: 'code', codeGen: 0 } }),
+    ).toEqual(enters('held', 'code'));
+  });
+
   it('taken out while away, in this session: kicked; after the session closed: notOpen', () => {
     expect(back({ session: session({ kickedWhileAway: true }) })).toEqual({
       ok: false,

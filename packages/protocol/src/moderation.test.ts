@@ -92,6 +92,9 @@ describe('the moderation contract', () => {
       // The stealth bot's switch (stealth-bot.md §8).
       'stealthSwitch',
       'minAppVersion',
+      // The rooms' admin actions (A2).
+      'roomClose',
+      'roomPrivate',
     ]);
     expect(ADMIN_ACTION_ERRORS).toEqual([
       'notOpen',

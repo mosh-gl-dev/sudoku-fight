@@ -14,8 +14,6 @@
     "rejected": "Códigos não têm {{chars}}",
     "submit": "Entrar na sala",
     "joining": "Entrando na sala…",
-    "oldCode": "Este código é de uma versão anterior. Peça ao dono da sala um link novo.",
-    "oldLink": "Este link não funciona mais. Peça um link novo.",
     "keypad": "Teclado do código",
     "backspace": "Apagar um caractere"
   },
@@ -27,7 +25,6 @@
     "suspended": "Sua conta está suspensa, então você não pode entrar em salas agora.",
     "roomsBusy": "Está movimentado agora. Tente de novo em alguns minutos.",
     "tooManyRequests": "Tentativas demais. Tente de novo em {{wait}}.",
-    "oldCode": "Este código é de uma versão anterior. Peça ao dono da sala um link novo.",
     "badRequest": "Isso não é um código de sala. Confira os caracteres.",
     "network": "Sem conexão com o servidor. Confira sua internet e tente de novo.",
     "notAvailable": "Isso ainda não está disponível.",
@@ -114,11 +111,26 @@
     "myRoomOpen": "Aberta · {{n}} dentro",
     "myRoomTap": "Toque para entrar"
   },
+  "tagline": {
+    "none": "Nenhum",
+    "everyoneWelcome": "Todos são bem-vindos",
+    "serious": "Jogo a sério",
+    "forFun": "Só por diversão",
+    "beginners": "Iniciantes",
+    "fastOnly": "Só partidas rápidas",
+    "quiet": "Sem conversa"
+  },
   "results": {
     "backToRoom": "Voltar à sala",
     "closed": "A sala fechou",
     "kicked": "O dono da sala tirou você da sala.",
     "myRoom": "Para minha sala"
+  },
+  "a11y": {
+    "ready": "{{name}}: pronto",
+    "notReady": "{{name}}: não pronto",
+    "locked": "A sala está trancada",
+    "unlocked": "A sala está aberta"
   },
   "settings": {
     "bans": {
@@ -138,7 +150,9 @@
       "loading": "Carregando os bloqueados",
       "retry": "Tentar de novo",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Bloqueados"
+      "title": "Bloqueados",
+      "row": "Bloqueados · {{n}}",
+      "rowHint": "Inclui quem foi removido por um tempo"
     },
     "left": {
       "ban": "Bloquear da sala",
@@ -157,6 +171,36 @@
     },
     "lock": "Trancar a sala",
     "lockClosed": "Dá para trancar com a sala aberta",
+    "loading": "Carregando os ajustes da sala",
+    "loadError": "Não deu para carregar.",
+    "retry": "Tentar de novo",
+    "tagline": {
+      "title": "Estilo da sala",
+      "sheetTitle": "Estilo da sala",
+      "failed": "Não deu para salvar o estilo. Tente de novo."
+    },
+    "code": {
+      "title": "Código da sala",
+      "rotate": "Trocar código",
+      "left_one": "Resta {{count}} troca nos $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_many": "Restam {{count}} trocas nos $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "Restam {{count}} trocas nos $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "próximo {{count}} dia",
+      "nextDays_many": "próximos {{count}} dias",
+      "nextDays_other": "próximos {{count}} dias",
+      "nextIn_one": "Você poderá trocar de novo em {{count}} dia",
+      "nextIn_many": "Você poderá trocar de novo em {{count}} dias",
+      "nextIn_other": "Você poderá trocar de novo em {{count}} dias",
+      "confirm": {
+        "title": "Trocar o código da sala?",
+        "body": "O código e o link antigos param de funcionar na hora. Quem está na sala agora continua nela, mas não recebe o código novo.",
+        "confirm": "Trocar código",
+        "cancel": "Cancelar"
+      },
+      "done": "Código trocado. O código e o link antigos não funcionam mais.",
+      "failed": "Não deu para trocar o código. Tente de novo.",
+      "cap": "Por enquanto não há mais trocas de código."
+    },
     "lockHint": "Ninguém novo entra até você destrancar ou a sala fechar",
     "subtitle": "Sala de {{name}}",
     "title": "Ajustes da sala"
@@ -241,6 +285,8 @@
       "title_other": "Fechar a sala? Tem {{count}} jogadores dentro."
     },
     "members": "{{n}} de {{max}} na sala",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Vale no fim da partida",
       "ban": "Bloquear da sala",
@@ -296,6 +342,10 @@
     "settings": "Ajustes da sala",
     "share": "Compartilhar link",
     "shareFailed": "Não deu para abrir o compartilhamento",
+    "plate": {
+      "codeRotated": "Código trocado",
+      "codeRotatedA11y": "O código da sala foi trocado. Peça o novo código ao dono da sala."
+    },
     "shareMessage": "Vem jogar Sudoku Fight comigo! Código da sala: {{code}}\n{{link}}",
     "title": "Sala de {{name}}"
   }

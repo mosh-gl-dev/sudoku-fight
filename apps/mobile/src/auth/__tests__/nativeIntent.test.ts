@@ -76,20 +76,14 @@ describe('a room link at the start', () => {
   });
 });
 
-describe('M11: a link of before the permanent room (six digits, rooms spec 3.5)', () => {
-  it('"הצטרף עם קוד" with its own line, no invite kept, no call; while running too', () => {
-    expect(redirectSystemPath({ path: `https://${STAGING}/r/123456`, initial: true })).toBe(
-      '/friends/join?old=1',
-    );
-    // While the app runs, each with its own `n`: a "הצטרף עם קוד" already shown starts over with the line.
-    const first = redirectSystemPath({ path: 'sudokufight://room/654321', initial: false });
-    const second = redirectSystemPath({ path: `https://${STAGING}/r/123456`, initial: false });
-    expect(first).toMatch(/^\/friends\/join\?old=1&n=\d+$/);
-    expect(second).toMatch(/^\/friends\/join\?old=1&n=\d+$/);
-    expect(second).not.toBe(first);
+describe('M11′: six digits (a 1.0.4 link) are a bad link like any other (D167)', () => {
+  it('Home and "הקישור לא תקין" at a start; while running, it stays where it is; no invite kept, no call', () => {
+    expect(redirectSystemPath({ path: `https://${STAGING}/r/123456`, initial: true })).toBe('/');
+    expect(redirectSystemPath({ path: 'sudokufight://room/654321', initial: false })).toBeNull();
+    expect(toasts()).toEqual(['הקישור לא תקין', 'הקישור לא תקין']);
     expect(pendingInviteCode()).toBeNull();
     expect(usePendingInvite.getState().arrival).toBeNull();
-    expect(toasts()).toEqual([]);
+    expect(linkOpens()).toEqual([]);
   });
 });
 

@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import ResultsRoute from '../../../../app/results/[id]';
-import { MY_ROOM_ROUTE } from '../../../config/rooms';
+import { roomViewOf } from '@sudoku-fight/protocol';
+
+import { MY_ROOM_ROUTE, ROOM_TABLE_ROUTE } from '../../../config/rooms';
 import { useGameStore } from '../../../game/gameStore';
 import i18n from '../../../i18n';
+import { FakeRoomsServer, fakeRoomHost, ROOM_ID, roomStateOf } from '../../../net/testing/fakeRooms';
 import { elapse } from '../../../net/testing/fakeServer';
-import { useRoomStore } from '../../../state/roomStore';
+import { setRoomStoreHost, useRoomStore } from '../../../state/roomStore';
 import { useSettings } from '../../../state/settings';
 import { liveOnlineSession, OPP } from '../../game/testing/online';
 import { loadOnlineResults } from '../resultsModel';
@@ -185,5 +188,33 @@ describe('/results/[id] after an online game', () => {
     expect(noteAtReplace).toEqual([true]);
     expect(useRoomStore.getState().closed).toMatchObject({ seq: 7 });
     await act(async () => useRoomStore.getState().reset());
+  });
+
+  it('a room’s game, the room still on: "חזרה לחדר" sends room_game_back with the seconds since the results opened, and goes to the table', async () => {
+    const track = jest.fn();
+    setRoomStoreHost(() => fakeRoomHost(new FakeRoomsServer(), { track }).host);
+    const at = jest.spyOn(Date, 'now');
+    try {
+      const game = await wonByAbandonment();
+      Object.defineProperty(game.session, 'roomId', { value: ROOM_ID, configurable: true });
+      useGameStore.setState({ online: game.session, session: null });
+      useRoomStore.setState({ view: roomViewOf(roomStateOf(), 1_000_000) });
+      useLocalSearchParams.mockReturnValue({ id: 'online-1' });
+      // The results open as the game ends; "חזרה לחדר" 12.4 s later.
+      at.mockReturnValue(5_000_000);
+      await render(<ResultsRoute />);
+      await settle();
+      at.mockReturnValue(5_012_400);
+      await fireEvent.press(screen.getByTestId('results-back-to-room'));
+      await settle();
+      expect(track.mock.calls.filter(([name]) => name === 'room_game_back')).toEqual([
+        ['room_game_back', { sec: 12 }],
+      ]);
+      expect(router.replace).toHaveBeenCalledWith(ROOM_TABLE_ROUTE);
+    } finally {
+      at.mockRestore();
+      setRoomStoreHost(null);
+      await act(async () => useRoomStore.getState().reset());
+    }
   });
 });

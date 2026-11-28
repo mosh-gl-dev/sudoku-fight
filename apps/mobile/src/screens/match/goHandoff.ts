@@ -1,7 +1,7 @@
 import type { PlayerId } from '@sudoku-fight/engine';
 import type { NativeStackNavigationOptions } from 'expo-router';
 
-import type { FriendsLobby } from '../friends/friendsModel';
+import type { GoLobby } from '../rooms/goModel';
 import type { MatchScreenModel } from './matchModel';
 
 /**
@@ -12,7 +12,7 @@ import type { MatchScreenModel } from './matchModel';
 export type CountdownModel = Extract<MatchScreenModel, { kind: 'countdown' }>;
 
 /**
- * A friends room's GO! (app/friends/room.tsx), handed over the moment GO! shows (or the game came, if sooner), not
+ * A room's GO! (app/room/index.tsx; the kind keeps the 1.0.4 friends room's name, D168), handed over the moment GO! shows (or the game came, if sooner), not
  * after a hold (QA go-hold-joiner, loop 13: GO! held 250 ms on the room before the game screen even began its ~0.6 s
  * mount, so GO! → board was 1.1–1.34 s; loop 16: not after the game's arrival either, 17–189 ms after GO!): the
  * players, and when GO! was first shown (phone time, systemClock). The game mounts under it the moment it is here
@@ -20,18 +20,18 @@ export type CountdownModel = Extract<MatchScreenModel, { kind: 'countdown' }>;
  */
 export interface FriendsGo {
   kind: 'friendsGo';
-  lobby: FriendsLobby;
+  lobby: GoLobby;
   myId: PlayerId | null;
   shownAt: number;
 }
 
-/** GO! as a screen handed it over: a ranked match's count, or a friends room's. */
+/** GO! as a screen handed it over: a ranked match's count, or a room's. */
 export type HandedGo = CountdownModel | FriendsGo;
 
-/** What the match screen (or the friends room) handed over as it opened the game: GO! as it was drawn. */
+/** What the match screen (or the room) handed over as it opened the game: GO! as it was drawn. */
 let handed: HandedGo | null = null;
 
-/** The match screen or the friends room, as it opens the game: what to keep on screen; null, nothing. */
+/** The match screen or the room, as it opens the game: what to keep on screen; null, nothing. */
 export function handGoCover(model: HandedGo | null): void {
   handed = model;
 }

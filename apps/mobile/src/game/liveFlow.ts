@@ -11,21 +11,19 @@ import type { MatchPhase } from '../net/matchmaking';
  * and a start from Home never leaves a live online game behind (screens/home/startGame.ts): a "Play" there
  * used to leave its room on purpose, which the server ends as abandonment (a loss).
  *
- * - An online game (ranked or with friends) not over and not closed: a friends room before its start is its
- *   lobby (its 3… 2… 1… too); a ranked match before its board is the match screen (its VS, 3… 2… 1…); anything else is the game.
+ * - An online game (ranked or a room's) not over and not closed: a ranked match before its board is the match
+ *   screen (its VS, 3… 2… 1…); anything else is the game (a room's game has no lobby of its own: the room's
+ *   table stays in the room store).
  * - A ranked search still going (not failed or called off): the match screen.
  * - A practice not over: the game.
  */
-export type LiveFlowPath = '/game' | '/match' | '/friends/room';
+export type LiveFlowPath = '/game' | '/match';
 
 /** The parts of the game store read here (game/gameStore.ts; plain objects in tests). */
 export interface LiveFlowSources {
   session: { getView(): { status: string } } | null;
   online: {
     readonly hasGame: boolean;
-    readonly isFriends: boolean;
-    /** A permanent room's game (rooms spec 16.4א): its room's id. Its screen is the game's from the ticket on. */
-    readonly roomId?: string | null;
     getView(): { status: string };
     readonly online: { readonly status: string };
   } | null;
@@ -50,8 +48,6 @@ export function isLiveOnline(online: NonNullable<LiveFlowSources['online']>): bo
 
 export function liveFlowPathOf({ session, online, match }: LiveFlowSources): LiveFlowPath | null {
   if (online && isLiveOnline(online)) {
-    // A permanent room's game has no lobby of its own (the room's table stays in the room store): the game screen.
-    if (online.isFriends && !online.hasGame && !online.roomId) return '/friends/room';
     if (!online.hasGame && match) return '/match';
     return '/game';
   }

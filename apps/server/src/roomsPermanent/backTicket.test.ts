@@ -15,8 +15,8 @@ beforeEach(() => {
   signer = new BackTicketSigner({ secret: 'test-secret', now: clock.now });
 });
 
-const sign = (via: 'owner' | 'code' | 'list' = 'code') =>
-  signer.sign({ roomId: ROOM, sessionId: 's1', playerId: ANA, via });
+const sign = (via: 'owner' | 'code' | 'list' = 'code', codeGen = 0) =>
+  signer.sign({ roomId: ROOM, sessionId: 's1', playerId: ANA, via, codeGen });
 
 describe('S13 the return ticket', () => {
   it('reads back what it was signed with, until 10 minutes pass', () => {
@@ -28,6 +28,7 @@ describe('S13 the return ticket', () => {
       sessionId: 's1',
       playerId: ANA,
       via: 'list',
+      codeGen: 0,
       expiresAt: clock.now() + ROOM_RULES.backTicketMs,
     });
     clock.advance(ROOM_RULES.backTicketMs - 1);
@@ -62,5 +63,41 @@ describe('S13 the return ticket', () => {
     const fresh = sign();
     clock.advance(ROOM_RULES.backTicketMs - 1);
     expect(signer.verify(fresh, { playerId: ANA, roomId: ROOM })).not.toBeNull();
+  });
+});
+
+describe('S37 the code generation inside the ticket (A2, D158)', () => {
+  const payloadOf = (ticket: string) =>
+    JSON.parse(Buffer.from(ticket.split('.')[1]!, 'base64url').toString()) as Record<string, unknown>;
+  const forge = (ticket: string, change: Record<string, unknown>) => {
+    const [v, payload, mac] = ticket.split('.') as [string, string, string];
+    const body = { ...JSON.parse(Buffer.from(payload, 'base64url').toString()), ...change };
+    return `${v}.${Buffer.from(JSON.stringify(body)).toString('base64url')}.${mac}`;
+  };
+
+  it('`k` round-trips: 0 for a code never rotated, the time of the last rotation after one', () => {
+    const rotatedAt = Date.UTC(2026, 10, 28, 9);
+    expect(signer.verify(sign('code', 0), { playerId: ANA, roomId: ROOM })?.codeGen).toBe(0);
+    const ticket = sign('code', rotatedAt);
+    expect(payloadOf(ticket).k).toBe(rotatedAt);
+    expect(signer.verify(ticket, { playerId: ANA, roomId: ROOM })?.codeGen).toBe(rotatedAt);
+  });
+
+  it('the MAC covers it: a changed `k` (a guest claiming the new generation) is refused, as is a bad one', () => {
+    const ticket = sign('code', 0);
+    expect(
+      signer.verify(forge(ticket, { k: Date.UTC(2026, 10, 28) }), { playerId: ANA, roomId: ROOM }),
+    ).toBeNull();
+    // Even with a good MAC, a payload without a whole, non-negative `k` is not a ticket.
+    const unsigned = new BackTicketSigner({ secret: 'test-secret', now: clock.now });
+    for (const k of [undefined, -1, 1.5, '0', null]) {
+      const raw = forge(ticket, { k });
+      const [v, payload] = raw.split('.') as [string, string, string];
+      const mac = (unsigned as unknown as { mac(p: string): string }).mac(payload);
+      expect([k, unsigned.verify(`${v}.${payload}.${mac}`, { playerId: ANA, roomId: ROOM })]).toEqual([
+        k,
+        null,
+      ]);
+    }
   });
 });

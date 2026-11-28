@@ -622,14 +622,13 @@ describe('loadConfig', () => {
     });
   });
 
-  describe('playing with friends (1.0.4): room links and rate limits', () => {
+  describe('room links and the rooms entry limits (FRIENDS_* names kept from 1.0.4, D168)', () => {
     const PROD = { NODE_ENV: 'production', DATABASE_URL: 'postgres://h/db', ADMIN_PASSWORD: 'eight ch' };
     /** A made-up key's fingerprint (not a real key's). */
     const EAS = Array.from({ length: 32 }, (_, i) => (i * 7 + 16).toString(16).toUpperCase()).join(':');
 
-    it('the defaults: no app-link files, no stores, 10 rooms an hour, 20 joins in 10 minutes (60 per IP)', () => {
+    it('the defaults: no app-link files, no stores, 20 entries in 10 minutes (60 per IP)', () => {
       expect(DEFAULT_FRIENDS_LIMITS).toEqual({
-        create: { limit: 10, windowMs: 3_600_000 },
         joinPerAccount: { limit: 20, windowMs: 600_000 },
         joinPerIp: { limit: 60, windowMs: 600_000 },
       });
@@ -727,22 +726,18 @@ describe('loadConfig', () => {
       expect(issuesOf({ STORE_URL_IOS: 'intent://x' })[0]).toMatch(/^STORE_URL_IOS: /);
     });
 
-    it('FRIENDS_*: the limits of friends-room.md §5, each a whole number of tries', () => {
+    it('FRIENDS_JOINS_*: the entry limits (rooms spec 8.7), each a whole number of tries; no create limit', () => {
       const { limits } = load({
         FRIENDS_CREATES_PER_HOUR: '3',
         FRIENDS_JOINS_PER_10_MIN: ' 5 ',
         FRIENDS_JOINS_PER_10_MIN_PER_IP: '500',
       }).config.friends!;
+      // FRIENDS_CREATES_PER_HOUR (1.0.4's room creation) is gone: a leftover setting is ignored.
       expect(limits).toEqual({
-        create: { limit: 3, windowMs: 3_600_000 },
         joinPerAccount: { limit: 5, windowMs: 600_000 },
         joinPerIp: { limit: 500, windowMs: 600_000 },
       });
-      for (const name of [
-        'FRIENDS_CREATES_PER_HOUR',
-        'FRIENDS_JOINS_PER_10_MIN',
-        'FRIENDS_JOINS_PER_10_MIN_PER_IP',
-      ])
+      for (const name of ['FRIENDS_JOINS_PER_10_MIN', 'FRIENDS_JOINS_PER_10_MIN_PER_IP'])
         for (const bad of ['0', '-1', '1.5', 'many'])
           expect(issuesOf({ [name]: bad })[0]).toMatch(new RegExp(`^${name}: `));
     });

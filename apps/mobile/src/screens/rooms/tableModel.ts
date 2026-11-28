@@ -188,18 +188,29 @@ export interface TableHeader {
   title: string | null;
   /** "⁦3⁩ מתוך ⁦4⁩ בחדר", isolated left to right. */
   subtitle: string | null;
+  /**
+   * "סגנון החדר" (A2, R4) before the count on the second line ("בשביל הכיף · ⁦3⁩ מתוך ⁦4⁩ בחדר"): on a narrow line
+   * it is the part that is cut. Null: none set.
+   */
+  tagline: string | null;
+  /** The whole second line, as a screen reader says it. */
+  subtitleLabel: string | null;
   /** The settings icon: the owner's only. */
   settings: boolean;
 }
 
 export function headerOf(t: RoomsT, view: RoomView | null): TableHeader {
-  if (!view) return { title: null, subtitle: null, settings: false };
+  if (!view) return { title: null, subtitle: null, tagline: null, subtitleLabel: null, settings: false };
+  const subtitle = t('table.members', {
+    n: ltr(String(view.members.length)),
+    max: ltr(String(view.maxMembers)),
+  });
+  const tagline = view.tagline ? t(`tagline.${view.tagline}`) : null;
   return {
     title: t('table.title', { name: isolateName(ownerOf(view).name) }),
-    subtitle: t('table.members', {
-      n: ltr(String(view.members.length)),
-      max: ltr(String(view.maxMembers)),
-    }),
+    subtitle,
+    tagline,
+    subtitleLabel: tagline ? t('table.subtitleTagline', { tagline, members: subtitle }) : subtitle,
     settings: view.isOwner,
   };
 }
@@ -216,6 +227,11 @@ export interface PlateModel {
   canShare: boolean;
   /** The owner's tap on the tag opens the room's settings (7.1 "חסומים", the lock). */
   badgeOpensSettings: boolean;
+  /**
+   * In by the code before the owner changed it (A2, 3.2): "הקוד הוחלף" in the code's place, no copy, no share
+   * (the server sends no code then).
+   */
+  codeRotated: boolean;
 }
 
 export function plateOf(view: RoomView): PlateModel {
@@ -228,6 +244,7 @@ export function plateOf(view: RoomView): PlateModel {
     rawCode: code,
     canShare: code !== null && !view.locked,
     badgeOpensSettings: view.isOwner,
+    codeRotated: code === null && view.codeRotated === true,
   };
 }
 
@@ -593,7 +610,34 @@ export function closedDialogOf(
   return { title, line, primary: 'myRoom', secondary: 'home' };
 }
 
-/** The players of the game that starts, as the friends GO! frame draws them (goHandoff.ts FriendsGo). */
+// ---------------------------------------------------------------------------------------------------------
+// What a screen reader hears as the table changes (17.1; A1 leftovers built in A2)
+
+/**
+ * The lines a screen reader is told when the room changes under it: another member's "מוכן" turned on or off
+ * ("Dana: מוכן"), and the lock ("החדר ננעל" / "החדר נפתח"). Words of state, never of blame (R60). Only while the
+ * room waits in both pictures (a game's end clears every lamp at once: not a change anyone made), never my own
+ * (my button already says it), never someone who just came or went (their seat says so), and never the lock to the
+ * owner (who changed it on the settings, whose switch says so).
+ */
+export function announcementsOf(t: RoomsT, prev: RoomView | null, next: RoomView | null): string[] {
+  if (!prev || !next || prev.roomId !== next.roomId) return [];
+  const lines: string[] = [];
+  if (prev.phase === 'waiting' && next.phase === 'waiting') {
+    const before = new Map(prev.members.map((m) => [m.id, m]));
+    for (const m of next.members) {
+      const was = before.get(m.id);
+      if (!was || m.id === next.me || was.ready === m.ready) continue;
+      lines.push(t(m.ready ? 'a11y.ready' : 'a11y.notReady', { name: isolateName(m.name) }));
+    }
+  }
+  // The owner locks on the settings, whose switch says it already.
+  if (prev.locked !== next.locked && !next.isOwner)
+    lines.push(t(next.locked ? 'a11y.locked' : 'a11y.unlocked'));
+  return lines;
+}
+
+/** The players of the game that starts, as the room's GO! frame draws them (goHandoff.ts FriendsGo). */
 export const gamePlayersOf = (view: RoomView): RoomMemberView[] => {
   const ids = new Set<PlayerId>(view.game?.players ?? []);
   return view.seats.filter((m) => ids.has(m.id));

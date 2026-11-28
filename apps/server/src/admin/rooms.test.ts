@@ -5,20 +5,40 @@ import {
   ADMIN_API_PREFIX,
   ADMIN_ROOMS_PATH,
   type AdminOverview,
+  type AdminRoomActionResult,
+  adminRoomClosePath,
   type AdminRoomDetail,
   type AdminRooms,
   type AdminRoomSessionRow,
   adminRoomOfOwnerPath,
+  adminRoomPrivatePath,
 } from '@sudoku-fight/protocol';
+import { eq, sql } from 'drizzle-orm';
 import express from 'express';
 
-import { games, puzzles, roomBans, rooms, roomSessions, roomVisits, users } from '../db/schema';
+import {
+  adminAudit,
+  games,
+  puzzles,
+  roomBans,
+  roomCodesRetired,
+  rooms,
+  roomSessions,
+  roomVisits,
+  users,
+} from '../db/schema';
 import { jsonErrorHandler } from '../http/errors';
 import { type AdminClient, signedInAdmin } from '../testing/admin';
 import { fakeClock } from '../testing/clock';
-import { testConfig } from '../testing/config';
+import {
+  TEST_ADMIN_EMAIL,
+  TEST_ADMIN_PASSWORD,
+  TEST_SESSION_SECRET,
+  testConfig,
+  testGoogleAdmin,
+} from '../testing/config';
 import { createTestDb, type TestDb } from '../testing/db';
-import { testTokens } from '../testing/tokens';
+import { testTokens, type TestTokens } from '../testing/tokens';
 import type { RoomsView } from './rooms';
 import { createAdminRouter } from './router';
 
@@ -56,11 +76,21 @@ const ROWS: (AdminRoomSessionRow & { code?: string })[] = [
   },
 ];
 
+/** What the actions asked of the service (the real one has its tests in rooms.e2e.test.ts). */
+const calls: string[] = [];
 const stub: RoomsView & { suspended(userId: string): void } = {
   adminSessions: () => ROWS.map((r) => ({ ...r })),
   adminCounts: () => ({ open: 1, waiting: 0, playing: 1, members: 4 }),
   connections: () => ({ used: 8, budget: 400 }),
   adminSessionOf: (roomId) => (roomId === ROOM_A ? { ...ROWS[0]! } : null),
+  // Room A plays: "closing" at its end; any other room has no live session.
+  adminClose: (roomId) => {
+    calls.push(`close ${roomId}`);
+    return roomId === ROOM_A ? { before: { ...ROWS[0]! }, after: { ...ROWS[0]!, closing: true } } : null;
+  },
+  roomVisibilityChanged: (roomId, visibility) => {
+    calls.push(`visibility ${roomId} ${visibility}`);
+  },
   suspended: () => undefined,
 };
 
@@ -70,13 +100,26 @@ let withRooms: AdminClient;
 let withoutRooms: AdminClient;
 let withRoomsUrl: string;
 
-async function serve(view: typeof stub | undefined): Promise<string> {
-  const tokens = await testTokens();
+let tokens: TestTokens;
+
+async function serve(view: typeof stub | undefined, google = false): Promise<string> {
   const clock = fakeClock(NOW);
   const app = express();
   app.use(
     createAdminRouter({
-      config: testConfig(),
+      config: testConfig(
+        google
+          ? {
+              admin: {
+                enabled: true,
+                password: TEST_ADMIN_PASSWORD,
+                devPassword: false,
+                google: testGoogleAdmin(),
+                sessionSecret: TEST_SESSION_SECRET,
+              },
+            }
+          : {},
+      ),
       db: t.db,
       now: clock.now,
       tokens: tokens.verifier(clock.now),
@@ -93,6 +136,7 @@ async function serve(view: typeof stub | undefined): Promise<string> {
 
 beforeAll(async () => {
   t = await createTestDb();
+  tokens = await testTokens();
   withRoomsUrl = await serve(stub);
   [withRooms, withoutRooms] = await Promise.all([
     signedInAdmin(withRoomsUrl),
@@ -278,6 +322,181 @@ describe('GET /admin/api/rooms/owner/:playerId [S30]', () => {
     expect((await withRooms.get(adminRoomOfOwnerPath('u-cy'))).status).toBe(404);
   });
 });
+
+describe('the detail in A2: the tagline and the rotations in 30 days, never a code [S41]', () => {
+  it('counts the rotations of the last 30 days only; shows the tagline', async () => {
+    await t.db.update(rooms).set({ tagline: 'forFun' }).where(eq(rooms.id, ROOM_A));
+    const retired = (code: string, daysAgo: number, roomId: string | null = ROOM_A) => ({
+      code,
+      retiredAt: new Date(NOW - daysAgo * 24 * 60 * MIN),
+      reason: 'rotated' as const,
+      roomId,
+    });
+    await t.db
+      .insert(roomCodesRetired)
+      .values([
+        retired('CD2345', 1),
+        retired('CD2346', 29),
+        retired('CD2347', 31),
+        retired('CD2348', 2, null),
+      ]);
+    const res = await withRooms.get<AdminRoomDetail>(adminRoomOfOwnerPath('u-ben'));
+    expect(res.body).toMatchObject({ tagline: 'forFun', codeRotations30d: 2 });
+    expect(JSON.stringify(res.body)).not.toMatch(/K7M4QX|CD234/);
+    const ana = await withRooms.get<AdminRoomDetail>(adminRoomOfOwnerPath('u-ana'));
+    expect(ana.body).toMatchObject({ tagline: null, codeRotations30d: 0 });
+  });
+});
+
+/** A POST of a room action with the session's cookie. */
+async function act(url: string, cookie: string, path: string, body = '{}', type = 'application/json') {
+  const res = await fetch(`${url}${ADMIN_API_PREFIX}${path}`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': type },
+    body,
+  });
+  const text = await res.text();
+  return {
+    status: res.status,
+    body: (text === '' ? null : JSON.parse(text)) as AdminRoomActionResult & { error?: string },
+  };
+}
+
+async function googleCookie(url: string): Promise<string> {
+  const idToken = await tokens.sign(
+    { uid: 'google-uid-1', email: TEST_ADMIN_EMAIL, provider: 'google.com' },
+    NOW,
+  );
+  const res = await fetch(`${url}${ADMIN_API_PREFIX}/login/google`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ idToken }),
+  });
+  if (res.status !== 204) throw new Error(`Google sign-in: ${res.status}`);
+  return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+}
+
+describe('POST /admin/api/rooms/:roomId/close and /private (A2) [S41]', () => {
+  beforeEach(() => {
+    calls.splice(0);
+  });
+
+  it('close: asks the service, answers the session now, and writes one audit row without the code or names', async () => {
+    const res = await act(withRoomsUrl, withRooms.cookie, adminRoomClosePath(ROOM_A));
+    expect(res.status).toBe(200);
+    expect(calls).toEqual([`close ${ROOM_A}`]);
+    expect(res.body).toMatchObject({
+      live: { roomId: ROOM_A, closing: true },
+      visibility: 'private',
+      audit: {
+        adminEmail: 'password',
+        action: 'roomClose',
+        targetUserId: 'u-ben',
+        details: { roomId: ROOM_A, sessionId: 's-old', phase: 'playing', members: 4 },
+      },
+    });
+    expect(Object.keys(res.body.live!).sort()).toEqual(SESSION_KEYS);
+    const rows = await t.db.select().from(adminAudit);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toMatch(/K7M4QX|Ben/);
+    expect(JSON.stringify(res.body)).not.toContain('K7M4QX');
+  });
+
+  it('close of a room with no live session, an unknown room or not a room id: 404, nothing written', async () => {
+    for (const path of [
+      adminRoomClosePath(ROOM_B),
+      adminRoomClosePath('0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1aff'),
+      adminRoomClosePath('K7M4QX'),
+    ]) {
+      const res = await act(withRoomsUrl, withRooms.cookie, path);
+      expect([path, res.status, res.body.error]).toEqual([path, 404, 'notFound']);
+    }
+    // No live session: the service is not asked to close anything.
+    expect(calls).toEqual([]);
+    expect(await t.db.select().from(adminAudit)).toEqual([]);
+    // A server without the rooms: never live.
+    const bare = await serveAgain();
+    expect((await act(bare.url, bare.cookie, adminRoomClosePath(ROOM_A))).status).toBe(404);
+  });
+
+  it('close: the audit row first; no row written, no close (500); a session gone meanwhile, no row (404)', async () => {
+    // The audit table cannot be written: the room is not closed.
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await t.db.execute(sql`ALTER TABLE admin_audit RENAME TO admin_audit_away`);
+    try {
+      const res = await act(withRoomsUrl, withRooms.cookie, adminRoomClosePath(ROOM_A));
+      expect(res.status).toBe(500);
+    } finally {
+      await t.db.execute(sql`ALTER TABLE admin_audit_away RENAME TO admin_audit`);
+      quiet.mockRestore();
+    }
+    expect(calls).toEqual([]);
+    // The session closed between the check and the close: the row is rolled back.
+    const adminClose = stub.adminClose;
+    stub.adminClose = (roomId) => {
+      calls.push(`close ${roomId}`);
+      return null;
+    };
+    try {
+      const res = await act(withRoomsUrl, withRooms.cookie, adminRoomClosePath(ROOM_A));
+      expect([res.status, res.body.error]).toEqual([404, 'notFound']);
+    } finally {
+      stub.adminClose = adminClose;
+    }
+    expect(calls).toEqual([`close ${ROOM_A}`]);
+    expect(await t.db.select().from(adminAudit)).toEqual([]);
+  });
+
+  it('private on a public room: the row, the live session, one audit row with where it came from', async () => {
+    await t.db.update(rooms).set({ visibility: 'public' }).where(eq(rooms.id, ROOM_A));
+    const res = await act(withRoomsUrl, withRooms.cookie, adminRoomPrivatePath(ROOM_A));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      visibility: 'private',
+      live: { roomId: ROOM_A },
+      audit: { action: 'roomPrivate', targetUserId: 'u-ben', details: { roomId: ROOM_A, from: 'public' } },
+    });
+    expect(calls).toEqual([`visibility ${ROOM_A} private`]);
+    expect((await t.db.select().from(rooms).where(eq(rooms.id, ROOM_A)))[0]?.visibility).toBe('private');
+    // Again: already private, nothing written, no audit row, the session not touched.
+    const again = await act(withRoomsUrl, withRooms.cookie, adminRoomPrivatePath(ROOM_A));
+    expect([again.status, again.body.audit, again.body.visibility]).toEqual([200, null, 'private']);
+    expect(calls).toHaveLength(1);
+    expect(await t.db.select().from(adminAudit)).toHaveLength(1);
+    // A room that is not there: 404.
+    expect(
+      (await act(withRoomsUrl, withRooms.cookie, adminRoomPrivatePath(ROOM_A.replace('01', 'ff')))).status,
+    ).toBe(404);
+  });
+
+  it('wants a JSON {} body (400), a session (401), and a Google one where Google sign-in is offered (403)', async () => {
+    for (const [body, type] of [
+      ['{"force":true}', 'application/json'],
+      ['x=1', 'application/x-www-form-urlencoded'],
+    ] as const) {
+      const res = await act(withRoomsUrl, withRooms.cookie, adminRoomClosePath(ROOM_A), body, type);
+      expect([res.status, res.body.error]).toEqual([400, 'badRequest']);
+    }
+    expect((await act(withRoomsUrl, '', adminRoomClosePath(ROOM_A))).status).toBe(401);
+    const google = await serve(stub, true);
+    const byPassword = await signedInAdmin(google);
+    for (const path of [adminRoomClosePath(ROOM_A), adminRoomPrivatePath(ROOM_A)]) {
+      const refused = await act(google, byPassword.cookie, path);
+      expect([path, refused.status, refused.body.error]).toEqual([path, 403, 'googleRequired']);
+    }
+    expect(calls).toEqual([]);
+    expect(await t.db.select().from(adminAudit)).toEqual([]);
+    const done = await act(google, await googleCookie(google), adminRoomClosePath(ROOM_A));
+    expect(done.status).toBe(200);
+    expect(done.body.audit).toMatchObject({ adminEmail: TEST_ADMIN_EMAIL, action: 'roomClose' });
+  });
+});
+
+/** A server without the rooms, signed in. */
+async function serveAgain(): Promise<{ url: string; cookie: string }> {
+  const url = await serve(undefined);
+  return { url, cookie: (await signedInAdmin(url)).cookie };
+}
 
 describe('GET /admin/api/overview with games in rooms', () => {
   it('its ranked games leave the rooms games out, in the total and per day', async () => {

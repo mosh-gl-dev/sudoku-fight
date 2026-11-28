@@ -375,9 +375,8 @@ describe('"משחק חדש" (spec §5.1)', () => {
   });
 });
 
-/** The friends screens' routes, stand-ins here (screens/friends has its own tests). */
+/** The room buttons' routes, stand-ins here (screens/rooms has its own tests). */
 const FRIENDS_STUBS = {
-  'friends/room': () => <Text testID="stub-friends-room">room</Text>,
   'room/index': () => <Text testID="stub-room">table</Text>,
   'friends/join': () => <Text testID="stub-friends-join">join</Text>,
 };
@@ -430,7 +429,7 @@ describe('playing with friends: "צור חדר" | "הצטרף עם קוד" (1.0.
     expect(create).toHaveProp('accessibilityLabel', 'כנס לחדר');
     expect(create).toHaveProp('accessibilityHint', 'פותח את החדר שלך');
     expect(join).toHaveProp('accessibilityLabel', 'הצטרף עם קוד');
-    expect(join).toHaveProp('accessibilityHint', 'מקלידים את 6 הספרות שקיבלת');
+    expect(join).toHaveProp('accessibilityHint', 'מקלידים את 6 התווים שקיבלת');
     expect([create, join].map((b) => b.props.accessibilityState)).toEqual([
       { disabled: false, busy: false },
       { disabled: false, busy: false },
@@ -823,13 +822,9 @@ describe('the rows (Moshe’s device test, 15.10.2026)', () => {
           (width - num(styleOf(screen.getByTestId('modes-friends-join').parent!).gap)) / 2 -
           2 * num(button.paddingHorizontal) -
           2 * num(button.borderWidth);
-        for (const key of ['create', 'join'])
-          expectRoom(
-            lang,
-            `home:modes.friends.${key}`,
-            wordsWidth(i18n.t(`home:modes.friends.${key}`), tokens.type.button.size),
-            half,
-          );
+        // "כנס לחדר" is the rooms' word since A1 (rooms spec 11.1); "הצטרף עם קוד" stays home's.
+        for (const key of ['rooms:entry.enter', 'home:modes.friends.join'])
+          expectRoom(lang, key, wordsWidth(i18n.t(key), tokens.type.button.size), half);
       }
 
       // The texts fit their one line beside the picture and the chevron (estimated wide, as layout.ts does).

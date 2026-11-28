@@ -14,8 +14,6 @@
     "rejected": "I codici non hanno {{chars}}",
     "submit": "Entra nella stanza",
     "joining": "Ingresso nella stanza…",
-    "oldCode": "Questo codice è di una versione precedente. Chiedi al proprietario della stanza un nuovo link.",
-    "oldLink": "Questo link non funziona più. Chiedi un nuovo link.",
     "keypad": "Tastiera del codice",
     "backspace": "Cancella un carattere"
   },
@@ -27,7 +25,6 @@
     "suspended": "Il tuo account è sospeso, quindi ora non puoi entrare nelle stanze.",
     "roomsBusy": "C’è molto traffico ora. Riprova tra qualche minuto.",
     "tooManyRequests": "Troppi tentativi. Riprova tra {{wait}}.",
-    "oldCode": "Questo codice è di una versione precedente. Chiedi al proprietario della stanza un nuovo link.",
     "badRequest": "Non è un codice di stanza. Controlla i caratteri.",
     "network": "Nessuna connessione al server. Controlla internet e riprova.",
     "notAvailable": "Non è ancora disponibile.",
@@ -114,11 +111,26 @@
     "myRoomOpen": "Aperta · {{n}} dentro",
     "myRoomTap": "Tocca per entrare"
   },
+  "tagline": {
+    "none": "Nessuno",
+    "everyoneWelcome": "Tutti benvenuti",
+    "serious": "Si gioca sul serio",
+    "forFun": "Solo per divertimento",
+    "beginners": "Principianti",
+    "fastOnly": "Solo partite veloci",
+    "quiet": "Niente chiacchiere"
+  },
   "results": {
     "backToRoom": "Torna alla stanza",
     "closed": "La stanza è chiusa",
     "kicked": "Il proprietario della stanza ti ha tolto dalla stanza.",
     "myRoom": "Alla mia stanza"
+  },
+  "a11y": {
+    "ready": "{{name}}: pronto",
+    "notReady": "{{name}}: non pronto",
+    "locked": "La stanza è bloccata",
+    "unlocked": "La stanza è aperta"
   },
   "settings": {
     "bans": {
@@ -138,7 +150,9 @@
       "loading": "Caricamento dei bloccati",
       "retry": "Riprova",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Bloccati"
+      "title": "Bloccati",
+      "row": "Bloccati · {{n}}",
+      "rowHint": "Anche chi è stato espulso per un po’"
     },
     "left": {
       "ban": "Blocca dalla stanza",
@@ -157,6 +171,36 @@
     },
     "lock": "Blocca la stanza",
     "lockClosed": "Puoi bloccarla quando è aperta",
+    "loading": "Caricamento delle impostazioni della stanza",
+    "loadError": "Impossibile caricare.",
+    "retry": "Riprova",
+    "tagline": {
+      "title": "Stile della stanza",
+      "sheetTitle": "Stile della stanza",
+      "failed": "Impossibile salvare lo stile. Riprova."
+    },
+    "code": {
+      "title": "Codice della stanza",
+      "rotate": "Cambia codice",
+      "left_one": "Ti resta {{count}} cambio nei $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_many": "Ti restano {{count}} cambi nei $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "Ti restano {{count}} cambi nei $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "prossimo {{count}} giorno",
+      "nextDays_many": "prossimi {{count}} giorni",
+      "nextDays_other": "prossimi {{count}} giorni",
+      "nextIn_one": "Potrai cambiarlo di nuovo tra {{count}} giorno",
+      "nextIn_many": "Potrai cambiarlo di nuovo tra {{count}} giorni",
+      "nextIn_other": "Potrai cambiarlo di nuovo tra {{count}} giorni",
+      "confirm": {
+        "title": "Cambiare il codice della stanza?",
+        "body": "Il vecchio codice e il vecchio link smettono subito di funzionare. Chi è ora nella stanza resta, ma non riceve il nuovo codice.",
+        "confirm": "Cambia codice",
+        "cancel": "Annulla"
+      },
+      "done": "Codice cambiato. Il vecchio codice e il vecchio link non funzionano più.",
+      "failed": "Impossibile cambiare il codice. Riprova.",
+      "cap": "Per ora non hai più cambi di codice."
+    },
     "lockHint": "Nessun nuovo entra finché non la apri o la stanza chiude",
     "subtitle": "La stanza di {{name}}",
     "title": "Impostazioni stanza"
@@ -241,6 +285,8 @@
       "title_other": "Chiudere la stanza? Dentro ci sono {{count}} giocatori."
     },
     "members": "{{n}} su {{max}} nella stanza",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Vale a fine partita",
       "ban": "Blocca dalla stanza",
@@ -296,6 +342,10 @@
     "settings": "Impostazioni stanza",
     "share": "Condividi link",
     "shareFailed": "Impossibile aprire la condivisione",
+    "plate": {
+      "codeRotated": "Codice cambiato",
+      "codeRotatedA11y": "Il codice della stanza è cambiato. Chiedi il nuovo codice al proprietario."
+    },
     "shareMessage": "Gioca a Sudoku Fight con me! Codice stanza: {{code}}\n{{link}}",
     "title": "La stanza di {{name}}"
   }

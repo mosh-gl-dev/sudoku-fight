@@ -19,8 +19,7 @@
  * and digits, as typed) as an account (the dev token `dev:<id>`, or `--token` with a real Firebase ID token on
  * staging): a ticket from POST /v1/rooms/code/join, then the waiting room; it says "ready" (its lamp on) and
  * waits at the table until the room's owner (a phone) starts the game, plays it, and leaves the room. A drop
- * at the table comes back with the return ticket (POST /v1/rooms/back). `--friends <code>` is the same flag
- * under its 1.0.4 name; a 6-digit code of 1.0.4 is refused:
+ * at the table comes back with the return ticket (POST /v1/rooms/back):
  *
  *   npm run fake-client -- --room K7M4QX --name Fake3 --token <ID token> --url wss://sudoku-fight-staging.fly.dev
  *   npm run fake-client -- --room K7M4QX --name Fake4 --speed 5            # a dev server

@@ -1,19 +1,18 @@
-import type { Clock, PlayerId } from '@sudoku-fight/engine';
+import type { Clock } from '@sudoku-fight/engine';
 import {
-  ROOM_RULES,
+  type MyRoom,
   type RoomBan,
-  type RoomLeftGuest,
+  type RoomCodeRotations,
   type RoomsResult,
+  type RoomTagline,
   type RoomView,
 } from '@sudoku-fight/protocol';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { AvatarIdOrNone } from '../../avatars';
-import { Icon } from '../../components/Icon';
-import { Avatar } from '../../components/player/Avatar';
+import { Icon, type IconName } from '../../components/Icon';
 import { ltr } from '../../components/player/format';
 import { Button } from '../../components/ui/Button';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
@@ -24,56 +23,56 @@ import { color, radius, size, space, text, tokens } from '../../theme';
 import { isolateName } from '../game/hit/hitModel';
 import { SwitchRow } from '../home/SettingControls';
 import { ScreenHeader } from '../home/parts';
-import type { RoomsT } from './roomsModel';
-import { kickQuestionOf } from './tableModel';
+import { codeText } from './roomsModel';
+import { TaglineSheet } from './RoomSheets';
+import { bansInForce, cappedRotationsOf, rotationsOf, taglineLabelOf } from './settingsModel';
 
-/** "חסומים" as read: loading, an error, or the list (newest first). */
-export type BansState = { kind: 'loading' } | { kind: 'error' } | { kind: 'bans'; bans: readonly RoomBan[] };
-
-/** A row's state word: "חסום", or "הוצא · עוד ⁦23⁩ שעות" (whole hours left, at least one). */
-export function banStateOf(t: RoomsT, ban: RoomBan, now: number): string {
-  if (ban.kind === 'ban' || ban.until === null) return t('settings.bans.banned');
-  const hours = Math.max(1, Math.ceil((ban.until - now) / 3_600_000));
-  return t('settings.bans.kicked', { count: hours });
-}
-
-/** Bans only count toward the cap (7.1): kicks never fill it. */
-export const banCountOf = (bans: readonly RoomBan[]): number => bans.filter((b) => b.kind === 'ban').length;
+/** My room as read for the settings: loading, an error, or the room (null: never entered, no row yet). */
+export type MineState = { kind: 'loading' } | { kind: 'error' } | { kind: 'room'; room: MyRoom | null };
 
 export interface RoomSettingsScreenProps {
-  /** The room as the table has it (the owner's copy: `locked`, `left`); null when my room is closed. */
+  /** The room as the table has it (the owner's copy: `locked`, the code); null when my room is closed. */
   view: RoomView | null;
   /** The owner's name, for the subtitle ("החדר של Dana"). */
   ownerName: string;
+  /** GET /v1/rooms/mine: the code, the tagline and the rotations left. */
+  loadMine: () => Promise<RoomsResult<MyRoom | null>>;
+  /** GET "חסומים", for the row's count (read once, as the screen opens). */
   loadBans: () => Promise<RoomsResult<RoomBan[]>>;
-  liftBan: (playerId: PlayerId) => Promise<RoomsResult<void>>;
+  /** "חסומים" as last read (the room store's; a lift on the bans screen takes its row out). */
+  bans: readonly RoomBan[] | null;
+  setTagline: (tagline: RoomTagline | null) => Promise<RoomsResult<MyRoom>>;
+  rotateCode: () => Promise<RoomsResult<MyRoom>>;
   onLock: (locked: boolean) => void;
-  /** "חסום מהחדר" on a guest of "היו כאן במפגש הזה" (asked first). */
-  onBanLeft: (playerId: PlayerId) => void;
+  /** "חסומים · N": the bans screen (/room/bans). */
+  onBans: () => void;
   onBack: () => void;
-  toast: (message: string) => void;
+  toast: (message: string, variant: 'success' | 'error') => void;
   clock?: Clock;
 }
 
 /**
- * The room's settings, phase A1 (rooms spec 7.1 [R68], 5.1; boards 16–18): "נעל את החדר" at the top, then
- * "חסומים" with its line on the one-tap return, each row "בטל" (asked first: "השאר חסום" is the gold one), and "היו
- * כאן במפגש הזה" with "חסום מהחדר" on each guest who left. Phase A2 moves "חסומים" to a screen of its own.
+ * The room's settings, phase A2 (rooms spec 7.1 [R68], 3.2 [R3], 3.4 [R4]; board "Room settings · Public"; D161),
+ * the owner's: "נעל את החדר" at the top; "סגנון החדר" with its value (a sheet of seven); "קוד החדר" with the code,
+ * "החלף קוד" (asked first: "ביטול" is the gold one) and the line of rotations left; "חסומים · N", which opens the
+ * bans screen. Public, the rating gate, the language and voice come with their phases.
  */
 export function RoomSettingsScreen({
   view,
   ownerName,
+  loadMine,
   loadBans,
-  liftBan,
+  bans,
+  setTagline,
+  rotateCode,
   onLock,
-  onBanLeft,
+  onBans,
   onBack,
   toast,
   clock = systemClock,
 }: RoomSettingsScreenProps) {
   const { t } = useTranslation('rooms');
   const { top, bottom } = useSafeAreaInsets();
-  const [bans, setBans] = useState<BansState>({ kind: 'loading' });
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -82,62 +81,78 @@ export function RoomSettingsScreen({
     [],
   );
 
-  // The latest loader, so the list is read once on mount (and on a real change below), never again because the
-  // parent re-rendered with a new function (every roomState does): GET bans shares a small limit with "בטל".
-  const loader = useRef(loadBans);
+  // My room and "חסומים", each read once as the screen opens (never because the parent re-rendered).
+  const [mine, setMine] = useState<MineState>({ kind: 'loading' });
+  const loaders = useRef({ loadMine, loadBans });
   useEffect(() => {
-    loader.current = loadBans;
+    loaders.current = { loadMine, loadBans };
   });
   const read = useCallback(() => {
-    void loader.current().then((out) => {
-      if (!live.current) return;
-      setBans(out.ok ? { kind: 'bans', bans: out.value } : { kind: 'error' });
+    void loaders.current.loadMine().then((out) => {
+      if (live.current) setMine(out.ok ? { kind: 'room', room: out.value } : { kind: 'error' });
     });
   }, []);
-  useEffect(() => read(), [read]);
+  useEffect(() => {
+    read();
+    void loaders.current.loadBans();
+  }, [read]);
   const retry = () => {
-    setBans({ kind: 'loading' });
+    setMine({ kind: 'loading' });
     read();
   };
 
-  // The list again when someone new is banned from the room (a guest of "היו כאן" banned here, or at the table).
-  const leftIds = (view?.left ?? []).map((g) => g.id).join(',');
-  const firstLeft = useRef(leftIds);
-  useEffect(() => {
-    if (leftIds === firstLeft.current) return;
-    firstLeft.current = leftIds;
-    read();
-  }, [leftIds, read]);
-
-  const [lifting, setLifting] = useState<RoomBan | null>(null);
-  const [liftOpen, setLiftOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [banning, setBanning] = useState<RoomLeftGuest | null>(null);
-  const [banOpen, setBanOpen] = useState(false);
-
-  const lift = async () => {
-    if (!lifting || busy) return;
-    setBusy(true);
-    const out = await liftBan(lifting.playerId);
+  const room = mine.kind === 'room' ? mine.room : null;
+  // The tagline as picked (shown at once; back to what it was when the server refuses).
+  const [picked, setPicked] = useState<{ tagline: RoomTagline | null } | null>(null);
+  const tagline = picked ? picked.tagline : (room?.tagline ?? null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const pick = async (next: RoomTagline | null) => {
+    setSheetOpen(false);
+    if (next === tagline) return;
+    const was = picked;
+    setPicked({ tagline: next });
+    const out = await setTagline(next);
     if (!live.current) return;
-    setBusy(false);
-    setLiftOpen(false);
-    if (!out.ok) {
-      toast(t('settings.lift.failed'));
+    if (out.ok) {
+      setMine({ kind: 'room', room: out.value });
+      setPicked(null);
       return;
     }
-    setBans((b) =>
-      b.kind === 'bans' ? { kind: 'bans', bans: b.bans.filter((x) => x.playerId !== lifting.playerId) } : b,
-    );
+    setPicked(was);
+    toast(t('settings.tagline.failed'), 'error');
+  };
+
+  // "החלף קוד": asked first, then the new code from the answer (and the owner's next roomState).
+  const [rotations, setRotations] = useState<RoomCodeRotations | null>(null);
+  const shownRotations = rotations ?? room?.rotations ?? null;
+  const [askRotate, setAskRotate] = useState(false);
+  const [rotating, setRotating] = useState(false);
+  const rotate = async () => {
+    if (rotating) return;
+    setRotating(true);
+    const out = await rotateCode();
+    if (!live.current) return;
+    setRotating(false);
+    setAskRotate(false);
+    if (out.ok) {
+      setMine({ kind: 'room', room: out.value });
+      setRotations(null);
+      toast(t('settings.code.done'), 'success');
+      return;
+    }
+    if (out.problem.cap === 'codeRotations') {
+      setRotations(cappedRotationsOf(shownRotations, out.problem.retryAfterSec, clock.now()));
+      toast(t('settings.code.cap'), 'error');
+      return;
+    }
+    toast(t('settings.code.failed'), 'error');
   };
 
   const now = clock.now();
-  const list = bans.kind === 'bans' ? bans.bans : [];
-  const banCount = banCountOf(list);
-  const full = banCount >= ROOM_RULES.maxBans;
-  const left = view?.left ?? [];
-  const liftName = lifting ? isolateName(lifting.name) : '';
-  const banQuestion = banning ? kickQuestionOf(t, 'ban', banning.name) : null;
+  const code = room?.code ?? view?.code ?? null;
+  const rotationsLine = shownRotations ? rotationsOf(t, shownRotations, now) : null;
+  const bansCount = bans ? bansInForce(bans) : null;
+  const loading = mine.kind === 'loading';
 
   return (
     <View style={[styles.root, { paddingTop: top }]} testID="room-settings-screen">
@@ -165,196 +180,156 @@ export function RoomSettingsScreen({
           )}
         </View>
 
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle} accessibilityRole="header">
-            {t('settings.bans.title')}
-          </Text>
-          {bans.kind === 'bans' ? (
-            <Text style={styles.muted} testID="room-settings-ban-count">
-              {t('settings.bans.count', {
-                n: ltr(String(banCount)),
-                max: ltr(String(ROOM_RULES.maxBans)),
-              })}
-            </Text>
-          ) : null}
-        </View>
-        <Text style={styles.explain} testID="room-settings-explain">
-          {t('settings.bans.explain')}
-        </Text>
-        {full ? (
-          <Text style={styles.full} testID="room-settings-full">
-            {t('settings.bans.full', { count: ROOM_RULES.maxBans })}
-          </Text>
-        ) : null}
-        <View style={styles.card} testID="room-settings-bans">
-          {bans.kind === 'loading' ? (
-            <SkeletonGroup label={t('settings.bans.loading')} testID="room-settings-bans-loading">
+        {/* Only the tagline and the code come from my room: "חסומים" is reached whatever its read did. */}
+        <View style={styles.card}>
+          {mine.kind === 'error' ? (
+            <View style={styles.error} testID="room-settings-mine-error">
+              <Text style={styles.muted}>{t('settings.loadError')}</Text>
+              <Button
+                variant="ghost"
+                label={t('settings.retry')}
+                onPress={retry}
+                testID="room-settings-mine-retry"
+              />
+            </View>
+          ) : loading ? (
+            <SkeletonGroup label={t('settings.loading')} testID="room-settings-mine-loading">
               <SkeletonLine width="70%" />
               <SkeletonLine width="50%" />
             </SkeletonGroup>
-          ) : bans.kind === 'error' ? (
-            <View style={styles.error} testID="room-settings-bans-error">
-              <Text style={styles.muted}>{t('settings.bans.loadError')}</Text>
-              <Button
-                variant="ghost"
-                label={t('settings.bans.retry')}
-                onPress={retry}
-                testID="room-settings-bans-retry"
-              />
-            </View>
-          ) : list.length === 0 ? (
-            <Text style={styles.empty} testID="room-settings-bans-empty">
-              {t('settings.bans.empty')}
-            </Text>
           ) : (
-            list.map((ban) => {
-              const state = banStateOf(t, ban, now);
-              return (
-                <PersonRow
-                  key={ban.playerId}
-                  name={ban.name}
-                  avatarId={ban.avatarId}
-                  state={state}
-                  stateIcon={ban.kind === 'ban' ? 'block' : 'history'}
-                  label={t('settings.bans.rowLabel', { name: isolateName(ban.name), state })}
-                  action={
-                    <Button
-                      label={t('settings.bans.lift')}
-                      variant="secondary"
-                      size="sm"
-                      accessibilityHint={t('settings.bans.liftHint', { name: isolateName(ban.name) })}
-                      onPress={() => {
-                        setLifting(ban);
-                        setLiftOpen(true);
-                      }}
-                      testID={`room-settings-lift-${ban.playerId}`}
-                    />
-                  }
-                  testID={`room-settings-ban-${ban.playerId}`}
+            <>
+              <NavRow
+                icon="reactions"
+                title={t('settings.tagline.title')}
+                value={taglineLabelOf(t, tagline)}
+                onPress={() => setSheetOpen(true)}
+                disabled={room === null}
+                testID="room-settings-tagline"
+              />
+              <View style={[styles.row, styles.divider]} testID="room-settings-code">
+                <Icon name="refresh" size={size.icon.row} color={color.textMuted} />
+                <View style={styles.texts}>
+                  <View style={styles.codeLine}>
+                    <Text style={styles.rowTitle}>{t('settings.code.title')}</Text>
+                    {code ? (
+                      <Text
+                        style={styles.code}
+                        accessibilityLabel={t('table.codeA11y', { code: codeText(code) })}
+                        testID="room-settings-code-text"
+                      >
+                        {codeText(code)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {rotationsLine ? (
+                    <Text style={styles.hint} testID="room-settings-code-line">
+                      {rotationsLine.line}
+                    </Text>
+                  ) : null}
+                </View>
+                <Button
+                  label={t('settings.code.rotate')}
+                  variant="ghost"
+                  size="sm"
+                  disabled={!rotationsLine?.canRotate || room === null}
+                  onPress={() => setAskRotate(true)}
+                  testID="room-settings-rotate"
                 />
-              );
-            })
+              </View>
+            </>
           )}
-        </View>
-
-        <Text style={[styles.sectionTitle, styles.sectionGap]} accessibilityRole="header">
-          {t('settings.left.title')}
-        </Text>
-        <View style={styles.card} testID="room-settings-left">
-          {left.length === 0 ? (
-            <Text style={styles.empty} testID="room-settings-left-empty">
-              {t('settings.left.empty')}
-            </Text>
-          ) : (
-            left.map((guest) => (
-              <PersonRow
-                key={guest.id}
-                name={guest.name}
-                avatarId={guest.avatarId}
-                label={isolateName(guest.name)}
-                action={
-                  <Button
-                    label={t('settings.left.ban')}
-                    variant="danger"
-                    size="sm"
-                    disabled={full}
-                    onPress={() => {
-                      setBanning(guest);
-                      setBanOpen(true);
-                    }}
-                    testID={`room-settings-ban-left-${guest.id}`}
-                  />
-                }
-                testID={`room-settings-left-${guest.id}`}
-              />
-            ))
-          )}
+          <NavRow
+            icon="block"
+            title={t('settings.bans.title')}
+            hint={t('settings.bans.rowHint')}
+            value={bansCount === null ? null : ltr(String(bansCount))}
+            label={
+              bansCount === null
+                ? t('settings.bans.title')
+                : t('settings.bans.row', { n: ltr(String(bansCount)) })
+            }
+            onPress={onBans}
+            divider={!loading}
+            testID="room-settings-bans"
+          />
         </View>
       </ScrollView>
 
+      <TaglineSheet
+        visible={sheetOpen}
+        value={tagline}
+        onPick={(next) => void pick(next)}
+        onClose={() => setSheetOpen(false)}
+      />
       <ConfirmModal
-        visible={liftOpen}
+        visible={askRotate}
         tone="danger"
         placement="center"
-        icon="block"
-        title={
-          lifting?.kind === 'kick'
-            ? t('settings.lift.kickTitle', { name: liftName })
-            : t('settings.lift.banTitle', { name: liftName })
-        }
-        body={t('settings.lift.banBody')}
-        cancelLabel={lifting?.kind === 'kick' ? t('settings.lift.kickKeep') : t('settings.lift.banKeep')}
-        confirmLabel={lifting?.kind === 'kick' ? t('settings.lift.kickLift') : t('settings.lift.banLift')}
-        confirmLoading={busy}
-        onConfirm={() => void lift()}
+        icon="refresh"
+        title={t('settings.code.confirm.title')}
+        body={t('settings.code.confirm.body')}
+        cancelLabel={t('settings.code.confirm.cancel')}
+        confirmLabel={t('settings.code.confirm.confirm')}
+        confirmLoading={rotating}
+        onConfirm={() => void rotate()}
         onCancel={() => {
-          if (!busy) setLiftOpen(false);
+          if (!rotating) setAskRotate(false);
         }}
-        testID="room-settings-lift-question"
+        testID="room-settings-rotate-question"
       />
-      {banQuestion ? (
-        <ConfirmModal
-          visible={banOpen}
-          tone="danger"
-          placement="center"
-          icon="block"
-          title={banQuestion.title}
-          body={banQuestion.body}
-          confirmLabel={banQuestion.confirm}
-          cancelLabel={banQuestion.cancel}
-          onConfirm={() => {
-            if (banning) onBanLeft(banning.id);
-            setBanOpen(false);
-          }}
-          onCancel={() => setBanOpen(false)}
-          testID="room-settings-ban-question"
-        />
-      ) : null}
     </View>
   );
 }
 
-function PersonRow({
-  name,
-  avatarId,
-  state,
-  stateIcon,
+/** A settings row that opens something: icon, title (and its line), the value, and the chevron. */
+function NavRow({
+  icon,
+  title,
+  hint,
+  value,
   label,
-  action,
+  onPress,
+  disabled = false,
+  divider = false,
   testID,
 }: {
-  name: string;
-  avatarId: AvatarIdOrNone;
-  state?: string;
-  stateIcon?: 'block' | 'history';
-  label: string;
-  action: React.ReactNode;
+  icon: IconName;
+  title: string;
+  hint?: string;
+  value: ReactNode;
+  /** What a screen reader says (default: the title and the value). */
+  label?: string;
+  onPress: () => void;
+  disabled?: boolean;
+  divider?: boolean;
   testID: string;
 }) {
+  const { t } = useTranslation('player');
+  const said = label ?? (typeof value === 'string' ? [title, value].join(t('listSep')) : title);
   return (
-    <View style={styles.row} testID={testID}>
-      <View style={styles.who} accessible accessibilityLabel={label}>
-        <Avatar avatarId={avatarId} size="card" />
-        <View style={styles.texts}>
-          <Text style={styles.rowTitle} numberOfLines={1}>
-            {name}
-          </Text>
-          {state ? (
-            <View style={styles.stateRow}>
-              {stateIcon ? (
-                <Icon
-                  name={stateIcon}
-                  size={space[6]}
-                  color={stateIcon === 'block' ? color.danger : color.textMuted}
-                />
-              ) : null}
-              <Text style={[styles.state, stateIcon === 'block' && styles.stateBanned]}>{state}</Text>
-            </View>
-          ) : null}
-        </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={said}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.pressed]}
+      testID={testID}
+    >
+      <Icon name={icon} size={size.icon.row} color={disabled ? color.iconFaint : color.textMuted} />
+      <View style={styles.texts}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       </View>
-      {action}
-    </View>
+      {value === null ? null : (
+        <Text style={styles.value} numberOfLines={1} testID={`${testID}-value`}>
+          {value}
+        </Text>
+      )}
+      <Icon name="chevronForward" size={size.icon.chevron} color={color.iconFaint} />
+    </Pressable>
   );
 }
 
@@ -371,31 +346,22 @@ const styles = StyleSheet.create({
     paddingVertical: space[2],
   },
   closedRow: { minHeight: size.listRow, justifyContent: 'center' },
-  sectionHead: {
-    marginTop: space[8],
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  sectionTitle: { ...text('h2'), color: color.text },
-  sectionGap: { marginTop: space[8] },
-  explain: { ...text('caption'), color: color.textMuted },
-  full: { ...text('label'), color: color.danger },
-  muted: { ...text('caption'), color: color.textMuted },
-  empty: { ...text('body'), color: color.textMuted, textAlign: 'center', paddingVertical: space[8] },
-  error: { alignItems: 'center', paddingVertical: space[4] },
   row: {
     minHeight: size.listRow,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space[4],
-    borderBottomWidth: tokens.border.hairline,
-    borderBottomColor: color.border,
+    gap: space[6],
+    paddingVertical: space[3],
   },
-  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[6] },
-  texts: { flex: 1 },
+  divider: { borderTopWidth: tokens.border.hairline, borderTopColor: color.border },
+  pressed: { backgroundColor: color.pressedOverlay },
+  texts: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: space[1] },
+  codeLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space[3] },
   rowTitle: { ...text('rowTitle'), color: color.text },
-  stateRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  state: { ...text('micro'), color: color.textMuted },
-  stateBanned: { color: color.danger },
+  // The code always left to right (CLAUDE.md), as on the table's sign.
+  code: { ...text('cellRef'), color: color.text, writingDirection: 'ltr' },
+  hint: { ...text('caption'), color: color.textMuted },
+  value: { ...text('label'), color: color.textMuted, flexShrink: 1, maxWidth: '45%' },
+  muted: { ...text('caption'), color: color.textMuted },
+  error: { alignItems: 'center', paddingVertical: space[4] },
 });

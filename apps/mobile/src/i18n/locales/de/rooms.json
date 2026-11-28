@@ -13,8 +13,6 @@
     "rejected": "Codes enthalten keines von {{chars}}",
     "submit": "Raum betreten",
     "joining": "Raum wird betreten…",
-    "oldCode": "Dieser Code stammt aus einer älteren Version. Bitte den Raumbesitzer um einen neuen Link.",
-    "oldLink": "Dieser Link funktioniert nicht mehr. Bitte um einen neuen Link.",
     "keypad": "Code-Tastatur",
     "backspace": "Zeichen löschen"
   },
@@ -26,7 +24,6 @@
     "suspended": "Dein Konto ist gesperrt, daher kannst du gerade keine Räume betreten.",
     "roomsBusy": "Gerade ist viel los. Versuch es in ein paar Minuten wieder.",
     "tooManyRequests": "Zu viele Versuche. Versuch es in {{wait}} wieder.",
-    "oldCode": "Dieser Code stammt aus einer älteren Version. Bitte den Raumbesitzer um einen neuen Link.",
     "badRequest": "Das ist kein Raumcode. Prüf die Zeichen.",
     "network": "Keine Verbindung zum Server. Prüf dein Internet und versuch es noch mal.",
     "notAvailable": "Das ist noch nicht verfügbar.",
@@ -110,11 +107,26 @@
     "myRoomOpen": "Offen · {{n}} drin",
     "myRoomTap": "Zum Betreten tippen"
   },
+  "tagline": {
+    "none": "Keiner",
+    "everyoneWelcome": "Alle willkommen",
+    "serious": "Wir spielen ernsthaft",
+    "forFun": "Nur zum Spaß",
+    "beginners": "Anfänger",
+    "fastOnly": "Nur schnelle Spiele",
+    "quiet": "Kein Gerede"
+  },
   "results": {
     "backToRoom": "Zurück in den Raum",
     "closed": "Der Raum ist zu",
     "kicked": "Der Raumbesitzer hat dich aus dem Raum entfernt.",
     "myRoom": "Zu meinem Raum"
+  },
+  "a11y": {
+    "ready": "{{name}}: bereit",
+    "notReady": "{{name}}: nicht bereit",
+    "locked": "Der Raum ist gesperrt",
+    "unlocked": "Der Raum ist offen"
   },
   "settings": {
     "bans": {
@@ -132,7 +144,9 @@
       "loading": "Gesperrte werden geladen",
       "retry": "Nochmal",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Gesperrt"
+      "title": "Gesperrt",
+      "row": "Gesperrt · {{n}}",
+      "rowHint": "Auch wer für eine Weile rausgeworfen wurde"
     },
     "left": {
       "ban": "Für den Raum sperren",
@@ -151,6 +165,33 @@
     },
     "lock": "Raum sperren",
     "lockClosed": "Sperren geht, wenn der Raum offen ist",
+    "loading": "Raumeinstellungen werden geladen",
+    "loadError": "Laden hat nicht geklappt.",
+    "retry": "Nochmal",
+    "tagline": {
+      "title": "Raumstil",
+      "sheetTitle": "Raumstil",
+      "failed": "Der Stil wurde nicht gespeichert. Versuch es noch mal."
+    },
+    "code": {
+      "title": "Raumcode",
+      "rotate": "Code ändern",
+      "left_one": "Noch {{count}} Änderung in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "Noch {{count}} Änderungen in $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "den nächsten {{count}} Tag",
+      "nextDays_other": "den nächsten {{count}} Tagen",
+      "nextIn_one": "Wieder änderbar in {{count}} Tag",
+      "nextIn_other": "Wieder änderbar in {{count}} Tagen",
+      "confirm": {
+        "title": "Raumcode ändern?",
+        "body": "Der alte Code und der alte Link gelten sofort nicht mehr. Wer jetzt im Raum ist, bleibt, bekommt aber den neuen Code nicht.",
+        "confirm": "Code ändern",
+        "cancel": "Abbrechen"
+      },
+      "done": "Code geändert. Der alte Code und der alte Link gelten nicht mehr.",
+      "failed": "Der Code wurde nicht geändert. Versuch es noch mal.",
+      "cap": "Gerade sind keine Codeänderungen mehr übrig."
+    },
     "lockHint": "Niemand Neues kommt rein, bis du öffnest oder der Raum schließt",
     "subtitle": "Raum von {{name}}",
     "title": "Raumeinstellungen"
@@ -231,6 +272,8 @@
       "title_other": "Raum schließen? {{count}} Spieler sind drin."
     },
     "members": "{{n}} von {{max}} im Raum",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Gilt ab Spielende",
       "ban": "Für den Raum sperren",
@@ -283,6 +326,10 @@
     "settings": "Raumeinstellungen",
     "share": "Link teilen",
     "shareFailed": "Teilen ließ sich nicht öffnen",
+    "plate": {
+      "codeRotated": "Code geändert",
+      "codeRotatedA11y": "Der Raumcode wurde geändert. Frag den Raumbesitzer nach dem neuen Code."
+    },
     "shareMessage": "Spiel mit mir Sudoku Fight! Raumcode: {{code}}\n{{link}}",
     "title": "Raum von {{name}}"
   }

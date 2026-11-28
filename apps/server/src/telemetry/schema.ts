@@ -16,6 +16,7 @@ import {
   ROOM_ENTER_VIAS,
   ROOM_KICK_FROM,
   ROOM_RULES,
+  ROOM_TAGLINES,
   ROOM_VISIBILITIES,
   type RoomEventProps,
   TELEMETRY_EVENT_NAMES,
@@ -35,10 +36,10 @@ import { z } from 'zod';
  * every older event in it). A name that is not a name at all (not a string of 1–64 characters) is still a 400.
  *
  * Some events have their props checked too (EVENT_PROPS): `report_sent` exactly, the six of staged practice,
- * the two of playing with friends (1.0.4, generation 3) and the eleven of the permanent rooms (phase A1,
+ * the two link events (named in 1.0.4, generation 3) and the thirteen of the permanent rooms (phases A1, A2,
  * generation 4) by type and range, with an extra key let through (the next app may add one); `app_update_required`
- * (1.2.0, generation 4) the same way. The four room events of 1.0.4 (protocol ROOM_CLOSED_TELEMETRY_EVENTS) are no
- * names of this server any more: an old app's are skipped, alone, and counted in `ignored` (S29).
+ * (1.2.0, generation 4) the same way. The 1.0.4 room's own four (friends_room_*) went with it (D167): like any name
+ * this server does not know, they would be skipped, alone, and counted in `ignored`.
  */
 
 /** Events from before this are refused: the app did not exist, so the phone's clock is wrong. */
@@ -175,6 +176,9 @@ const ROOM_EVENT_PROPS: { [N in keyof RoomEventProps]: z.ZodType<RoomEventProps[
   room_ready: z.looseObject({ on: z.boolean(), waiting: z.boolean() }),
   rooms_visited: z.looseObject({ shown: int(0, ROOM_RULES.maxVisited), open: int(0, ROOM_RULES.maxVisited) }),
   rooms_visited_remove: z.looseObject({}) as unknown as z.ZodType<Record<string, never>>,
+  // A2: the tagline the owner set (or none), and the rotations left after "החלף קוד". Never the code.
+  room_settings: z.looseObject({ tagline: oneOf([...ROOM_TAGLINES, 'none']) }),
+  room_code_rotate: z.looseObject({ left: int(0, ROOM_RULES.codeRotations.max - 1) }),
 };
 
 /**

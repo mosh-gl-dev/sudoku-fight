@@ -230,6 +230,53 @@ describe('S3 "נסגר בסוף המשחק"', () => {
   });
 });
 
+describe('S41 the admin\'s "סגור את החדר" (A2, D163)', () => {
+  it('no game: the session closes now, everyone told `closed`', () => {
+    const s = open();
+    seat(s, 'ben');
+    expect(s.adminClose()).toEqual({
+      out: [
+        { id: 'ana', reason: 'closed' },
+        { id: 'ben', reason: 'closed' },
+      ],
+      closed: 'closed',
+    });
+    expect(s.isClosed).toBe(true);
+    expect(s.adminClose()).toEqual({ out: [], closed: null });
+  });
+
+  it('a game running: it plays to the end, then closes; the owner here, leaving or coming back changes nothing', () => {
+    const s = open();
+    seat(s, 'ben');
+    playing(s, 'ben');
+    expect(s.adminClose()).toEqual({ out: [], closed: null, closing: true });
+    expect(s.closing).toBe(true);
+    expect(s.presenceOf('ana')).toBe('inGame');
+    // The owner leaves and comes back during the game: still closing, and with the admin's reason.
+    s.leave('ana');
+    s.connect(profile('ana'));
+    expect(s.closing).toBe(true);
+    expect(s.gameOver()).toEqual({
+      out: [
+        { id: 'ana', reason: 'closed' },
+        { id: 'ben', reason: 'closed' },
+      ],
+      closed: 'closed',
+    });
+  });
+});
+
+describe('the settings the session keeps (A2)', () => {
+  it('the tagline and the visibility, as opened and as changed', () => {
+    const s = open({ tagline: 'serious', visibility: 'public' });
+    expect([s.tagline, s.visibility, s.snapshot().tagline]).toEqual(['serious', 'public', 'serious']);
+    s.setTagline(null);
+    s.setVisibility('private');
+    expect([s.tagline, s.visibility, s.snapshot().tagline]).toEqual([null, 'private', null]);
+    expect(open().tagline).toBeNull();
+  });
+});
+
 describe("S4 the holds: owner 6 h, guest 30 min (private); a leaver's grace starts at gameOver", () => {
   it('a guest away 30 minutes loses the seat, with no message, and joins left[]', () => {
     const s = open();

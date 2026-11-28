@@ -105,10 +105,7 @@
       "label": "Classée · 4 joueurs"
     },
     "friends": {
-      "create": "Créer salon",
-      "createHint": "Ouvre un salon d’attente avec un code à envoyer à tes amis",
-      "join": "Entrer un code",
-      "joinHint": "Tape les 6 chiffres que tu as reçus"
+      "join": "Entrer un code"
     },
     "solo": {
       "name": "Entraînement solo",

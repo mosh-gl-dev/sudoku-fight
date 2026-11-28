@@ -102,10 +102,7 @@
       "label": "Ranked spel · 4 spelers"
     },
     "friends": {
-      "create": "Maak kamer",
-      "createHint": "Opent een wachtkamer met een code om naar je vrienden te sturen",
-      "join": "Code invoeren",
-      "joinHint": "Typ de 6 cijfers die je kreeg"
+      "join": "Code invoeren"
     },
     "solo": {
       "name": "Solo oefenen",

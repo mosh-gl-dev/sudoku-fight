@@ -16,6 +16,7 @@ import type { SessionEntryView } from './session';
  *            while the room is public with its owner in it (phase B; never in A1).
  *   back     POST /v1/rooms/back: my held seat first; else a valid ticket of the session a server update
  *            closed (the one the live session replaced, `restartedFrom`); else `kicked` when the owner took me out while I was away in this session; else notOpen.
+ *            A ticket of a code entrant signed before a code rotation (A2) brings it back without the code.
  *
  * The order of a guest's checks: suspended → the room (no code, no visit row: notOpen) → closed, locked,
  * closing, the owner suspended, a kick or ban in force, a block by anyone inside: all `notOpen`, one answer
@@ -50,8 +51,13 @@ export interface EntryFacts {
   blockedInside: boolean;
   /** visited: this account's visit row of the room (its via), or null. */
   visit: RoomVia | null;
-  /** back: the ticket, verified for this account and room (backTicket.ts), or null. */
-  ticket: { sessionId: string; via: RoomEntryVia } | null;
+  /**
+   * back: the ticket, verified for this account and room (backTicket.ts), or null. `codeGen`: the room's code
+   * generation it was signed in (absent: 0).
+   */
+  ticket: { sessionId: string; via: RoomEntryVia; codeGen?: number } | null;
+  /** The room's code generation now (rooms.code_set_at ms; absent or 0: never rotated) (A2, D158). */
+  codeGen?: number;
   /**
    * back: the session the live one replaced after a server update (its close was `serverRestart`), or null.
    * Only a ticket of THAT session brings back a guest whose seat is gone (§15, §16.3).
@@ -82,6 +88,11 @@ export type EntryDecision =
       via: RoomEntryVia;
       /** The place to free first (leaveRoom), or null. */
       leave: AccountPlace | null;
+      /**
+       * A2 (D158): a guest by code back with a ticket signed before the code was rotated: in without the code
+       * (RoomSession.reserve codeStale). Only on a `ticket` seat; a held seat keeps the session's own flag.
+       */
+      codeStale?: true;
     }
   | {
       ok: false;
@@ -175,6 +186,8 @@ function back(f: EntryFacts): EntryDecision {
     const roomId = f.roomId ?? '';
     if (!decidePlace(f.place, { kind: 'room', roomId }, false).ok) return notOpen;
   }
+  if (seat === 'ticket' && via === 'code' && (f.ticket?.codeGen ?? 0) !== (f.codeGen ?? 0))
+    return { ok: true, seat, via, leave: null, codeStale: true };
   return { ok: true, seat, via, leave: null };
 }
 

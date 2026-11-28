@@ -33,7 +33,4 @@ export const ROOM_PAGE_TEXTS_FR: PageTexts = {
   badHeading: 'Ce lien est incomplet',
   badText:
     'Ce lien ne contient pas de code de salon valide. Demande le code du salon (6 caractères) à la personne qui te l’a envoyé, puis, dans l’application : {path}.',
-  oldTitle: 'Ancien lien · Sudoku Fight',
-  oldHeading: 'Ce lien vient d’une version précédente',
-  oldText: 'Ce lien vient d’une version précédente du jeu. Demande un nouveau lien.',
 };

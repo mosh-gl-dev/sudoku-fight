@@ -108,10 +108,7 @@
       "label": "Rankingowa · 4 graczy"
     },
     "friends": {
-      "create": "Nowy pokój",
-      "createHint": "Otwiera poczekalnię z kodem do wysłania znajomym",
-      "join": "Dołącz z kodem",
-      "joinHint": "Wpisz otrzymane 6 cyfr"
+      "join": "Dołącz z kodem"
     },
     "solo": {
       "name": "Trening solo",

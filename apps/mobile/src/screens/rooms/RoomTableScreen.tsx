@@ -9,6 +9,7 @@ import type {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  AccessibilityInfo,
   BackHandler,
   type LayoutChangeEvent,
   ScrollView,
@@ -34,6 +35,7 @@ import { RoomBanner, RoomGoldButton, RoomPlate } from './RoomParts';
 import { GameSheet, PlayerSheet } from './RoomSheets';
 import { RoomTable } from './RoomTable';
 import {
+  announcementsOf,
   bannerOf,
   centerOf,
   closedDialogOf,
@@ -86,6 +88,16 @@ export interface RoomTableScreenProps {
   toast: (message: string) => void;
   /** Android's back is "יציאה" (the screen shown, not during the count); the closed dialog's back goes home. */
   backLeaves?: boolean;
+  /**
+   * Any touch on the screen (5.5, A2: the keep-awake's idle clock starts again). Seen as the touch starts, never
+   * taking it from what was touched.
+   */
+  onActivity?: () => void;
+  /**
+   * The table is the screen in front (false while the settings or "חסומים" are pushed over it): what others change
+   * is announced only then (heard later as the table is drawn again).
+   */
+  focused?: boolean;
   clock?: Clock;
   testID?: string;
 }
@@ -111,6 +123,8 @@ export function RoomTableScreen({
   onClosedAction,
   toast,
   backLeaves = false,
+  onActivity,
+  focused = true,
   clock = systemClock,
   testID = 'room-table',
 }: RoomTableScreenProps) {
@@ -158,6 +172,16 @@ export function RoomTableScreen({
   const faded = connection !== 'ok' || closed !== null;
   // During the count nothing but the table's own beat: no settings (the gear, the owner's tag) either (17.5).
   const still = faded || shown?.phase === 'starting';
+
+  // A screen reader hears what others change at the table: "Dana: מוכן", the lock (tableModel announcementsOf).
+  const heard = useRef<RoomView | null>(view);
+  useEffect(() => {
+    const prev = heard.current;
+    heard.current = view;
+    // Behind the settings or "חסומים": the picture is kept, nothing said (coming back announces nothing old).
+    if (!focused) return;
+    for (const line of announcementsOf(t, prev, view)) AccessibilityInfo.announceForAccessibility(line);
+  }, [view, t, focused]);
 
   // The count's beats (3, 2, 1, GO), each once.
   const step = center.kind === 'countdown' ? String(center.step) : null;
@@ -250,7 +274,14 @@ export function RoomTableScreen({
   };
 
   return (
-    <View style={[styles.root, { paddingTop: top }]} testID={testID}>
+    <View
+      style={[styles.root, { paddingTop: top }]}
+      onStartShouldSetResponderCapture={() => {
+        onActivity?.();
+        return false;
+      }}
+      testID={testID}
+    >
       <View style={styles.header}>
         <Button variant="ghost" icon="logout" label={t('table.leave')} onPress={leave} testID="room-leave" />
         <View style={styles.titles} onLayout={titleFit.onBox} testID="room-titles">
@@ -283,9 +314,25 @@ export function RoomTableScreen({
             </View>
           ) : null}
           {header.subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1} testID="room-subtitle">
-              {header.subtitle}
-            </Text>
+            // "בשביל הכיף · ⁦3⁩ מתוך ⁦4⁩ בחדר": the tagline is the part a narrow line cuts; the count stays whole.
+            <View
+              style={styles.subtitleRow}
+              accessible
+              accessibilityLabel={header.subtitleLabel ?? header.subtitle}
+              testID="room-subtitle-row"
+            >
+              {header.tagline ? (
+                <>
+                  <Text style={[styles.subtitle, styles.tagline]} numberOfLines={1} testID="room-tagline">
+                    {header.tagline}
+                  </Text>
+                  <Text style={styles.subtitle}>{t('table.subtitleSep')}</Text>
+                </>
+              ) : null}
+              <Text style={[styles.subtitle, styles.count]} numberOfLines={1} testID="room-subtitle">
+                {header.subtitle}
+              </Text>
+            </View>
           ) : null}
         </View>
         <View style={styles.headerEnd}>
@@ -483,7 +530,10 @@ const styles = StyleSheet.create({
     opacity: 0,
     transform: [{ translateY: -OFFSCREEN }],
   },
+  subtitleRow: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%' },
   subtitle: { ...text('micro'), color: color.textMuted },
+  tagline: { flexShrink: 1 },
+  count: { flexShrink: 0 },
   headerEnd: { minWidth: T.headerHeight, alignItems: 'flex-end' },
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1 },

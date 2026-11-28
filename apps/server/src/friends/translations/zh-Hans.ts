@@ -31,7 +31,4 @@ export const ROOM_PAGE_TEXTS_ZH_HANS: PageTexts = {
   badTitle: '链接无效 · Sudoku Fight',
   badHeading: '此链接不完整',
   badText: '此链接中没有有效的房间码。请向发送链接的好友索要房间码（6个字符），然后在应用中：{path}。',
-  oldTitle: '旧链接 · Sudoku Fight',
-  oldHeading: '此链接来自旧版本',
-  oldText: '此链接来自游戏的旧版本。请索要新的链接。',
 };

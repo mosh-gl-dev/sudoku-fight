@@ -276,7 +276,7 @@ describe('"משחק חדש": the same kind of game, one tap (UX-2)', () => {
 
   it('ranked from matchmaking: the same queue; a table that is not open falls back to 2', () => {
     const ranked = again({ mode: 'ranked', gameType: 'normal', players: 3 });
-    const queue = { queueKey: 'normal-3p', friendsHost: false };
+    const queue = { queueKey: 'normal-3p' };
     expect(newGameTarget(ranked, queue)).toEqual({ kind: 'ranked', gameType: 'normal', players: 3 });
     expect(newGameTarget({ ...ranked, players: 7 }, queue)).toEqual({
       kind: 'ranked',
@@ -287,20 +287,14 @@ describe('"משחק חדש": the same kind of game, one tap (UX-2)', () => {
 
   it('a room by code outside matchmaking: back to the rooms', () => {
     const ranked = again({ mode: 'ranked', players: 2 });
-    expect(newGameTarget(ranked, { queueKey: null, friendsHost: false })).toEqual({ kind: 'rooms' });
+    expect(newGameTarget(ranked, { queueKey: null })).toEqual({ kind: 'rooms' });
     expect(newGameTarget(ranked, null)).toEqual({ kind: 'rooms' });
   });
 
-  it('friends: back to playing with friends, as the host (a new room) or a guest (a code), never the modes', () => {
+  it("a room's game (friends): the New Game screen (rooms spec 9.6), never a search", () => {
     const friends = again({ mode: 'ranked', players: 3, friends: true });
-    expect(newGameTarget(friends, { queueKey: null, friendsHost: true })).toEqual({
-      kind: 'friends',
-      host: true,
-    });
-    expect(newGameTarget(friends, { queueKey: null, friendsHost: false })).toEqual({
-      kind: 'friends',
-      host: false,
-    });
-    expect(newGameTarget(friends, null)).toEqual({ kind: 'friends', host: false });
+    expect(newGameTarget(friends, { queueKey: null })).toEqual({ kind: 'modes' });
+    expect(newGameTarget(friends, { queueKey: 'normal-3p' })).toEqual({ kind: 'modes' });
+    expect(newGameTarget(friends, null)).toEqual({ kind: 'modes' });
   });
 });

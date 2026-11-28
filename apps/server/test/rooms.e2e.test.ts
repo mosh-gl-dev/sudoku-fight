@@ -14,7 +14,11 @@ import type { ClientAction, GameEvent, GameEventType } from '@sudoku-fight/engin
 import {
   ACCOUNT_PATHS,
   ADMIN_API_PREFIX,
-  FRIENDS_PATHS,
+  type AdminRoomActionResult,
+  adminRoomClosePath,
+  type AdminRoomDetail,
+  adminRoomOfOwnerPath,
+  adminRoomPrivatePath,
   isRoomCode,
   MATCHMAKING_ROOM_NAME,
   type Me,
@@ -23,6 +27,7 @@ import {
   ROOM_GAME_NAME,
   ROOM_LOBBY_NAME,
   ROOM_SERVER_MESSAGE_TYPES,
+  ROOM_TAGLINES,
   roomBanPath,
   type RoomBansResponse,
   type RoomsError,
@@ -40,6 +45,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { createAppServer } from '../src/app';
 import { DEFAULT_PRACTICE_XP_DAILY_CAP } from '../src/config';
 import {
+  adminAudit,
   gamePlayers,
   games,
   opponentHistory,
@@ -87,6 +93,22 @@ const NAMES = [
   'Max',
   'Ned',
   'Oz',
+  // A2 (S38–S41).
+  'Pia',
+  'Quin',
+  'Rex',
+  'Sam',
+  'Tia',
+  'Uri',
+  'Val',
+  'Wes',
+  'Xia',
+  'Yan',
+  // A2 races (S39).
+  'Zed',
+  'Ada',
+  'Bo',
+  'Cal',
 ];
 
 let t: TestDb;
@@ -410,7 +432,14 @@ describe('the permanent rooms (A1) on the real server', () => {
     ).toBe(1);
 
     expect((await send<MyRoomResponse>('GET', 'Ana', ROOMS_PATHS.mine)).body).toEqual({
-      room: { code, gameType: 'normal', open: true, members: 1, maxMembers: 4 },
+      room: {
+        code,
+        gameType: 'normal',
+        open: true,
+        members: 1,
+        maxMembers: 4,
+        rotations: { left: 3, max: 3, nextAt: null },
+      },
     });
 
     // No token: 401 with rooms: true, on every route.
@@ -500,19 +529,11 @@ describe('the permanent rooms (A1) on the real server', () => {
     });
   });
 
-  it('[S26][S27] the 1.0.4 routes answer a bare 404; six digits are an old code (410); a code in any form', async () => {
-    for (const [path, body] of [
-      [FRIENDS_PATHS.rooms, {}],
-      [FRIENDS_PATHS.join, { code: '123456' }],
-    ] as const) {
-      const res = await send<{ error: string; rooms?: true }>('POST', 'Ben', path, body);
-      expect(res.status).toBe(404);
-      expect(res.body.rooms).toBeUndefined();
-    }
-    for (const code of ['123456', '123 456', '٠١٢٣٤٥']) {
+  it('[S27′] six digits are no code: badRequest (field code), never counted (D167); a code in any form', async () => {
+    for (const code of ['123456', '234 567', '٢٣٤٥٦٧']) {
       expect(await refusal('Ben', ROOMS_PATHS.codeJoin, { code })).toEqual([
-        410,
-        expect.objectContaining({ error: 'oldCode', rooms: true }),
+        400,
+        expect.objectContaining({ error: 'badRequest', field: 'code', rooms: true }),
       ]);
     }
     const { code, members } = await roomOf('Cy');
@@ -1069,7 +1090,7 @@ describe('the permanent rooms (A1) on the real server', () => {
     expect(await t.db.select().from(rooms).where(eq(rooms.id, roomId))).toEqual([]);
     expect(await t.db.select().from(roomSessions).where(eq(roomSessions.roomId, roomId))).toEqual([]);
     expect(await t.db.select().from(roomCodesRetired).where(eq(roomCodesRetired.code, code))).toEqual([
-      { code, retiredAt: expect.any(Date), reason: 'deleted' },
+      { code, retiredAt: expect.any(Date), reason: 'deleted', roomId: null },
     ]);
     expect(await refusal('Oz', ROOMS_PATHS.codeJoin, { code })).toEqual([404, NOT_OPEN]);
     // The game stays (both players' history), no longer linked to the room that is gone.
@@ -1098,6 +1119,351 @@ describe('the permanent rooms (A1) on the real server', () => {
         .from(roomVisits)
         .where(eq(roomVisits.userId, idOf('Oz'))),
     ).toEqual([]);
+  });
+
+  it('logged nothing unexpected', () => {
+    expect(log.errors).toEqual([]);
+  });
+});
+
+/** POST of an admin room action (A2) with the signed-in admin's cookie. */
+async function adminAct<T>(path: string): Promise<{ status: number; body: T }> {
+  const res = await fetch(`${url}${ADMIN_API_PREFIX}${path}`, {
+    method: 'POST',
+    headers: { cookie: adminCookie, 'content-type': 'application/json', connection: 'close' },
+    body: '{}',
+  });
+  return { status: res.status, body: (await res.json()) as T };
+}
+
+/** The browser page of a room link, with the code itself taken out (the page names the code it was opened with). */
+async function linkPage(code: string): Promise<[number, string]> {
+  const res = await fetch(`${url}/r/${code}`, { headers: { connection: 'close' } });
+  const forms = [code, `${code.slice(0, 3)} ${code.slice(3)}`, [...code].join(' ')];
+  let page = await res.text();
+  for (const form of forms) page = page.split(form).join('<code>');
+  return [res.status, page];
+}
+
+describe('the room settings and the admin actions (A2) on the real server', () => {
+  it('[S38] PATCH mine and POST mine/code: a token, an account, not suspended, a room; bad bodies', async () => {
+    const routes: [string, string, unknown][] = [
+      ['PATCH', ROOMS_PATHS.mine, { tagline: 'quiet' }],
+      ['POST', ROOMS_PATHS.mineCode, {}],
+    ];
+    for (const [method, path, body] of routes) {
+      const none = await send<RoomsError>(method, null, path, body);
+      expect([path, none.status, none.body.error, none.body.rooms]).toEqual([
+        path,
+        401,
+        'unauthorized',
+        true,
+      ]);
+      expect(none.headers.get('cache-control')).toBe('no-store');
+      const stranger = await tokens.sign(
+        { uid: 'fb-nobody-a2', email: 'n2@example.com', emailVerified: true },
+        Date.now(),
+      );
+      const unknown = await call<RoomsError>(url, method, path, {
+        token: stranger,
+        body,
+        headers: { connection: 'close' },
+      });
+      expect([path, unknown.status, unknown.body.error]).toEqual([path, 404, 'notRegistered']);
+      // Pia never entered: no room row.
+      expect([path, (await send<RoomsError>(method, 'Pia', path, body)).body]).toEqual([path, NOT_OPEN]);
+    }
+    // Suspended: 403, nothing written.
+    await Member.enter('Xia', await enterMine('Xia')).then((m) => m.leaveRoom());
+    await t.db
+      .update(users)
+      .set({ suspendedAt: new Date() })
+      .where(eq(users.id, idOf('Xia')));
+    for (const [method, path, body] of routes) {
+      const r = await send<RoomsError>(method, 'Xia', path, body);
+      expect([path, r.status, r.body.error, r.body.rooms]).toEqual([path, 403, 'suspended', true]);
+    }
+    await t.db
+      .update(users)
+      .set({ suspendedAt: null })
+      .where(eq(users.id, idOf('Xia')));
+    const [row] = await t.db
+      .select()
+      .from(rooms)
+      .where(eq(rooms.ownerId, idOf('Xia')));
+    expect([row?.tagline, row?.codeSetAt]).toEqual([null, null]);
+    // A body that is not a tagline: 400, field tagline.
+    for (const body of [{}, { tagline: 'party' }, { tagline: 7 }]) {
+      const r = await send<RoomsError>('PATCH', 'Xia', ROOMS_PATHS.mine, body);
+      expect([r.status, r.body.error, r.body.field, r.body.rooms]).toEqual([
+        400,
+        'badRequest',
+        'tagline',
+        true,
+      ]);
+    }
+  });
+
+  it('[S40] the tagline: each of the 6 and none are kept, and every member of a live room sees it at once', async () => {
+    const pia = await Member.enter('Pia', await enterMine('Pia'));
+    const quin = await Member.enter('Quin', await byCode('Quin', pia.state!.code!));
+    await pia.stateWhere((s) => s.members.length === 2, 'Quin in');
+    expect('tagline' in pia.state!).toBe(false);
+    for (const tagline of [...ROOM_TAGLINES, null]) {
+      const res = await send<MyRoomResponse>('PATCH', 'Pia', ROOMS_PATHS.mine, { tagline });
+      expect(res.status).toBe(200);
+      expect(res.body.room?.tagline).toBe(tagline ?? undefined);
+      for (const m of [pia, quin])
+        await m.stateWhere((s) => s.tagline === (tagline ?? undefined), `the tagline ${tagline}`);
+      const [row] = await t.db.select().from(rooms).where(eq(rooms.ownerId, pia.id));
+      expect(row?.tagline).toBe(tagline);
+    }
+    await send('PATCH', 'Pia', ROOMS_PATHS.mine, { tagline: 'beginners' });
+    expect((await send<MyRoomResponse>('GET', 'Pia', ROOMS_PATHS.mine)).body.room?.tagline).toBe('beginners');
+    await leaveAll(quin, pia);
+    // The next session opens with it.
+    const again = await Member.enter('Pia', await enterMine('Pia'));
+    expect(again.state?.tagline).toBe('beginners');
+    await leaveAll(again);
+  });
+
+  it('[S39] "החלף קוד" end to end: the owner, a guest inside, a guest who left, the old code, the new one, the cap', async () => {
+    const { code, roomId, members } = await roomOf('Rex', 'Sam');
+    const [rex, sam] = members as [Member, Member];
+    // Tia was here (a `code` visit row), and left.
+    await Member.enter('Tia', await byCode('Tia', code)).then((m) => m.leaveRoom());
+    await rex.stateWhere((s) => s.members.length === 2, 'Tia out');
+    const oldPage = await linkPage(code);
+
+    const rotated = await send<MyRoomResponse>('POST', 'Rex', ROOMS_PATHS.mineCode);
+    expect(rotated.status).toBe(200);
+    const fresh = rotated.body.room!.code;
+    expect(isRoomCode(fresh) && fresh !== code).toBe(true);
+    expect(rotated.body.room!.rotations).toEqual({ left: 2, max: 3, nextAt: expect.any(Number) });
+
+    // The owner's copy has the new code at once; Sam's has none, and says so.
+    await rex.stateWhere((s) => s.code === fresh, 'the new code');
+    const samState = await sam.stateWhere((s) => s.codeRotated === true, 'codeRotated');
+    expect(samState.code).toBeUndefined();
+    expect(JSON.stringify(samState)).not.toContain(fresh);
+    // The old code is a code that does not exist: the very answer of an unknown code.
+    expect(await refusal('Val', ROOMS_PATHS.codeJoin, { code })).toEqual([404, NOT_OPEN]);
+    expect(await refusal('Val', ROOMS_PATHS.codeJoin, { code: 'WX23WX' })).toEqual([404, NOT_OPEN]);
+    // Tia's row is gone with the old code: not in her list, and the one-tap way back is notOpen.
+    const tiaList = await send<VisitedRoomsResponse>('GET', 'Tia', ROOMS_PATHS.visited);
+    expect(tiaList.body.rooms.map((r) => r.roomId)).not.toContain(roomId);
+    expect(await refusal('Tia', ROOMS_PATHS.visitedJoin, { roomId })).toEqual([404, NOT_OPEN]);
+    // The link pages of the old and the new code are one page.
+    expect(await linkPage(fresh)).toEqual(oldPage);
+    // Val comes in with the new code and sees it.
+    const val = await Member.enter('Val', await byCode('Val', fresh));
+    expect(val.state?.code).toBe(fresh);
+
+    // Sam stays without the code: away and back in its held seat, and through a game.
+    const samTicket = sam.state!.back;
+    void sam.room.leave(false);
+    await rex.stateWhere((s) => s.members.find((m) => m.id === sam.id)?.presence === 'away', 'Sam away');
+    const samBack = await Member.enter(
+      'Sam',
+      await ticket('Sam', ROOMS_PATHS.back, { roomId, back: samTicket }),
+    );
+    expect([samBack.state?.code, samBack.state?.codeRotated]).toEqual([undefined, true]);
+    // His `code` visit row went with the old code, and coming back does not write it again.
+    expect(await t.db.select().from(roomVisits).where(eq(roomVisits.userId, sam.id))).toEqual([]);
+    samBack.send('setReady', { ready: true });
+    await rex.stateWhere((s) => s.members.find((m) => m.id === sam.id)?.ready === true, 'Sam ready');
+    rex.send('start');
+    const [pr, ps] = await Promise.all([rex.play(), samBack.play()]);
+    await Promise.all([pr.finish(), ps.event('gameOver')]);
+    const afterGame = await samBack.stateWhere((s) => s.phase === 'waiting', 'waiting again');
+    expect([afterGame.code, afterGame.codeRotated]).toEqual([undefined, true]);
+    await Promise.all([pr, ps].map((p) => p.room.leave().catch(() => undefined)));
+    // In again with the new code: the code is his again.
+    const samAgain = await Member.enter('Sam', await byCode('Sam', fresh));
+    expect(samAgain.state?.code).toBe(fresh);
+
+    // GET mine: the new code and the rotations; then two more, and the 4th in 30 days is the cap.
+    expect((await send<MyRoomResponse>('GET', 'Rex', ROOMS_PATHS.mine)).body.room).toMatchObject({
+      code: fresh,
+      rotations: { left: 2, max: 3 },
+    });
+    expect((await send<MyRoomResponse>('POST', 'Rex', ROOMS_PATHS.mineCode)).body.room?.rotations?.left).toBe(
+      1,
+    );
+    const third = await send<MyRoomResponse>('POST', 'Rex', ROOMS_PATHS.mineCode);
+    expect(third.body.room?.rotations?.left).toBe(0);
+    const cap = await send<RoomsError>('POST', 'Rex', ROOMS_PATHS.mineCode);
+    expect([cap.status, cap.body.error, cap.body.cap, cap.body.rooms]).toEqual([
+      429,
+      'tooManyRequests',
+      'codeRotations',
+      true,
+    ]);
+    const thirtyDays = 30 * 24 * 3600;
+    expect(cap.body.retryAfterSec).toBeGreaterThan(thirtyDays - 120);
+    expect(cap.body.retryAfterSec).toBeLessThanOrEqual(thirtyDays);
+    expect(cap.headers.get('retry-after')).toBe(String(cap.body.retryAfterSec));
+    const retired = await t.db.select().from(roomCodesRetired).where(eq(roomCodesRetired.roomId, roomId));
+    expect(retired.map((r) => r.reason)).toEqual(['rotated', 'rotated', 'rotated']);
+    expect(retired.map((r) => r.code)).toContain(code);
+    // No code in the log.
+    expect(log.lines.some((l) => l.includes('code rotated'))).toBe(true);
+    expect(JSON.stringify(log.lines)).not.toMatch(new RegExp(`${code}|${fresh}`));
+    await leaveAll(samAgain, val, rex);
+  });
+
+  it('[S39] "החלף קוד" while an entry by the old code, or by a `code` visit row, reads its facts: notOpen, nothing written', async () => {
+    const { code, roomId, members } = await roomOf('Zed');
+    const [zed] = members as [Member];
+    // Bo was here by the code (a `code` visit row) and left.
+    await Member.enter('Bo', await byCode('Bo', code)).then((m) => m.leaveRoom());
+    await zed.stateWhere((s) => s.members.length === 1, 'Bo out');
+    const facts = RoomsService.prototype as unknown as { factsOf: (...a: unknown[]) => Promise<unknown> };
+    /** The next entry finds its row, the code is rotated, and then its facts come back. */
+    const rotateDuringFacts = () => {
+      const spy = jest.spyOn(facts, 'factsOf');
+      spy.mockImplementationOnce(async function (this: typeof facts, ...args: unknown[]) {
+        spy.mockRestore();
+        const found = await this.factsOf(...args);
+        expect((await send<MyRoomResponse>('POST', 'Zed', ROOMS_PATHS.mineCode)).status).toBe(200);
+        return found;
+      });
+      return spy;
+    };
+    const codeNow = async () => (await send<MyRoomResponse>('GET', 'Zed', ROOMS_PATHS.mine)).body.room!.code;
+    try {
+      // Bo's row is read before the rotation deletes it.
+      rotateDuringFacts();
+      expect(await refusal('Bo', ROOMS_PATHS.visitedJoin, { roomId })).toEqual([404, NOT_OPEN]);
+      // Ada's code is the room's when it is read, and rotated before her seat.
+      const current = await codeNow();
+      expect(current).not.toBe(code);
+      rotateDuringFacts();
+      expect(await refusal('Ada', ROOMS_PATHS.codeJoin, { code: current })).toEqual([404, NOT_OPEN]);
+    } finally {
+      jest.restoreAllMocks();
+    }
+    // Neither got in, and neither has a `code` row to come back by.
+    expect(zed.state?.members.map((m) => m.id)).toEqual([zed.id]);
+    expect(
+      await t.db
+        .select()
+        .from(roomVisits)
+        .where(and(eq(roomVisits.roomId, roomId), inArray(roomVisits.userId, [idOf('Ada'), idOf('Bo')]))),
+    ).toEqual([]);
+    // The code of now still works.
+    const fresh = await codeNow();
+    const ada = await Member.enter('Ada', await byCode('Ada', fresh));
+    expect(ada.state?.code).toBe(fresh);
+    await leaveAll(ada, zed);
+  });
+
+  it('[S39][S40] a rotation and a tagline while the room opens: the session starts with the new code and tagline', async () => {
+    const profiles = RoomsService.prototype as unknown as {
+      profileOf: (...a: unknown[]) => Promise<unknown>;
+    };
+    const spy = jest.spyOn(profiles, 'profileOf');
+    let before = '';
+    spy.mockImplementationOnce(async function (this: typeof profiles, ...args: unknown[]) {
+      spy.mockRestore();
+      // The row exists (made by this entry); nothing is live yet.
+      before = (await send<MyRoomResponse>('GET', 'Cal', ROOMS_PATHS.mine)).body.room!.code;
+      expect((await send('PATCH', 'Cal', ROOMS_PATHS.mine, { tagline: 'quiet' })).status).toBe(200);
+      expect((await send('POST', 'Cal', ROOMS_PATHS.mineCode)).status).toBe(200);
+      return this.profileOf(...args);
+    });
+    const cal = await enterMine('Cal')
+      .then((ticketOf) => Member.enter('Cal', ticketOf))
+      .finally(() => jest.restoreAllMocks());
+    const current = (await send<MyRoomResponse>('GET', 'Cal', ROOMS_PATHS.mine)).body.room!.code;
+    expect(current).not.toBe(before);
+    expect([cal.state?.code, cal.state?.tagline]).toEqual([current, 'quiet']);
+    // The code it shows is the one that opens it.
+    const ada = await Member.enter('Ada', await byCode('Ada', current));
+    expect(ada.state?.code).toBe(current);
+    await leaveAll(ada, cal);
+  });
+
+  it('[S41] "סגור את החדר" of a waiting room: everyone is told `closed`, the session goes, one audit row', async () => {
+    const { roomId, members } = await roomOf('Uri', 'Wes');
+    const [uri, wes] = members as [Member, Member];
+    const res = await adminAct<AdminRoomActionResult>(adminRoomClosePath(roomId));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      live: null,
+      visibility: 'private',
+      audit: { action: 'roomClose', targetUserId: uri.id, details: { roomId, phase: 'waiting', members: 2 } },
+    });
+    expect([await uri.closed(), await wes.closed()]).toEqual(['closed', 'closed']);
+    const session = await until(
+      async () =>
+        (
+          await t.db
+            .select()
+            .from(roomSessions)
+            .where(and(eq(roomSessions.roomId, roomId), isNotNull(roomSessions.closedAt)))
+        )[0],
+      'the closed session',
+    );
+    expect(session.closeReason).toBe('closed');
+    const audit = await t.db.select().from(adminAudit).where(eq(adminAudit.targetUserId, uri.id));
+    expect(audit).toHaveLength(1);
+    const [row] = await t.db.select().from(rooms).where(eq(rooms.id, roomId));
+    expect(JSON.stringify(audit)).not.toContain(row!.code);
+    // The room row stays; closing a room that is not live: 404, nothing written.
+    expect(row?.ownerId).toBe(uri.id);
+    expect((await adminAct<{ error: string }>(adminRoomClosePath(roomId))).body.error).toBe('notFound');
+    expect(await t.db.select().from(adminAudit).where(eq(adminAudit.targetUserId, uri.id))).toHaveLength(1);
+  });
+
+  it('[S41] "סגור את החדר" during a game: the game plays to its end, the owner coming back does not cancel it, then closed', async () => {
+    const { roomId, members } = await roomOf('Yan', 'Wes');
+    const [yan, wes] = members as [Member, Member];
+    wes.send('setReady', { ready: true });
+    await yan.stateWhere((s) => s.members.every((m) => m.ready), 'both lit');
+    yan.send('start');
+    const [py, pw] = await Promise.all([yan.play(), wes.play()]);
+    await yan.stateWhere((s) => s.phase === 'playing', 'playing');
+    const res = await adminAct<AdminRoomActionResult>(adminRoomClosePath(roomId));
+    expect(res.body).toMatchObject({
+      live: { roomId, closing: true },
+      audit: { details: { phase: 'playing' } },
+    });
+    await wes.stateWhere((s) => s.closing, 'closing');
+    // The owner's connection drops and the owner comes back in: still closing.
+    void yan.room.leave(false);
+    const yanBack = await Member.enter('Yan', await ticket('Yan', ROOMS_PATHS.mineEnter));
+    expect(yanBack.state?.closing).toBe(true);
+    await Promise.all([py.finish(), pw.event('gameOver')]);
+    expect([await wes.closed(), await yanBack.closed()]).toEqual(['closed', 'closed']);
+    await Promise.all([py, pw].map((p) => p.room.leave().catch(() => undefined)));
+  });
+
+  it('[S41] "הפוך לפרטי": a public row and its live session become private, once; a private one: nothing', async () => {
+    const { roomId, members } = await roomOf('Uri', 'Wes');
+    const [uri, wes] = members as [Member, Member];
+    // Public rooms come with phase B: the row is set by hand here.
+    await t.db.update(rooms).set({ visibility: 'public' }).where(eq(rooms.id, roomId));
+    const before = await t.db.select().from(adminAudit);
+    const res = await adminAct<AdminRoomActionResult>(adminRoomPrivatePath(roomId));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      visibility: 'private',
+      live: { roomId, visibility: 'private' },
+      audit: { action: 'roomPrivate', targetUserId: uri.id, details: { roomId, from: 'public' } },
+    });
+    await wes.stateWhere((s) => s.visibility === 'private', 'private');
+    const again = await adminAct<AdminRoomActionResult>(adminRoomPrivatePath(roomId));
+    expect([again.status, again.body.audit]).toEqual([200, null]);
+    expect(await t.db.select().from(adminAudit)).toHaveLength(before.length + 1);
+    // The detail: the tagline and the rotations, never the code.
+    const detail = await fetch(`${url}${ADMIN_API_PREFIX}${adminRoomOfOwnerPath(uri.id)}`, {
+      headers: { cookie: adminCookie, connection: 'close' },
+    });
+    const body = (await detail.json()) as AdminRoomDetail;
+    expect(body).toMatchObject({ roomId, visibility: 'private', tagline: null, codeRotations30d: 0 });
+    expect(JSON.stringify(body)).not.toContain(uri.state!.code!);
+    await leaveAll(wes, uri);
   });
 
   it('logged nothing unexpected', () => {

@@ -104,6 +104,8 @@ export const EVENT_DETAILS_AR: Record<TelemetryEventName, [string, string]> = {
   room_ready: ['تعلن أنك جاهز، أو تلغي ذلك', 'مُفعّل أم لا، وهل كانت مباراة جارية حينها'],
   rooms_visited: ['عرض قائمة «غرف كنت فيها»', 'عدد الغرف فيها، وعدد ما يمكنك دخوله منها الآن'],
   rooms_visited_remove: ['إزالة غرفة من «غرف كنت فيها»', '—'],
+  room_settings: ['مالك الغرفة يغيّر إعدادات الغرفة', 'أسلوب الغرفة المختار (أو لا شيء)'],
+  room_code_rotate: ['مالك الغرفة يغيّر رمز الغرفة', 'كم تغييرًا بقي خلال 30 يومًا (وليس الرمز)'],
 };
 
 /** The events table's rows, in the order above (the same as the English table). */

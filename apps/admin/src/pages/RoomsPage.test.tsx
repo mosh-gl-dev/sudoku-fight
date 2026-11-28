@@ -1,4 +1,4 @@
-import type { AdminRooms } from '@sudoku-fight/protocol';
+import type { AdminRoomActionResult, AdminRooms } from '@sudoku-fight/protocol';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import type { Lang } from '../strings';
@@ -54,6 +54,7 @@ describe('rooms', () => {
       'Notes',
       'Open for',
       'Room id',
+      'Actions',
     ]);
     const rows = within(table()).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
@@ -157,5 +158,79 @@ describe('the games list', () => {
     await waitFor(() =>
       expect(server.gets('/games')).toEqual(['/admin/api/games?mode=friends&page=1&pageSize=50']),
     );
+  });
+});
+
+describe('rooms: "Close the room" (A2; rooms spec §16.8)', () => {
+  const WAITING = '0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01';
+  const result = (o: Partial<AdminRoomActionResult> = {}): AdminRoomActionResult => ({
+    live: null,
+    visibility: 'private',
+    audit: null,
+    ...o,
+  });
+
+  it('a live room has the button (not one that already closes at the end of its game); asked first, then closed', async () => {
+    const server = setup();
+    await screen.findByRole('table', { name: 'Open now' });
+    const [waiting, playing] = within(table()).getAllByRole('row').slice(1) as [HTMLElement, HTMLElement];
+    expect(within(playing).queryByRole('button')).toBeNull();
+    server.on(`POST /rooms/${WAITING}/close`, () => ({ body: result() }));
+    fireEvent.click(within(waiting).getByRole('button', { name: 'Close the room (Moshe)' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain("Close Moshe's room?");
+    expect(dialog.textContent).toContain('Everyone inside leaves; a game that is running ends first.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close the room' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Moshe's room is closed."));
+    expect(server.requests.filter((r) => r.method === 'POST').map((r) => [r.path, r.body])).toEqual([
+      [`/rooms/${WAITING}/close`, {}],
+    ]);
+    // Reloaded.
+    await waitFor(() => expect(server.gets('/rooms')).toHaveLength(2));
+  });
+
+  it('a game running: "closes at the end of its game"', async () => {
+    const server = setup();
+    await screen.findByRole('table', { name: 'Open now' });
+    const live = roomsFixture().sessions[0]!;
+    server.on(`POST /rooms/${WAITING}/close`, () => ({
+      body: result({ live: { ...live, phase: 'playing', closing: true } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the room (Moshe)' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close the room' }));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe("Moshe's room closes at the end of its game."),
+    );
+  });
+
+  it('cancel sends nothing', async () => {
+    const server = setup();
+    await screen.findByRole('table', { name: 'Open now' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close the room (Moshe)' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(server.requests.filter((r) => r.method === 'POST')).toEqual([]);
+  });
+
+  it.each([
+    ['googleRequired', 403],
+    ['notFound', 404],
+  ] as const)('a refusal (%s) is said in the dialog, with only "close"', async (error, status) => {
+    const server = setup();
+    await screen.findByRole('table', { name: 'Open now' });
+    server.on(`POST /rooms/${WAITING}/close`, () => ({ status, body: { error } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the room (Moshe)' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close the room' }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Close the room' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
+  it('in Hebrew', async () => {
+    setup({ lang: 'he' });
+    await screen.findByRole('table', { name: 'פתוחים עכשיו' });
+    fireEvent.click(screen.getByRole('button', { name: 'סגור את החדר (Moshe)' }));
+    expect(screen.getByRole('dialog').textContent).toContain('לסגור את החדר של Moshe?');
   });
 });

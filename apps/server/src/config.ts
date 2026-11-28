@@ -207,16 +207,15 @@ export interface FriendsLinksConfig {
 }
 
 /**
- * The rate limits of the /v1/rooms routes (friends-room.md §5 [D86]; token buckets, src/http/rateLimiter.ts):
- * - `create` (FRIENDS_CREATES_PER_HOUR, default 10): rooms one account may open in an hour;
- * - `joinPerAccount` (FRIENDS_JOINS_PER_10_MIN, default 20): tries to join (with a code or a link) per account
- *   in 10 minutes;
+ * The entry limits of the rooms' /v1/rooms routes (rooms spec 8.7; token buckets, src/http/rateLimiter.ts; the
+ * env names keep 1.0.4's FRIENDS_ prefix, D168):
+ * - `joinPerAccount` (FRIENDS_JOINS_PER_10_MIN, default 20): tries to enter (a code, a link, a visited row, the
+ *   way back) per account in 10 minutes;
  * - `joinPerIp` (FRIENDS_JOINS_PER_10_MIN_PER_IP, default 60): the same per IP address (an IPv6 /64 is one).
  * With 100 rooms open, 20 random tries in 10 minutes find one in about 3.5 days, and then only reach a waiting
  * room whose host can remove them. Past a limit: 429 `tooManyRequests` with Retry-After.
  */
 export interface FriendsLimits {
-  create: RateLimitRule;
   joinPerAccount: RateLimitRule;
   joinPerIp: RateLimitRule;
 }
@@ -224,12 +223,11 @@ export interface FriendsLimits {
 const MINUTE_MS = 60_000;
 
 export const DEFAULT_FRIENDS_LIMITS: FriendsLimits = {
-  create: { limit: 10, windowMs: 60 * MINUTE_MS },
   joinPerAccount: { limit: 20, windowMs: 10 * MINUTE_MS },
   joinPerIp: { limit: 60, windowMs: 10 * MINUTE_MS },
 };
 
-/** Playing with friends (1.0.4): its links and its rate limits. */
+/** The room links (the `/r/` page, the well-known files) and the rooms' entry limits (names kept from 1.0.4, D168). */
 export interface FriendsConfig {
   links: FriendsLinksConfig;
   limits: FriendsLimits;
@@ -633,10 +631,6 @@ const envSchema = z.object({
       .url({ protocol: /^https$/, error: 'must be an https URL' })
       .max(500)
       .optional(),
-  ),
-  FRIENDS_CREATES_PER_HOUR: z.preprocess(
-    unsetIfBlank,
-    z.coerce.number().int().min(1).max(1000).default(DEFAULT_FRIENDS_LIMITS.create.limit),
   ),
   FRIENDS_JOINS_PER_10_MIN: z.preprocess(
     unsetIfBlank,
@@ -1116,7 +1110,6 @@ function friendsConfig(
       storeUrls: { android: e.STORE_URL_ANDROID ?? null, ios: e.STORE_URL_IOS ?? null },
     },
     limits: {
-      create: { ...DEFAULT_FRIENDS_LIMITS.create, limit: e.FRIENDS_CREATES_PER_HOUR },
       joinPerAccount: { ...DEFAULT_FRIENDS_LIMITS.joinPerAccount, limit: e.FRIENDS_JOINS_PER_10_MIN },
       joinPerIp: { ...DEFAULT_FRIENDS_LIMITS.joinPerIp, limit: e.FRIENDS_JOINS_PER_10_MIN_PER_IP },
     },

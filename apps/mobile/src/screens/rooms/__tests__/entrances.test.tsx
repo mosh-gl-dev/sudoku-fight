@@ -81,6 +81,7 @@ describe('M9 "החדר שלי": its line', () => {
     open: false,
     members: 0,
     maxMembers: 4,
+    rotations: { left: 3, max: 3, nextAt: null },
     ...o,
   });
 
@@ -119,7 +120,14 @@ describe('M9 Home: "עוד סיבוב" and "החדר שלי" share one row', () 
   it('open: "פתוח · ⁦2⁩ בפנים"', async () => {
     await installSignedInPlayer({ displayName: 'MosheG', avatarId: 'sun', country: 'IL' });
     await initAuth();
-    mineAnswers({ code: 'K7M4QX', gameType: 'fast', open: true, members: 2, maxMembers: 4 });
+    mineAnswers({
+      code: 'K7M4QX',
+      gameType: 'fast',
+      open: true,
+      members: 2,
+      maxMembers: 4,
+      rotations: { left: 3, max: 3, nextAt: null },
+    });
     await renderApp('/', ROUTES);
     const mine = await screen.findByTestId('home-my-room');
     await waitFor(() => expect(mine).toHaveTextContent(new RegExp(`פתוח · ${iso('2')} בפנים`)));

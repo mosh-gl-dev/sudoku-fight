@@ -1,4 +1,10 @@
-import type { AdminCheatFlag, AdminRating, AdminUserDetail, AdminUserGame } from '@sudoku-fight/protocol';
+import type {
+  AdminCheatFlag,
+  AdminRating,
+  AdminRoomDetail,
+  AdminUserDetail,
+  AdminUserGame,
+} from '@sudoku-fight/protocol';
 import { useCallback } from 'react';
 
 import { AvatarImg } from '../components/AvatarImg';
@@ -7,6 +13,7 @@ import {
   AccountActions,
   type Moderation,
   ModerationBadges,
+  RoomActions,
   StealthBadge,
   useModeration,
 } from '../components/moderation';
@@ -23,7 +30,8 @@ import {
   Section,
   usePlayerStatus,
 } from '../components/ui';
-import { useApi, useAsync } from '../data';
+import { toApiError } from '../api';
+import { type AsyncResult, useApi, useAsync } from '../data';
 import { formatNumber, formatPercent } from '../format';
 import { Rich, useI18n } from '../i18n';
 import { routeHref } from '../router';
@@ -34,14 +42,31 @@ import { installColumns } from './InstallsPage';
  * used, and the anomaly flags of their ranked games (spec §21: for review only). And their moderation state
  * (spec §3.5) with its actions: reset the name, suspend the account or lift the suspension. A stealth bot's
  * persona (stealth-bot.md §8) says so, and its games against people are its only games; a person's games
- * against the stealth bot carry its tag.
+ * against the stealth bot carry its tag. And the player's permanent room (rooms spec §16.8, A2), never its code,
+ * with "סגור את החדר" and "הפוך לפרטי".
  */
 export function UserDetailPage({ id }: { id: string }) {
   const { t } = useI18n();
   const api = useApi();
   const load = useCallback(() => api.user(id), [api, id]);
   const result = useAsync(load);
-  const moderation = useModeration({ reload: result.reload, loading: result.loading });
+  // The player's room (A2), read beside the profile: a 404 is "no room yet".
+  const loadRoom = useCallback(
+    () =>
+      api.roomOfOwner(id).catch((error: unknown): AdminRoomDetail | null => {
+        if (toApiError(error).code === 'notFound') return null;
+        throw error;
+      }),
+    [api, id],
+  );
+  const room = useAsync(loadRoom);
+  const { reload: reloadUser } = result;
+  const { reload: reloadRoom } = room;
+  const reload = useCallback(() => {
+    reloadUser();
+    reloadRoom();
+  }, [reloadUser, reloadRoom]);
+  const moderation = useModeration({ reload, loading: result.loading || room.loading });
   const user = result.data?.id === id ? result.data : null;
   const name = user?.displayName ?? null;
   const badges = user && {
@@ -66,7 +91,9 @@ export function UserDetailPage({ id }: { id: string }) {
       </PageHeader>
       {moderation.notice}
       <AsyncView result={result}>
-        {(data) => <UserBody data={data} moderation={moderation} busy={result.loading} />}
+        {(data) => (
+          <UserBody data={data} room={room} moderation={moderation} busy={result.loading || room.loading} />
+        )}
       </AsyncView>
       {moderation.dialog}
     </>
@@ -143,10 +170,12 @@ function ModerationSection({
 
 function UserBody({
   data,
+  room,
   moderation,
   busy,
 }: {
   data: AdminUserDetail;
+  room: AsyncResult<AdminRoomDetail | null>;
   moderation: Moderation;
   busy: boolean;
 }) {
@@ -287,6 +316,8 @@ function UserBody({
 
       <ModerationSection data={data} moderation={moderation} busy={busy} />
 
+      <RoomSection room={room} moderation={moderation} busy={busy} />
+
       <Section title={t('user.stats')}>
         <dl className="stats stats-compact">
           {stats.map((s) => (
@@ -352,5 +383,89 @@ function UserBody({
         )}
       </Section>
     </>
+  );
+}
+
+/**
+ * The player's permanent room (rooms spec §16.8, A2), by its owner: open or closed now, its visibility, its style,
+ * the code changes of the last 30 days, its bans, who keeps it in "חדרים שהייתי בהם"; and its actions. Never the
+ * code. No room yet: says so.
+ */
+function RoomSection({
+  room: result,
+  moderation,
+  busy,
+}: {
+  room: AsyncResult<AdminRoomDetail | null>;
+  moderation: Moderation;
+  busy: boolean;
+}) {
+  const { t, lang, label } = useI18n();
+  return (
+    <Section title={t('user.room')} hint={t('user.roomHint')}>
+      <AsyncView result={result}>
+        {(room) =>
+          room === null ? (
+            <Empty>{t('user.noRoom')}</Empty>
+          ) : (
+            <>
+              <Facts
+                items={[
+                  {
+                    label: t('room.state'),
+                    value: room.live ? (
+                      <>
+                        {t('room.openNow', {
+                          state: label('roomState', room.live.phase),
+                          players: formatNumber(lang, room.live.members),
+                          max: formatNumber(lang, room.live.maxMembers),
+                        })}
+                        {room.live.closing && <span className="fact-note">{t('rooms.closing')}</span>}
+                      </>
+                    ) : (
+                      t('room.closedNow')
+                    ),
+                  },
+                  { label: t('room.visibility'), value: label('visibility', room.visibility) },
+                  { label: t('room.tagline'), value: label('tagline', room.tagline ?? 'none') },
+                  { label: t('room.rotations'), value: <Num value={room.codeRotations30d} /> },
+                  {
+                    label: t('room.bans'),
+                    value: t('room.bansValue', {
+                      bans: formatNumber(lang, room.bans),
+                      kicks: formatNumber(lang, room.kicks),
+                    }),
+                  },
+                  { label: t('room.visits'), value: <Num value={room.visits} /> },
+                  { label: t('room.created'), value: <DateTime ms={room.createdAt} /> },
+                  {
+                    label: t('room.lastOpened'),
+                    value:
+                      room.lastOpenedAt === null ? (
+                        t('room.neverOpened')
+                      ) : (
+                        <DateTime ms={room.lastOpenedAt} />
+                      ),
+                  },
+                ]}
+              />
+              <div className="section-actions">
+                <RoomActions
+                  room={{
+                    roomId: room.roomId,
+                    owner: room.ownerName,
+                    live: room.live !== null,
+                    closing: room.live?.closing ?? false,
+                    visibility: room.visibility,
+                  }}
+                  disabled={busy}
+                  onAsk={moderation.ask}
+                />
+              </div>
+            </>
+          )
+        }
+      </AsyncView>
+    </Section>
   );
 }

@@ -103,7 +103,7 @@ describe('[D1] 01-SPEC.md: §5.4 is "חדרים", and the decisions of stage 16 
     for (let part = 1; part <= 10; part++)
       expect({ part, found: rooms.includes(`\n#### 5.4.${part} `) }).toEqual({ part, found: true });
     expect(section(rooms, '#### 5.4.10 ', '## 6.')).toContain('[D80–D89]');
-    expect(rooms).toContain('**החדר תמיד פרטי** בשלב א1');
+    expect(rooms).toContain('**החדר תמיד פרטי** עד שלב ב');
   });
 
   it('every ROOM_RULES and ROOMS_UI value the spec quotes is the code’s, and so is the alphabet', () => {
@@ -212,6 +212,113 @@ describe('[D2] ROOMS-DEVICE-CHECKS.md replaces FRIENDS-DEVICE-CHECKS.md', () => 
   });
 });
 
+describe('[D6] stage 18 (rooms A2) and "אין שחקנים ישנים" in the docs (28.11.2026)', () => {
+  const spec = read('01-SPEC.md');
+  const rooms = read('05-ROOMS-SPEC.md');
+  const plan = read('02-WORK-PLAN.md');
+  const checks = read('ROOMS-DEVICE-CHECKS.md');
+  const rows = tableRows(section(spec, '## 24.', '## 25.')).filter((cells) => /^D\d+$/.test(cells[0] ?? ''));
+  const row = (id: string): string[] => rows.find((cells) => cells[0] === id) ?? [];
+  const STAGE_18 = Array.from({ length: 15 }, (_, i) => `D${154 + i}`);
+
+  it.each(STAGE_18)(
+    '01-SPEC §24 %s: five columns, what is built, decided 28.11.2026 and open to change',
+    (id) => {
+      expect({ id, cols: row(id).length }).toEqual({ id, cols: 5 });
+      expect({ id, built: (row(id)[2] ?? '').length > 40 }).toEqual({ id, built: true });
+      expect({ id, decided: /^הוחלט 28\.11\.2026.*ניתן לשינוי$/.test(row(id)[4] ?? '') }).toEqual({
+        id,
+        decided: true,
+      });
+    },
+  );
+
+  it('01-SPEC: version 1.8; 5.4.9 is "no compatibility" (D167); D137 replaced; the keep-awake exception in §22', () => {
+    expect(spec).toContain('> גרסת המסמך: 1.8 (28.11.2026');
+    const rules = section(spec, '#### 5.4.9 ', '#### 5.4.10 ');
+    expect(rules.split('\n')[1]).toBe('#### 5.4.9 אין תאימות לגרסאות קודמות [D167]');
+    expect(rules).toContain('אין שחקנים ישנים. בלי להתחשב בעבר');
+    expect(row('D137')[4]).toContain('הוחלף ב־D167');
+    expect(section(spec, '## 22.', '## 23.')).toContain('`ROOMS_UI.keepAwakeIdleMs`');
+    expect(ROOMS_UI.keepAwakeIdleMs).toBe(20 * 60_000);
+    expect(ROOM_RULES.codeRotations).toEqual({ max: 3, windowMs: 30 * 24 * 3_600_000 });
+    // No live rule speaks of an old code any more: only the history (5.4.10, and the rows of D80–D89 and D137).
+    expect(section(spec, '### 5.4 ', '#### 5.4.9 ')).not.toMatch(/oldCode|קוד מגרסה קודמת|דף 410/);
+    // The architecture (§17) and the protocol (§18) describe the rooms as built: the 1.0.4 room only in a line
+    // marked "היסטוריה".
+    const current = section(spec, '## 17. ', '## 19. ')
+      .split('\n')
+      .filter((line) => !line.includes('**היסטוריה:**'))
+      .join('\n');
+    for (const gone of [
+      'FRIENDS_LOBBY_COMMAND_TYPES',
+      'lobbyRefused',
+      'net/friends.ts',
+      'screens/friends/',
+      'api/roomsApi.ts',
+      'protocol/src/friends.ts',
+      'FriendsRoom',
+      'friends/lobby.ts',
+      'friends/service.ts',
+    ])
+      expect({ gone, named: current.includes(gone) }).toEqual({ gone, named: false });
+  });
+
+  it('05-ROOMS-SPEC: §19.6 lists S33–S43, M16–M23 and D6–D8; §31 says what A2 built; R39 replaced', () => {
+    const tests = section(rooms, '### 19.6 ', '---');
+    for (const id of ['S33', 'S39', 'S43', 'M16', 'M19', 'M23', 'D6', 'D7', 'D8', 'T11', 'T14'])
+      expect({ id, listed: tests.includes(`**${id}`) || tests.includes(`${id}**`) }).toEqual({
+        id,
+        listed: true,
+      });
+    const built = section(rooms, '## 31. ', '</div>');
+    for (const words of [
+      'D154–D168',
+      'RoomCountdown.tsx',
+      'APP_LINK_FILES',
+      'roomGameMaker',
+      'friends_invite_share',
+    ])
+      expect({ words, there: built.includes(words) }).toEqual({ words, there: true });
+    const r39 = tableRows(section(rooms, '## 24.', '## 25.')).find((cells) => cells[0] === 'R39') ?? [];
+    expect(r39[r39.length - 1]).toContain('הוחלף ב־28.11.2026');
+    // No live rule or test of the rooms spec speaks of an old code (D167): only what is struck through (~~…~~)
+    // and the history blocks (3.5's history paragraph, 19.5, §21 and §28–§31) still name it.
+    const live = (text: string) => text.replace(/~~[^~\n]*~~/g, '');
+    for (const [start, end] of [
+      ['## 3. ', '### 3.5 '],
+      ['## 8. ', '## 9. '],
+      ['## 16. ', '## 17. '],
+      ['## 17. ', '## 18. '],
+      ['### 19.1 ', '### 19.5 '],
+    ] as const) {
+      const text = live(section(rooms, start, end));
+      expect({ start, oldCode: text.includes('oldCode') }).toEqual({ start, oldCode: false });
+      expect({ start, old: /קוד ישן וקישור ישן|קישור ישן מזוהה|אפליקציה ישנה \(1\.0\.4/.test(text) }).toEqual(
+        {
+          start,
+          old: false,
+        },
+      );
+    }
+  });
+
+  it('the work plan: stage 18 is built, green and checked on two phones, not committed; T11–T14 with boxes and results', () => {
+    expect(section(plan, '## שלב 18 ', '## שלב 19 ')).toContain(
+      '**סטטוס: בנוי, ירוק, נבדק בשני טלפונים, לא committed (28.11.2026).**',
+    );
+    const results = section(checks, '## תוצאות שלב 18:', '## ');
+    for (const id of ['T11', 'T12', 'T13', 'T14'])
+      expect({ id, row: results.includes(`| ${id} |`) }).toEqual({ id, row: true });
+    const stage = section(checks, '## שלב 18:', '## אם משהו נכשל');
+    for (let n = 11; n <= 14; n++) {
+      const check = section(stage, `## בדיקה T${n}:`, '## ');
+      expect({ n, boxes: /- \[[ x]\]/.test(check) }).toEqual({ n, boxes: true });
+    }
+    expect(checks).not.toContain('זה קוד מגרסה קודמת. בקש מבעל החדר קישור חדש.", בלי');
+  });
+});
+
 describe('[D4] the QA catalog: the friends tasks are rooms tasks now', () => {
   interface Task {
     id: string;
@@ -229,7 +336,7 @@ describe('[D4] the QA catalog: the friends tasks are rooms tasks now', () => {
 
   it('has rooms-own, rooms-visited, rooms-bans and the stage-16 group, and no friends-* left', () => {
     const ids = subcategories.map((s) => s.id);
-    for (const id of ['rooms-own', 'rooms-visited', 'rooms-bans', 'app-update'])
+    for (const id of ['rooms-own', 'rooms-visited', 'rooms-bans', 'rooms-settings', 'app-update'])
       expect({ id, there: ids.includes(id) }).toEqual({ id, there: true });
     expect(ids.filter((id) => id.startsWith('friends'))).toEqual([]);
     expect(catalog.categories.map((c) => c.id)).not.toContain('friends');

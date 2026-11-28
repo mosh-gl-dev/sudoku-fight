@@ -9,6 +9,7 @@ import type {
   RoomPhase,
   RoomPresence,
   RoomRole,
+  RoomTagline,
   RoomVia,
   RoomVisibility,
 } from '@sudoku-fight/protocol';
@@ -48,6 +49,9 @@ import {
  *   `back` in this session (wasKickedWhileAway).
  * - Lock [R68]: no one new comes in; resets when the session closes (a new session starts unlocked).
  * - left[] ("היו כאן במפגש הזה"): the guests who went this session, newest first, at most maxLeft, in memory.
+ * - A2: "החלף קוד" makes every guest who came in by code (here, away, in the game, or on the way in) `codeStale`:
+ *   from then on they get no code ("הקוד הוחלף"), until they come in again with the new code (codeKnown). The
+ *   tagline [R4] and the visibility live here too, for the copies; the admin's "סגור את החדר" is adminClose().
  *
  * Every change returns what it did (SessionChange): who is out and why (the caller sends them roomClosed and
  * closes their connection; a null reason means no message: they left themselves, or were not connected).
@@ -93,6 +97,8 @@ export interface SessionMember extends RoomMemberView {
   leavingKind: RoomBanKind | null;
   /** When the hold of an away member runs out; null: connected, or not on the clock. */
   awayUntil: number | null;
+  /** In by code before the code was rotated (A2, D158): no code in its copy, `codeRotated` instead. */
+  codeStale: boolean;
 }
 
 export interface SessionLeftGuest extends RoomLeftGuest {
@@ -110,6 +116,8 @@ export interface SessionSnapshot {
   closing: boolean;
   game: RoomGameInfo | null;
   sitOut: boolean;
+  /** "סגנון החדר" (A2); null: none. */
+  tagline: RoomTagline | null;
   members: SessionMember[];
   left: SessionLeftGuest[];
 }
@@ -150,6 +158,8 @@ export interface RoomSessionOptions {
   now: () => number;
   /** A1: always 'private'. */
   visibility?: RoomVisibility;
+  /** rooms.tagline (A2); default none. */
+  tagline?: RoomTagline | null;
   rules?: Partial<RoomSessionRules>;
   /**
    * The session opened right after a server update: `seats` seats are kept until `until` for the holders of a
@@ -170,11 +180,13 @@ interface Member {
   leavingKind: RoomBanKind | null;
   /** Out at gameOver, with this reason (a kick or ban, a block, a suspension). */
   outAtGameOver: RoomClosedReason | null;
+  codeStale: boolean;
 }
 
 interface Pending {
   until: number;
   entry: RoomEntryVia;
+  codeStale: boolean;
 }
 
 interface Game {
@@ -199,6 +211,7 @@ export class RoomSession {
   private readonly kickedAway = new Set<PlayerId>();
   private type: GameType;
   private vis: RoomVisibility;
+  private taglineNow: RoomTagline | null;
   private isLocked = false;
   private sittingOut = false;
   private currentPhase: RoomPhase = 'waiting';
@@ -224,6 +237,7 @@ export class RoomSession {
     this.rules = { ...DEFAULT_ROOM_SESSION_RULES, ...o.rules };
     this.type = o.gameType;
     this.vis = o.visibility ?? 'private';
+    this.taglineNow = o.tagline ?? null;
     this.restartHold = o.restartHold ?? null;
     this.openedAt = o.now();
     // The owner is a member from the start; until the app connects, the place holds as a reservation would.
@@ -237,6 +251,7 @@ export class RoomSession {
       inResults: false,
       leavingKind: null,
       outAtGameOver: null,
+      codeStale: false,
     });
   }
 
@@ -248,6 +263,10 @@ export class RoomSession {
 
   get visibility(): RoomVisibility {
     return this.vis;
+  }
+
+  get tagline(): RoomTagline | null {
+    return this.taglineNow;
   }
 
   get locked(): boolean {
@@ -395,6 +414,7 @@ export class RoomSession {
       closing: this.closing,
       game: this.gameInfo,
       sitOut: this.sittingOut,
+      tagline: this.taglineNow,
       members: this.memberList.map((m) => this.memberView(m)),
       left: this.leftList.map((l) => ({ ...l })),
     };
@@ -417,12 +437,22 @@ export class RoomSession {
    * for the holder of an earlier session's return ticket (it may use the seats the restart hold keeps). An
    * account that holds a seat already keeps it (`held`). Checked again here: two on the last seat.
    */
-  reserve(id: PlayerId, entry: RoomEntryVia, kind: 'new' | 'ticket' = 'new'): ReserveResult {
+  reserve(
+    id: PlayerId,
+    entry: RoomEntryVia,
+    kind: 'new' | 'ticket' = 'new',
+    opts: { codeStale?: boolean } = {},
+  ): ReserveResult {
     if (this.isClosed) return { ok: false, error: 'notOpen' };
     if (this.holds(id)) return { ok: true, seat: 'held' };
     if (this.freeSeats(kind === 'ticket', id) < 1) return { ok: false, error: 'roomFull' };
     if (kind === 'ticket' && !this.pending.has(id) && this.restartSeatsLeft() > 0) this.ticketsUsed++;
-    this.pending.set(id, { until: this.now() + this.rules.lastSeatHoldMs, entry });
+    this.pending.set(id, {
+      until: this.now() + this.rules.lastSeatHoldMs,
+      entry,
+      // Only a code entrant has a code to lose (D158).
+      codeStale: entry === 'code' && opts.codeStale === true,
+    });
     return { ok: true, seat: 'new' };
   }
 
@@ -469,6 +499,7 @@ export class RoomSession {
       inResults: false,
       leavingKind: null,
       outAtGameOver: null,
+      codeStale: p.codeStale,
     });
     this.removeFromLeft(id);
     this.kickedAway.delete(id);
@@ -491,6 +522,64 @@ export class RoomSession {
     }
     m.awayUntil = this.now() + this.holdOf(m.role);
     return m.awayUntil;
+  }
+
+  /**
+   * "החלף קוד" (A2, D158): every guest who came in by code (a member in any presence, or one on the way in with
+   * a ticket handed out before) loses the code from now on: `codeStale`. The flag survives presence changes, a
+   * game and a held-seat return; it goes when the account comes in again with the new code (codeKnown) or
+   * leaves and enters anew. The owner and `list` entrants are untouched. Returns how many it marked.
+   */
+  codeRotated(): number {
+    if (this.isClosed) return 0;
+    let marked = 0;
+    for (const m of this.memberList)
+      if (m.role === 'guest' && m.entry === 'code' && !m.codeStale) {
+        m.codeStale = true;
+        marked++;
+      }
+    for (const p of this.pending.values())
+      if (p.entry === 'code' && !p.codeStale) {
+        p.codeStale = true;
+        marked++;
+      }
+    return marked;
+  }
+
+  /** The account (a member, or one on the way in) lost the code to a rotation (A2). */
+  isCodeStale(id: PlayerId): boolean {
+    return this.find(id)?.codeStale ?? this.pending.get(id)?.codeStale ?? false;
+  }
+
+  /** The account entered with the room's current code (code/join): it sees the code again. */
+  codeKnown(id: PlayerId): void {
+    const m = this.find(id);
+    if (m !== undefined) m.codeStale = false;
+    const p = this.pending.get(id);
+    if (p !== undefined) p.codeStale = false;
+  }
+
+  /** "סגנון החדר" changed (A2; PATCH /v1/rooms/mine wrote the row first). */
+  setTagline(tagline: RoomTagline | null): void {
+    this.taglineNow = tagline;
+  }
+
+  /** The room's visibility changed (the admin's "הפוך לפרטי", A2; phase B's settings). */
+  setVisibility(visibility: RoomVisibility): void {
+    this.vis = visibility;
+  }
+
+  /**
+   * The admin's "סגור את החדר" (A2, D163): with no game the session closes now (`closed` to everyone). With a game
+   * running it becomes "closing" for good, as a suspended owner's does [R53]: the game plays to its end, and the
+   * owner coming back (or still being here) does not cancel it. A running game is never cut.
+   */
+  adminClose(): SessionChange {
+    if (this.isClosed) return EMPTY;
+    if (this.game === null) return this.close('closed');
+    this.closingReason = 'closed';
+    this.closingFinal = true;
+    return { out: [], closed: null, closing: true };
   }
 
   /** A member's name, avatar, country or ratings read again (§15: at the end of every game, too). */
@@ -520,7 +609,8 @@ export class RoomSession {
         m.connected = false;
         m.awayUntil = null;
         m.inResults = false;
-        this.closingReason = 'ownerLeft';
+        // A closing for good (a suspension, the admin) keeps its reason.
+        if (!this.closingFinal) this.closingReason = 'ownerLeft';
         return { out: [], closed: null, closing: true };
       }
       return this.close('ownerLeft', id);
@@ -840,6 +930,7 @@ export class RoomSession {
       entry: m.entry,
       leavingKind: m.leavingKind,
       awayUntil: m.awayUntil,
+      codeStale: m.codeStale,
     };
   }
 

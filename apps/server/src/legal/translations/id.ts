@@ -131,6 +131,11 @@ export const EVENT_DETAILS_ID: Record<TelemetryEventName, [string, string]> = {
     'Berapa room di dalamnya, dan berapa yang bisa kamu masuki sekarang',
   ],
   rooms_visited_remove: ['Sebuah room dihapus dari "Room yang pernah kumasuki"', '—'],
+  room_settings: ['Pemilik mengubah pengaturan room', 'Gaya room yang dipilih (atau tidak ada)'],
+  room_code_rotate: [
+    'Pemilik mengganti kode room',
+    'Berapa penggantian yang tersisa dalam 30 hari (bukan kodenya)',
+  ],
 };
 
 const eventRows = () =>

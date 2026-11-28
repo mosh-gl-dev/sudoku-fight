@@ -591,27 +591,25 @@ export function playAgainOf(model: ResultsModel): PlayAgain {
 export interface NewGameContext {
   /** The matchmaking queue the game came from; null for a room entered by its code. */
   queueKey: string | null;
-  /** A friends room's game: whether I was its host. */
-  friendsHost: boolean;
 }
 
 /**
  * Where "משחק חדש" goes (UX-2): one tap to the same kind of game, in every mode.
  * - `practice`: alone, or against the same bot (its level), starting at once (home's startAndOpen).
  * - `ranked`: a new search in the same queue (the same type and number of players).
- * - `friends`: back to playing with friends (friends-room.md §4.2): the host opens a new room, a guest goes to
- *   "הצטרף עם קוד" for the next one. A rematch in the same room (D89) needs the server's `rematch`, later.
+ * - `modes`: a room's game (`friends`, the history's name, D168): the New Game screen (rooms spec 9.6); the room
+ *   itself stays until a choice there takes me out of it (9.7).
  * - `rooms`: an online game by code outside matchmaking (a development room): the rooms screen.
  */
 export type NewGameTarget =
   | { kind: 'practice'; play: LastPlay }
   | { kind: 'ranked'; gameType: GameType; players: QueuePlayerCount }
-  | { kind: 'friends'; host: boolean }
+  | { kind: 'modes' }
   | { kind: 'rooms' };
 
 export function newGameTarget(again: PlayAgain, online: NewGameContext | null): NewGameTarget {
   const { gameType } = again;
-  if (again.friends) return { kind: 'friends', host: online?.friendsHost === true };
+  if (again.friends) return { kind: 'modes' };
   if (again.mode === 'ranked') {
     if (!online?.queueKey) return { kind: 'rooms' };
     const players = isOpenPlayerCount(again.players) ? again.players : DEFAULT_RANKED_PLAYERS;

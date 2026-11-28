@@ -1,5 +1,5 @@
 import { type GameType, maxLevel } from '@sudoku-fight/engine';
-import type { RatingEntry } from '@sudoku-fight/protocol';
+import { type RatingEntry, ROOM_CODE_LENGTH } from '@sudoku-fight/protocol';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useCallback, useState } from 'react';
@@ -440,7 +440,7 @@ function FriendsFooter({
           disabled={suspended}
           onPress={onJoin}
           accessibilityLabel={spoken(join)}
-          accessibilityHint={suspended ? undefined : t('modes.friends.joinHint')}
+          accessibilityHint={suspended ? undefined : tr('join.prompt', { count: ROOM_CODE_LENGTH })}
           style={styles.half}
           testID="modes-friends-join"
         />
@@ -451,7 +451,7 @@ function FriendsFooter({
 
 /**
  * "עם חברים" in the list (1.0.4, D80a; friends-room.md §2; FRIENDS_UI.modesPlacement 'list'): one row of two
- * buttons between the ranked tables and the practices: "צור חדר" (the room opens at once, the accent's) and
+ * buttons between the ranked tables and the practices: "כנס לחדר" (my room opens at once, the accent's) and
  * "הצטרף עם קוד" (the quieter one: most friends come in by a link). Its name is D80b's (FRIENDS_UI.groupName).
  * No connection, or a suspended account: dimmed, as the ranked rows, with the same note.
  */
@@ -499,7 +499,7 @@ function FriendsGroup({
         />
         <FriendsButton
           label={t('modes.friends.join')}
-          hint={t('modes.friends.joinHint')}
+          hint={tr('join.prompt', { count: ROOM_CODE_LENGTH })}
           why={why}
           onPress={onJoin}
           testID="modes-friends-join"

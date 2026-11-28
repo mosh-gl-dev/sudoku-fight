@@ -164,7 +164,7 @@ function slamPose(
 /**
  * The same slam set by the clock, not started on a first frame: in every frame it is where a slam that began at
  * `origin` (phone time, systemClock) is at that frame's time. The friends room's GO! and the game screen's GO! that
- * takes it over (GoCover, FriendsGoFrame) both run on the time GO! was first shown, so wherever both are drawn (the
+ * takes it over (GoCover, RoomGoFrame) both run on the time GO! was first shown, so wherever both are drawn (the
  * room stays under the game screen for a few frames of the cut) they are the same picture.
  *
  * QA go-cover-slam-jump (loop 15): the cover's GO! read its point in the slam as the game screen first rendered and

@@ -33,7 +33,8 @@ import { isRetiredName, retireName } from './store';
  * suspended and reset the same way, and marked `persona` for the admins (the reports' tag). A persona has no
  * app to choose a new name in, so a name reset gives it a new invented name at once (ModerationTools
  * personaName), not a temporary one. This file also writes the audit row of the stealth bot's switch
- * (admin/stealth.ts) and of a change of the minimum app version (admin/appVersion.ts).
+ * (admin/stealth.ts), of a change of the minimum app version (admin/appVersion.ts) and of the room actions
+ * (admin/rooms.ts, A2).
  */
 
 /** Who did it, as admin_audit and resolved_by keep it: the Google address, or `password`. */
@@ -128,6 +129,22 @@ export async function recordMinAppVersion(
     .returning();
   if (row === undefined) throw new Error('insert into admin_audit returned nothing');
   return toAuditEntry(row);
+}
+
+/**
+ * An admin action on a permanent room (admin/rooms.ts; rooms spec §16.8, A2): `roomClose` `{ roomId, sessionId,
+ * phase, members }` or `roomPrivate` `{ roomId, from }`; the player is the room's owner. Never the room's code
+ * and never names. In the caller's transaction when it gives one.
+ */
+export async function recordRoomAction(
+  db: Db,
+  admin: string,
+  action: 'roomClose' | 'roomPrivate',
+  ownerId: string,
+  details: AuditDetails,
+  now: number,
+): Promise<AdminAuditEntry> {
+  return writeAudit(db, admin, action, ownerId, details, now);
 }
 
 /** GET /admin/api/audit: newest first. */

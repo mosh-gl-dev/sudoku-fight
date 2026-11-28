@@ -86,6 +86,22 @@ export function roomStateOf(o: Partial<RoomStateMessage> = {}): RoomStateMessage
   };
 }
 
+/** My room as GET /v1/rooms/mine answers it (closed, no tagline, every rotation left by default). */
+export function myRoomOf(o: Partial<MyRoom> = {}): MyRoom {
+  return {
+    code: ROOM_CODE,
+    gameType: 'normal',
+    open: false,
+    members: 0,
+    maxMembers: 4,
+    rotations: { left: 3, max: 3, nextAt: null },
+    ...o,
+  };
+}
+
+/** The code a rotation in the fake gives: always a different one. */
+export const ROTATED_CODES = ['P3W8NT', 'H2R7DK', 'X4T9MB', 'C6J3PV'] as const;
+
 /** A joined waiting room the test drives. */
 export class FakeRoomConnection implements RoomConnection {
   readonly sent: { type: string; payload: object }[] = [];
@@ -186,7 +202,30 @@ export class FakeRoomsServer {
       this.answer('removeVisited', { roomId }, () => {
         this.visitedRooms = this.visitedRooms.filter((r) => r.roomId !== roomId);
       }),
+    // A2: the tagline and "החלף קוד" change my room as the server would (myRoomValue, made when there is none).
+    patchMine: (body) =>
+      this.answer('patchMine', body, () => {
+        const { tagline, ...rest } = this.myRoomValue ?? myRoomOf();
+        void tagline;
+        this.myRoomValue = body.tagline === null ? rest : { ...rest, tagline: body.tagline };
+        return this.myRoomValue;
+      }),
+    rotateCode: () =>
+      this.answer('rotateCode', undefined, () => {
+        const room = this.myRoomValue ?? myRoomOf();
+        const left = Math.max(0, room.rotations.left - 1);
+        const code = ROTATED_CODES.find((c) => c !== room.code) ?? ROTATED_CODES[0];
+        this.myRoomValue = {
+          ...room,
+          code,
+          rotations: { ...room.rotations, left, nextAt: room.rotations.nextAt ?? this.rotationNextAt },
+        };
+        return this.myRoomValue;
+      }),
   };
+
+  /** When the fake says the oldest rotation leaves the window (rotations.nextAt after the first one). */
+  rotationNextAt = 1_000_000 + 30 * 86_400_000;
 
   readonly connect = (reservation: MatchSeatReservation): Promise<RoomConnection> => {
     if (this.connectFails > 0) {

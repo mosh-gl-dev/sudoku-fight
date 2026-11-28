@@ -11,7 +11,6 @@ import { useToast } from '../components/ui/toastStore';
 import { roomPath } from '../config/links';
 import { holdLocalGames } from '../game/backgroundPause';
 import { useGameStore } from '../game/gameStore';
-import { currentFriendsRoomCode } from '../net/friendsDevice';
 import { roomCodeOfView, useRoomStore } from '../state/roomStore';
 import { useAuth } from './authStore';
 import {
@@ -241,7 +240,6 @@ function currentActivity(
     session,
     online,
     match,
-    friendsRoom: currentFriendsRoomCode(online),
     room: roomView ? { code: roomCodeOfView(roomView) } : null,
   });
 }

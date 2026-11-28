@@ -72,7 +72,6 @@ const ROUTES = {
   game: stand('game'),
   match: stand('match'),
   'results/[id]': stand('results'),
-  'friends/room': stand('friends-room'),
   'room/[code]': RoomStandIn,
   'room/index': stand('table'),
   '+not-found': NotFoundRoute,
@@ -122,7 +121,6 @@ function fakeOnline(o: { kind?: string; code?: string | null; hasGame?: boolean;
   const state = { over: false, status: o.status ?? 'live' };
   return {
     request: { kind: o.kind ?? 'match' },
-    friendsCode: o.code ?? null,
     hasGame: o.hasGame ?? true,
     get online() {
       return { status: state.status, closeReason: null };
@@ -582,10 +580,12 @@ describe('the room screen itself (app/room/[code].tsx) [D88, M11]', () => {
     // Whether the question was still on the screen as the way out ran.
     const questionUp: boolean[] = [];
     const dismissTo = router.dismissTo.bind(router);
-    const spy = jest.spyOn(router, 'dismissTo').mockImplementation((...args: Parameters<typeof dismissTo>) => {
-      questionUp.push(screen.queryByTestId('in-room-question') !== null);
-      dismissTo(...args);
-    });
+    const spy = jest
+      .spyOn(router, 'dismissTo')
+      .mockImplementation((...args: Parameters<typeof dismissTo>) => {
+        questionUp.push(screen.queryByTestId('in-room-question') !== null);
+        dismissTo(...args);
+      });
     try {
       await act(async () => fireEvent.press(screen.getByTestId('in-room-question-cancel')));
       await wait(600);
@@ -598,47 +598,29 @@ describe('the room screen itself (app/room/[code].tsx) [D88, M11]', () => {
     expect(rooms.calls).toHaveLength(1);
   });
 
-  it('a 6-digit code in the route: "הצטרף עם קוד" with its own line, no call', async () => {
+  it('a 6-digit code in the route is no code (D167): Home, no call', async () => {
     await installSignedInPlayer();
     const app = await open('/room/123456', { ...REAL, 'friends/join': stand('join') });
-    await screen.findByTestId('screen-join');
-    expect(app.pathname()).toBe('/friends/join');
+    await screen.findByTestId('screen-home');
+    expect(app.pathname()).toBe('/');
     expect(rooms.calls).toEqual([]);
   });
 });
 
-describe('M11 an old link while "הצטרף עם קוד" shows (rooms spec 3.5)', () => {
+describe('M11′ a six-digit link while "הצטרף עם קוד" shows: a bad link like any other (D167)', () => {
   const JOIN = { ...ROUTES, 'friends/join': RoomJoinRoute };
-  const OLD_LINE = 'הקישור הזה כבר לא פעיל. בקש קישור חדש.';
-  const line = () => screen.queryByTestId('join-message-text');
   const box = (i: number) => screen.getByTestId(`room-code-${i}`);
 
-  /** A link while the app runs, as expo-router follows the path the native intent gives. */
-  async function oldLinkArrives(url: string) {
-    const path = redirectSystemPath({ path: url, initial: false });
-    expect(path).toMatch(/^\/friends\/join\?old=1/);
-    await act(async () => router.navigate(path as Href));
-    await wait(500);
-  }
-
-  it('starts the screen over with its own line: not the last refusal, not the old boxes; each time', async () => {
+  it('the screen stays as it was (its boxes), and nothing is called', async () => {
     await installSignedInPlayer();
     rooms.refuse('codeJoin', { code: 'notOpen' });
-    await open('/friends/join?code=X9W8V7', JOIN);
-    await waitFor(() => expect(line()).toHaveTextContent('החדר הזה לא פתוח כרגע. נסה שוב כשבעל החדר בפנים.'));
+    const app = await open('/friends/join?code=X9W8V7', JOIN);
+    await waitFor(() => expect(box(0)).toHaveTextContent('X'));
+    for (const url of ['sudokufight://room/123456', 'sudokufight://room/654321'])
+      expect(redirectSystemPath({ path: url, initial: false })).toBeNull();
+    await wait(500);
+    expect(app.pathname()).toBe('/friends/join');
     expect(box(0)).toHaveTextContent('X');
-
-    await oldLinkArrives('sudokufight://room/123456');
-    expect(line()).toHaveTextContent(OLD_LINE);
-    expect(box(0)).toHaveTextContent('');
-
-    // Typed over, then the same old link again: the line comes back.
-    await act(async () => fireEvent.press(screen.getByTestId('code-keypad-K')));
-    expect(line()).toBeNull();
-    await oldLinkArrives('sudokufight://room/654321');
-    expect(line()).toHaveTextContent(OLD_LINE);
-    expect(box(0)).toHaveTextContent('');
-    // No call for an old link: the one entry is the first code's.
     expect(rooms.calls.filter((c) => c.route === 'codeJoin')).toHaveLength(1);
   });
 });

@@ -44,9 +44,8 @@ describe('S15 the limits of 8.7', () => {
 });
 
 describe('S15 the codes that did not open, per IP', () => {
-  it('only notOpen to a code or link counts: not oldCode, badRequest, visited/join, or another refusal', () => {
+  it('only notOpen to a code or link counts: not badRequest (six digits too), visited/join, or another refusal', () => {
     expect(countsAsCodeMiss('code', 'notOpen')).toBe(true);
-    expect(countsAsCodeMiss('code', 'oldCode')).toBe(false);
     expect(countsAsCodeMiss('code', 'badRequest')).toBe(false);
     expect(countsAsCodeMiss('code', 'roomFull')).toBe(false);
     expect(countsAsCodeMiss('code', 'cantJoin')).toBe(false);

@@ -16,8 +16,8 @@ import type { EntryRequest, RoomsCaller, RoomsRefusal, RoomsService } from './se
 
 /**
  * The rooms routes' rate limits over HTTP (rooms spec §8.7) [S15]: the per-IP count of codes that did not open
- * (only a code's `notOpen` counts; past 30 an hour, an hour with no code joins: 429 with Retry-After; oldCode,
- * badRequest, other refusals and the visited/back routes are never counted or blocked), and the buckets of every
+ * (only a code's `notOpen` counts; past 30 an hour, an hour with no code joins: 429 with Retry-After;
+ * badRequest (six digits too, D167), other refusals and the visited/back routes are never counted or blocked), and the buckets of every
  * route. The service is a stand-in that answers by the code; the router, its order of checks and the limiters
  * are the real ones, on PGlite accounts and real tokens.
  */
@@ -42,6 +42,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await t.close();
 });
+
+/** What PATCH /v1/rooms/mine passed to the service. */
+const patched: [string, unknown][] = [];
 
 const refusal = (error: RoomsRefusal['error'], countsAsMiss: boolean): RoomsRefusal => ({
   ok: false,
@@ -70,6 +73,19 @@ async function serve(limits: RoomsLimits): Promise<Served> {
     liveRoomIdOfCode: () => null,
     playsInGame: () => false,
     myRoom: () => Promise.resolve({ room: null }),
+    // A2: the settings. "החלף קוד" answers the cap for 'cy', a 404 for 'dan' (no room).
+    patchMine: (userId: string, patch: unknown) => {
+      patched.push([userId, patch]);
+      return Promise.resolve({ ok: true, room: { room: null } });
+    },
+    rotateCode: (userId: string) =>
+      Promise.resolve(
+        userId === 'cy'
+          ? { ...refusal('tooManyRequests', false), cap: 'codeRotations', retryAfterMs: 3 * 24 * HOUR + 1 }
+          : userId === 'dan'
+            ? refusal('notOpen', false)
+            : { ok: true, room: { room: null } },
+      ),
     bans: () => Promise.resolve({ bans: [], banCount: 0, maxBans: 100 }),
     liftBan: () => Promise.resolve(),
     visited: () => Promise.resolve({ rooms: [], max: 20 }),
@@ -126,9 +142,10 @@ describe('S15 the codes that did not open, per IP, through the routes', () => {
   afterAll(() => s.close());
 
   it('only a code’s notOpen counts; the 31st code join from the IP is 429 for an hour; visited and back go on', async () => {
-    // Not counted: a full room, an old code, a bad code, a visited row's notOpen, back.
+    // Not counted: a full room, six digits (S27′: a plain badRequest, D167), a bad code, a visited row's notOpen.
     for (let i = 0; i < 5; i++) expect((await codeJoin(s, 'ana', FULL)).status).toBe(409);
-    for (let i = 0; i < 3; i++) expect((await codeJoin(s, 'ana', '123456')).body.error).toBe('oldCode');
+    for (let i = 0; i < 3; i++)
+      expect((await codeJoin(s, 'ana', '234567')).body).toMatchObject({ error: 'badRequest', field: 'code' });
     for (let i = 0; i < 3; i++)
       expect((await codeJoin(s, 'ana', 'ABCDEF')).body).toMatchObject({ field: 'code' });
     for (let i = 0; i < 3; i++)
@@ -150,10 +167,10 @@ describe('S15 the codes that did not open, per IP, through the routes', () => {
       expect(r.headers.get('retry-after')).toBe('3600');
     }
     expect(s.entered).toHaveLength(looked);
-    // The other entries are not blocked; an old code is still told it is old.
+    // The other entries are not blocked; a body that is no code is still told so (it is read first).
     expect((await ask(s, 'cy', 'POST', ROOMS_PATHS.visitedJoin, { roomId: ROOM_ID })).status).toBe(404);
     expect((await ask(s, 'cy', 'POST', ROOMS_PATHS.back, { roomId: ROOM_ID })).status).toBe(404);
-    expect((await codeJoin(s, 'cy', '123456')).status).toBe(410);
+    expect((await codeJoin(s, 'cy', '123456')).status).toBe(400);
     // An hour later: code joins are looked up again.
     clock.advance(HOUR);
     expect((await codeJoin(s, 'dan', FULL)).status).toBe(409);
@@ -213,5 +230,82 @@ describe('S15 the buckets of §8.7 on every route (429 with Retry-After)', () =>
     tooMany(await ask(s, 'ana', 'GET', ROOMS_PATHS.mineBans));
     tooMany(await ask(s, 'ana', 'DELETE', roomBanPath('ben')));
     expect((await ask(s, 'ben', 'GET', ROOMS_PATHS.mineBans)).status).toBe(200);
+  });
+
+  it('[S38] the settings (A2) share that bucket: PATCH mine and POST mine/code; its 429 has no `cap`', async () => {
+    for (let i = 0; i < 10; i++) {
+      expect((await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, { tagline: 'quiet' })).status).toBe(200);
+      expect((await ask(s, 'ana', 'POST', ROOMS_PATHS.mineCode)).status).toBe(200);
+    }
+    for (const r of [
+      await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, { tagline: null }),
+      await ask(s, 'ana', 'POST', ROOMS_PATHS.mineCode),
+      await ask(s, 'ana', 'GET', ROOMS_PATHS.mineBans),
+    ]) {
+      tooMany(r);
+      expect(r.body.cap).toBeUndefined();
+    }
+  });
+});
+
+describe('[S38] the settings routes (A2): bodies, the cap, no room', () => {
+  let s: Served;
+  beforeAll(async () => {
+    s = await serve(only({}));
+  });
+  afterAll(() => s.close());
+  beforeEach(() => {
+    patched.splice(0);
+  });
+
+  it('PATCH mine takes `{ tagline }`, one of the six or null; other keys are left out', async () => {
+    for (const tagline of ['everyoneWelcome', 'serious', 'forFun', 'beginners', 'fastOnly', 'quiet', null]) {
+      const r = await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, { tagline, extra: 1 });
+      expect([tagline, r.status, r.headers.get('cache-control')]).toEqual([tagline, 200, 'no-store']);
+    }
+    expect(patched.map(([, p]) => p)).toEqual([
+      { tagline: 'everyoneWelcome' },
+      { tagline: 'serious' },
+      { tagline: 'forFun' },
+      { tagline: 'beginners' },
+      { tagline: 'fastOnly' },
+      { tagline: 'quiet' },
+      { tagline: null },
+    ]);
+  });
+
+  it.each([
+    ['no tagline', {}],
+    ['a tagline that is none', { tagline: 'party' }],
+    ['a tagline in another case', { tagline: 'ForFun' }],
+    ['a number', { tagline: 3 }],
+    ['the words of a tagline', { tagline: 'בשביל הכיף' }],
+  ])('PATCH mine with %s: 400 badRequest, field tagline; nothing asked of the service', async (_w, body) => {
+    const r = await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, body);
+    expect([r.status, r.body]).toEqual([
+      400,
+      expect.objectContaining({ error: 'badRequest', field: 'tagline', rooms: true }),
+    ]);
+    expect(patched).toEqual([]);
+  });
+
+  it('PATCH mine with a body that is not an object: 400, field body', async () => {
+    const r = await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, ['quiet']);
+    expect([r.status, r.body.field]).toEqual([400, 'body']);
+  });
+
+  it('"החלף קוד" past the cap: 429 with `cap: codeRotations` and the Retry-After of the oldest leaving the window', async () => {
+    const r = await ask(s, 'cy', 'POST', ROOMS_PATHS.mineCode);
+    expect([r.status, r.body.error, r.body.rooms, r.body.cap]).toEqual([
+      429,
+      'tooManyRequests',
+      true,
+      'codeRotations',
+    ]);
+    expect(r.body.retryAfterSec).toBe(3 * 24 * 3600 + 1);
+    expect(r.headers.get('retry-after')).toBe(String(3 * 24 * 3600 + 1));
+    // No room yet: 404 notOpen.
+    const none = await ask(s, 'dan', 'POST', ROOMS_PATHS.mineCode);
+    expect([none.status, none.body.error, none.body.rooms]).toEqual([404, 'notOpen', true]);
   });
 });

@@ -7,8 +7,6 @@ import { RETIRE_MS, SWAP_FRAMES } from '../../../components/ui/retire';
 import type { OnlineInfo } from '../../../net/remoteGameHost';
 import { motion } from '../../../theme/motion';
 import { ANDROID_FADE_MS } from '../../../theme/transitions';
-import { FriendsCountdown } from '../../friends/FriendsCountdown';
-import type { FriendsLobby } from '../../friends/friendsModel';
 import { slamAt } from '../../game/connection/motion';
 import { hidden, type Setup, setUp, wait } from '../../game/connection/testing/setup';
 import {
@@ -22,6 +20,8 @@ import {
 } from '../GoCover';
 import type { FriendsGo } from '../goHandoff';
 import { headerOf, type MatchScreenModel } from '../matchModel';
+import type { GoLobby } from '../../rooms/goModel';
+import { RoomCountdown } from '../../rooms/RoomCountdown';
 
 /**
  * GO! from the match screen to the game screen (QA loop 3, 2a: ~250 ms with nothing on screen between GO! and the
@@ -161,16 +161,14 @@ describe.each(['off', 'on'] as const)('reduced motion %s', (reduceMotion) => {
   });
 });
 
-/** A friends room's lobby at GO!: me (the host) and Dana. */
-const LOBBY: FriendsLobby = {
-  code: '123456',
+/** A room's game at GO!: me (the owner) and Dana. */
+const LOBBY: GoLobby = {
   gameType: 'fast',
   players: [
-    { id: 'me', name: 'Moshe', avatarId: 'av00', country: 'IL', rating: 1287 },
-    { id: 'dana', name: 'Dana', avatarId: 'av00', country: 'US', rating: 1190 },
+    { id: 'me', name: 'Moshe', avatarId: 'av00', country: 'IL' },
+    { id: 'dana', name: 'Dana', avatarId: 'av00', country: 'US' },
   ],
   hostId: 'me',
-  minPlayers: 2,
   maxPlayers: 4,
 };
 
@@ -207,11 +205,11 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
       </GoCover>,
     );
     // The room's picture: its header, the players, GO! and its line; nothing said again.
-    expect(screen.getByTestId('friends-go-frame', hidden)).toBeOnTheScreen();
-    expect(screen.getByTestId('friends-countdown-step', hidden)).toHaveTextContent('GO!');
+    expect(screen.getByTestId('room-go-frame', hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId('room-countdown-step', hidden)).toHaveTextContent('GO!');
     expect(screen.getByText('מכינים את הלוח…', hidden)).toBeOnTheScreen();
-    expect(screen.getByTestId('friends-countdown-me', hidden)).toBeOnTheScreen();
-    expect(screen.getByTestId('friends-countdown-dana', hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId('room-countdown-me', hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId('room-countdown-dana', hidden)).toBeOnTheScreen();
     expect(env.announced()).toEqual([]);
     // From its first frame, GO! 80 ms (and that frame) into its slam, where the room's is: neither from nothing at
     // 1.4 nor landed at once.
@@ -220,7 +218,7 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
     expect(at.opacity).toBeGreaterThan(0);
     expect(at.opacity).toBeLessThan(1);
     if (!reduce) expect(at.scale).toBeLessThan(1.4);
-    const go = pose(screen.getByTestId('friends-countdown-step', hidden));
+    const go = pose(screen.getByTestId('room-countdown-step', hidden));
     expect(go.opacity).toBeCloseTo(at.opacity, 3);
     expect(go.scale).toBeCloseTo(at.scale, 3);
     // The game a frame later, under it.
@@ -237,7 +235,7 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
     const room = (cover: boolean) => (
       <>
         <View testID="room">
-          <FriendsCountdown lobby={LOBBY} myId="me" step="go" goShownAt={shownAt} />
+          <RoomCountdown lobby={LOBBY} myId="me" step="go" goShownAt={shownAt} />
         </View>
         {cover ? (
           <GoCover model={{ ...friendsGo(0), shownAt }}>
@@ -254,18 +252,17 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
     jest.setSystemTime(Date.now() + 120);
     // Drawn before its clock's first frame (the view mounted, its slam not run yet): not the pose of 120 ms ago
     // (the old cut, one frame) but nothing, the room's GO! under it the one seen.
-    const roomNow = pose(within(screen.getByTestId('room')).getByTestId('friends-countdown-step'));
+    const roomNow = pose(within(screen.getByTestId('room')).getByTestId('room-countdown-step'));
     expect(roomNow.opacity).toBeGreaterThan(0);
     expect(
-      pose(within(screen.getByTestId('go-cover', hidden)).getByTestId('friends-countdown-step', hidden))
-        .opacity,
+      pose(within(screen.getByTestId('go-cover', hidden)).getByTestId('room-countdown-step', hidden)).opacity,
     ).toBe(0);
     for (let k = 0; k < 3; k += 1) {
       await wait(FRAME_MS);
       const at = slamAt(reduce, Date.now() - shownAt);
-      const roomGo = pose(within(screen.getByTestId('room')).getByTestId('friends-countdown-step'));
+      const roomGo = pose(within(screen.getByTestId('room')).getByTestId('room-countdown-step'));
       const coverGo = pose(
-        within(screen.getByTestId('go-cover', hidden)).getByTestId('friends-countdown-step', hidden),
+        within(screen.getByTestId('go-cover', hidden)).getByTestId('room-countdown-step', hidden),
       );
       // Both where the slam is now (not where it was as the cover rendered): one picture, one GO!.
       expect(coverGo.opacity).toBeCloseTo(at.opacity, 3);
@@ -277,7 +274,7 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
     // Landed, and its frames stop: GO! at rest.
     await wait(1000);
     expect(
-      pose(within(screen.getByTestId('go-cover', hidden)).getByTestId('friends-countdown-step', hidden)),
+      pose(within(screen.getByTestId('go-cover', hidden)).getByTestId('room-countdown-step', hidden)),
     ).toEqual({ opacity: 1, scale: 1 });
   });
 
@@ -310,7 +307,7 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
         <Game />
       </GoCover>,
     );
-    expect(screen.getByTestId('friends-countdown-step', hidden)).toHaveAnimatedStyle({
+    expect(screen.getByTestId('room-countdown-step', hidden)).toHaveAnimatedStyle({
       opacity: 1,
       transform: [{ scale: 1 }],
     });
@@ -333,7 +330,7 @@ describe.each(['off', 'on'] as const)('a friends room GO!, reduced motion %s', (
     // Frames go by: GO! (the room's picture) alone, nothing mounted under it (not the room's online lobby, not the
     // game), and Android's back does nothing.
     for (let k = 0; k < 10; k += 1) await wait(FRAME_MS);
-    expect(screen.getByTestId('friends-go-frame', hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId('room-go-frame', hidden)).toBeOnTheScreen();
     expect(screen.getByTestId('go-cover', hidden)).toHaveAnimatedStyle({ opacity: 1 });
     expect(screen.queryByTestId('game-probe')).toBeNull();
     expect(mounts).toBe(0);

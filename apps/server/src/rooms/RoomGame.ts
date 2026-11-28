@@ -4,19 +4,18 @@ import type { GameState, PlayerId } from '@sudoku-fight/engine';
 import { isIdentity } from '../auth';
 import type { GameRoomSetup } from '../game/options';
 import { RoomOptionsError } from '../game/options';
-import type { RankedGames } from '../persistence';
+import type { GameRoomLink, RankedGames } from '../persistence';
 import type { RoomGameLink, RoomsService } from '../roomsPermanent/service';
-import { friendsGameMaker } from './FriendsRoom';
 import { type GameMaker, GameRoom, type GameRoomDeps } from './GameRoom';
 import { claimIdOf, ROOM_GAME_CLAIM_OPTION } from './RoomLobby';
 
 /**
  * One game of a permanent room (phase A1; rooms spec §16.4): the Colyseus room `roomGame`, a thin GameRoom.
- * GameRoom.ts itself is not changed; this class uses its hook points, as the friends room of 1.0.4 did:
+ * GameRoom.ts itself is not changed; this class uses its hook points (the ones the 1.0.4 friends room added):
  * - roomSetup(): the setup is claimed from the rooms service by a single-use id (the players, the game type, the
  *   rules), and the room keeps Colyseus's own random id (roomIdIsCode false). Nobody gets in without a seat
  *   reservation the waiting room handed out (`gameTicket`); a client's own join or create is refused.
- * - gameMaker(): friendsGameMaker: a ranked-pool puzzle, nobody rated, games.mode 'friends' with XP inside the
+ * - gameMaker(): roomGameMaker: a ranked-pool puzzle, nobody rated, games.mode 'friends' with XP inside the
  *   practice cap, and games.room_id / games.room_public (A1: false).
  * - Its lobby: the players take their seats; when all are in, 3… 2… 1… (countDown) and the game at GO. If some
  *   don't come within `joinMs`, the game starts with those who did (2 or more; the others are back at the
@@ -24,6 +23,33 @@ import { claimIdOf, ROOM_GAME_CLAIM_OPTION } from './RoomLobby';
  * It reports to the waiting room (§16.4): the countdown, GO, a player out of the game (surrendered, abandoned,
  * or never came), gameOver, a player back at the table (left this room after the end), and its closing.
  */
+
+/**
+ * A room's game [D81a] (moved here from the 1.0.4 FriendsRoom.ts, stage 18, D168): a puzzle from the ranked pool by
+ * the no-repeat rule (never the offline bank, so the solution stays on the server until the end), nobody rated,
+ * stored as games.mode 'friends' with XP inside the practice day's cap, with its room (games.room_id,
+ * games.room_public). It may listen to every update of the game (`heard`, fed after the recorder: GO, a player
+ * out, the end).
+ */
+export function roomGameMaker(
+  ranked: Pick<RankedGames, 'createFriendsConfig' | 'recordFriends'>,
+  room?: GameRoomLink,
+  heard?: (state: GameState) => void,
+): GameMaker {
+  return {
+    createConfig: (setup) => ranked.createFriendsConfig(setup),
+    record: (config) => {
+      const recorder = ranked.recordFriends(config, room);
+      if (heard === undefined) return recorder;
+      const push = recorder.push.bind(recorder);
+      recorder.push = (update) => {
+        push(update);
+        heard(update.state);
+      };
+      return recorder;
+    },
+  };
+}
 
 export interface RoomGameDeps {
   service: Pick<RoomsService, 'claimGame'>;
@@ -82,7 +108,7 @@ export abstract class RoomGame extends GameRoom {
 
   protected override gameMaker(): GameMaker {
     const { roomId } = this.link!.setup;
-    return friendsGameMaker(this.rooms.ranked, { roomId, roomPublic: false }, (state) => this.heard(state));
+    return roomGameMaker(this.rooms.ranked, { roomId, roomPublic: false }, (state) => this.heard(state));
   }
 
   // -- lifecycle -----------------------------------------------------------------------------------------

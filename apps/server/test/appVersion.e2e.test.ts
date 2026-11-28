@@ -31,7 +31,7 @@ import {
   type AppPlatform,
   appTooOldOf,
   devToken,
-  FRIENDS_PATHS,
+  APP_LINK_FILES,
   ROOMS_PATHS,
   HISTORY_PATHS,
   isAppTooOldSignal,
@@ -118,10 +118,8 @@ const APP_REQUESTS: [string, string, string, Record<string, string>, unknown?][]
   ['progress: my levels', 'GET', PROGRESS_PATHS.myLevels, TOKEN],
   ['moderation: my blocks', 'GET', MODERATION_PATHS.blocks, TOKEN],
   ['moderation: a report', 'POST', MODERATION_PATHS.reports, {}, {}],
-  // The retired routes of 1.0.4 (a bare 404 behind the gate), and the permanent rooms (A1): an entry judges the
-  // version itself (only a player of the room's running game passes), the reads are judged as every /v1 route.
-  ['rooms: the retired create', 'POST', FRIENDS_PATHS.rooms, {}, {}],
-  ['rooms: the retired join', 'POST', FRIENDS_PATHS.join, {}, { code: '000000' }],
+  // The permanent rooms (A1): an entry judges the version itself (only a player of the room's running game
+  // passes), the reads are judged as every /v1 route.
   ['rooms: enter mine', 'POST', ROOMS_PATHS.mineEnter, TOKEN, {}],
   ['rooms: join by code', 'POST', ROOMS_PATHS.codeJoin, {}, { code: 'K7M4QX' }],
   ['rooms: back', 'POST', ROOMS_PATHS.back, TOKEN, { roomId: '0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01' }],
@@ -138,10 +136,10 @@ const BROWSER_REQUESTS: [string, string, string][] = [
   ['the admin sign-in methods', 'GET', `${ADMIN_API_PREFIX}/auth/methods`],
   ['the admin site', 'GET', '/admin/'],
   ['a room link', 'GET', '/r/K7M4QX'],
-  ['an old room link', 'GET', '/r/123456'],
+  ['a link that is no room code', 'GET', '/r/123456'],
   ['the privacy policy', 'GET', '/legal/privacy'],
   ['the terms', 'GET', '/legal/terms'],
-  ['the Android app links', 'GET', FRIENDS_PATHS.assetLinks],
+  ['the Android app links', 'GET', APP_LINK_FILES.assetLinks],
   ['the dev metrics', 'GET', '/dev/metrics'],
 ];
 

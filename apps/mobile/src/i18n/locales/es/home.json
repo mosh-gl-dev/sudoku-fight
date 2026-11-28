@@ -105,10 +105,7 @@
       "label": "Clasificatoria · 4 jugadores"
     },
     "friends": {
-      "create": "Nueva sala",
-      "createHint": "Abre una sala de espera con un código para enviar a tus amigos",
-      "join": "Usar código",
-      "joinHint": "Escribe los 6 números que recibiste"
+      "join": "Usar código"
     },
     "solo": {
       "name": "Práctica en solitario",

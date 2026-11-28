@@ -67,7 +67,7 @@ describe('every way to the game server says which app this is', () => {
     for (const file of [
       'src/auth/index.ts',
       'src/moderation/moderation.ts',
-      'src/net/friendsDevice.ts',
+      'src/net/roomsHttpDevice.ts',
       'src/progress/appProgress.ts',
       'src/screens/history/appWiring.ts',
       'src/services/telemetry/index.ts',

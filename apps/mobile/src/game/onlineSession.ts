@@ -7,18 +7,11 @@ import type {
   HostUpdate,
   PlayerId,
 } from '@sudoku-fight/engine';
-import {
-  type FriendRoomSummary,
-  type FriendsCloseReason,
-  type MatchSeatReservation,
-  parseQueueKey,
-  type QueueKey,
-  ROOM_CLOSED_TELEMETRY_EVENTS,
-} from '@sudoku-fight/protocol';
+import { type MatchSeatReservation, parseQueueKey, type QueueKey } from '@sudoku-fight/protocol';
 
 import type { OnlineError } from '../net/errors';
 import type { DevRoomOptions } from '../net/onlineClient';
-import type { FriendsRejoin, LobbyInfo, OnlineInfo, RemoteGameHost } from '../net/remoteGameHost';
+import type { LobbyInfo, OnlineInfo, RemoteGameHost } from '../net/remoteGameHost';
 import { gameEndProps, gameStartProps } from './analyticsProps';
 
 /**
@@ -37,11 +30,9 @@ import { gameEndProps, gameStartProps } from './analyticsProps';
  * the lobby, a refusal). Pure: no React Native; the host comes in ready made (net/device.ts on the phone, a
  * fake server in tests).
  *
- * A friends room (1.0.4, net/friends.ts): the session enters with the seat its ticket reserved, or without one
- * (a retry, the app opened again) through `friends.rejoin`. Its game is a ranked game without ratings: the same
- * analytics, with `friends: true` on game_start and game_end; and the room's own (protocol telemetry.ts,
- * generation 3): friends_room_start when its countdown begins, friends_room_close when this player is out of it
- * before its game (left, put out, or the room closed). Never a code or an id in them.
+ * A permanent room's game (rooms spec 16.4א): the session enters with the seat its `gameTicket` reserved. Its
+ * game is a ranked game without ratings: the same analytics, with `friends: true` on game_start and game_end
+ * (the history's name for a room's game, D168). Never a code or an id in them.
  */
 
 /**
@@ -56,13 +47,12 @@ export type OnlineRequest =
    */
   | { kind: 'join'; code: string; gameType?: GameType; queueKey?: QueueKey }
   | { kind: 'match'; queueKey: QueueKey; matchId: string; reservation: MatchSeatReservation }
-  | FriendsRequest
   | RoomGameRequest;
 
 /**
  * A permanent room's game (rooms spec 16.4א, phase A1): the seat its `gameTicket` reserved in the room's game
- * room (`roomGame`, a GameRoom: the game speaks GameRoom's messages, unchanged). Never rated, like a friends
- * room's game (`isFriends`); the room itself goes on around it (state/roomStore.ts).
+ * room (`roomGame`, a GameRoom: the game speaks GameRoom's messages, unchanged). Never rated (`isFriends`); the
+ * room itself goes on around it (state/roomStore.ts).
  */
 export interface RoomGameRequest {
   kind: 'room';
@@ -71,20 +61,6 @@ export interface RoomGameRequest {
   reservation: MatchSeatReservation;
   /** The room's game type, before the game says so. */
   gameType: GameType;
-}
-
-/**
- * A friends room (1.0.4): its 6-digit code, and the seat its ticket reserved, or null to take one through
- * `friends.rejoin` (POST /v1/rooms/join: a retry, the app opened again, the same account's own seat).
- */
-export interface FriendsRequest {
-  kind: 'friends';
-  code: string;
-  reservation: MatchSeatReservation | null;
-  /** The room as its ticket described it (its host, its game type), until the lobby says more. */
-  room?: FriendRoomSummary | null;
-  /** The game type before the lobby or the game says so. */
-  gameType?: GameType;
 }
 
 /** The connection, as the game screen follows it. */
@@ -100,26 +76,8 @@ export interface SessionConnection {
   readonly softGraceMs: number | null;
 }
 
-/**
- * What a friends room's session needs (1.0.4, net/friends.ts; the game store's startFriends): a RemoteGameHost
- * that has joined nothing yet, and the way back into the room without a reservation (POST /v1/rooms/join), for
- * its returns and for "נסה שוב". Here, with the session, so net/friends.ts (pure) needs nothing of the store.
- */
-export interface FriendsSessionDeps {
-  makeHost: () => RemoteGameHost;
-  rejoin: FriendsRejoin;
-}
-
-/**
- * The analytics an online session sends: the game's. A friends room's own two (friends_room_start,
- * friends_room_close, generation 3) are closed by the permanent rooms (rooms spec §18.1): send() drops them.
- */
+/** The analytics an online session sends: the game's. */
 export type OnlineTrackName = 'game_start' | 'game_end';
-
-/** The friends room's events of 1.0.4 that phase A1 closed (protocol ROOM_CLOSED_TELEMETRY_EVENTS). */
-type ClosedTrackName = (typeof ROOM_CLOSED_TELEMETRY_EVENTS)[number];
-const isClosedTrackName = (name: string): name is ClosedTrackName =>
-  (ROOM_CLOSED_TELEMETRY_EVENTS as readonly string[]).includes(name);
 
 export type OnlineTrack = (name: OnlineTrackName, props: Record<string, string | number | boolean>) => void;
 
@@ -165,8 +123,6 @@ export interface OnlineSessionDeps {
   profiles?: OnlineProfiles | null;
   /** The game's end, once (see OnlineEnd); a listener that throws breaks nothing. */
   onEnd?: (end: OnlineEnd) => void;
-  /** A friends room's way in without a reservation (request kind 'friends'): net/friends.ts. */
-  friends?: { rejoin: FriendsRejoin } | null;
 }
 
 let sessions = 0;
@@ -196,20 +152,8 @@ export class OnlineSession {
   private readonly unsubscribe: () => void;
   private readonly track: OnlineTrack | undefined;
   private readonly onEnd: ((end: OnlineEnd) => void) | undefined;
-  /**
-   * A friends room's own analytics: when this player got into the room (the server's clock), whether this
-   * session saw its lobby (a retry back into a running game did not: nothing to count), and whether it is past
-   * the lobby (the countdown or the game) or was out of it before (each is counted once).
-   */
-  private friendsTrack: {
-    enteredAt: number | null;
-    sawLobby: boolean;
-    pastLobby: boolean;
-    closeSent: boolean;
-    unsubscribe: () => void;
-  } | null = null;
 
-  constructor({ host, request, track, onError, profiles = null, onEnd, friends = null }: OnlineSessionDeps) {
+  constructor({ host, request, track, onError, profiles = null, onEnd }: OnlineSessionDeps) {
     this.key = `online-${++sessions}`;
     this.host = host;
     this.request = request;
@@ -232,29 +176,14 @@ export class OnlineSession {
     };
     // Before any screen: the start and the end are counted however the screens come and go.
     this.unsubscribe = host.subscribe((update) => this.onUpdate(update));
-    if (request.kind === 'friends') {
-      if (!friends) throw new Error('A friends room needs friends.rejoin (net/friends.ts)');
-      this.friendsTrack = {
-        enteredAt: null,
-        sawLobby: false,
-        pastLobby: false,
-        closeSent: false,
-        unsubscribe: host.subscribeOnline((info) => this.onFriendsInfo(info)),
-      };
-    }
-    const open =
+    const open: Promise<unknown> =
       request.kind === 'create'
         ? host.create(request.options)
         : request.kind === 'join'
           ? host.join(request.code)
-          : request.kind === 'friends'
-            ? host.enterFriends(request.code, request.reservation, friends!.rejoin)
-            : host.enterReserved(request.reservation);
+          : host.enterReserved(request.reservation);
     this.ready = open.then(
-      () => {
-        if (this.friendsTrack && this.friendsTrack.enteredAt === null && !this.closed)
-          this.friendsTrack.enteredAt = this.clock.now();
-      },
+      () => undefined,
       (error: OnlineError) => {
         onError?.(error);
       },
@@ -263,8 +192,8 @@ export class OnlineSession {
 
   /**
    * The players' avatars and countries by id, for the game screen and the results: a ranked match's from its
-   * "found"; a friends room's from its lobby, whose seats carry them (kept after the start: the lobby is the
-   * last one sent). Null for a dev room (its lobby has names only) and before any lobby.
+   * "found", else from the lobby when its seats carry them (a match room's, for an app that came back with
+   * nothing kept). Null for a dev room (its lobby has names only) and before any lobby.
    */
   get profiles(): OnlineProfiles | null {
     if (this.given) return this.given;
@@ -296,30 +225,22 @@ export class OnlineSession {
       (this.request.kind === 'create' ? this.request.options.gameType : undefined) ??
       (this.request.kind === 'join' ? this.request.gameType : undefined) ??
       (this.request.kind === 'match' ? parseQueueKey(this.request.queueKey)?.gameType : undefined) ??
-      (this.request.kind === 'friends'
-        ? (this.request.gameType ?? this.request.room?.gameType)
-        : undefined) ??
       (this.request.kind === 'room' ? this.request.gameType : undefined) ??
       'fast'
     );
   }
 
   /**
-   * A friends room's game (1.0.4): never rated [D81a], kept in the history with its replay, and not a game for
-   * "עוד סיבוב".
+   * A permanent room's game: never rated [D81a], kept in the history with its replay (as games.mode 'friends',
+   * D168), and not a game for "עוד סיבוב".
    */
   get isFriends(): boolean {
-    return this.request.kind === 'friends' || this.request.kind === 'room';
+    return this.request.kind === 'room';
   }
 
   /** A permanent room's game (rooms spec 16.4א): its room's id; null for any other game. */
   get roomId(): string | null {
     return this.request.kind === 'room' ? this.request.roomId : null;
-  }
-
-  /** A friends room's 6-digit code; null for any other room. */
-  get friendsCode(): string | null {
-    return this.request.kind === 'friends' ? this.request.code : null;
   }
 
   /**
@@ -369,10 +290,7 @@ export class OnlineSession {
     this.host.surrender();
   }
 
-  /**
-   * Leaves the room (during a game the server's grace runs, then abandonment [D32]) and stops every timer. A
-   * friends room's lobby: its "יציאה מהחדר", which frees the seat at once.
-   */
+  /** Leaves the room (during a game the server's grace runs, then abandonment [D32]) and stops every timer. */
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -381,9 +299,7 @@ export class OnlineSession {
     if (!this.ended && game && game.status !== 'over')
       this.ends({ state: game, playerId: this.playerId, left: true });
     this.unsubscribe();
-    // The host's last word (closed, 'left') still reaches the friends room's analytics.
     this.host.close();
-    this.friendsTrack?.unsubscribe();
   }
 
   // -----------------------------------------------------------------------------------------------------
@@ -410,53 +326,12 @@ export class OnlineSession {
     }
   }
 
-  /** `friends: true` on a friends room's game_start and game_end (protocol telemetry.ts). */
+  /** `friends: true` on a room's game_start and game_end (protocol telemetry.ts). */
   private friendsFlag(): { friends?: true } {
     return this.isFriends ? { friends: true } : {};
   }
 
-  /**
-   * A friends room's own analytics, from the host's connection info: friends_room_start when the countdown
-   * begins (the players in the game: the seats not away), friends_room_close when this player is out of the
-   * room before it (left on purpose, put out by the server, or it closed). A failed way in is not a close: the
-   * join's own event says how it ended (net/friends.ts).
-   */
-  private onFriendsInfo(info: OnlineInfo): void {
-    const t = this.friendsTrack;
-    if (!t || t.pastLobby || t.closeSent) return;
-    const players = info.lobby?.players ?? [];
-    if (info.startsAt != null || info.hasGame) {
-      t.pastLobby = true;
-      // A session that came back into a running game (a retry) saw no lobby: its start was counted before.
-      if (!t.sawLobby) return;
-      const inGame = players.filter((p) => !p.away).length;
-      this.send('friends_room_start', {
-        players: this.host.game?.config.players.length ?? Math.max(inGame, 1),
-        waitedSec: this.waitedSec(),
-      });
-      return;
-    }
-    if (info.status === 'lobby' && info.lobby) t.sawLobby = true;
-    if (info.status !== 'closed' || t.enteredAt === null || !t.sawLobby) return;
-    t.closeSent = true;
-    this.send('friends_room_close', {
-      reason: closeReasonOf(info),
-      players: Math.max(players.length, 1),
-      waitedSec: this.waitedSec(),
-    });
-  }
-
-  /** Whole seconds since this player got into the friends room. */
-  private waitedSec(): number {
-    const at = this.friendsTrack?.enteredAt;
-    return at == null ? 0 : Math.max(0, Math.round((this.clock.now() - at) / 1000));
-  }
-
-  private send(
-    name: OnlineTrackName | ClosedTrackName,
-    props: Record<string, string | number | boolean>,
-  ): void {
-    if (isClosedTrackName(name)) return;
+  private send(name: OnlineTrackName, props: Record<string, string | number | boolean>): void {
     try {
       this.track?.(name, props);
     } catch {
@@ -476,7 +351,7 @@ export class OnlineSession {
 const players = (state: GameState): number => state.config.players.length;
 
 /**
- * The avatars and countries a lobby's seats carry (a friends room's, protocol LobbyPlayer); a dev room's seats
+ * The avatars and countries a lobby's seats carry (a match room's, protocol LobbyPlayer); a dev room's seats
  * have names only: null. Names and ratings stay out: the loading card's are a ranked match's (OnlineProfile).
  */
 function profilesOfLobby(lobby: LobbyInfo | null): OnlineProfiles | null {
@@ -485,17 +360,6 @@ function profilesOfLobby(lobby: LobbyInfo | null): OnlineProfiles | null {
   return Object.fromEntries(
     seats.map((p) => [p.id, { avatarId: p.avatarId ?? null, country: p.country ?? null }]),
   );
-}
-
-/**
- * Why this player was out of a friends room before its game (protocol FriendsCloseReason): left on purpose, the
- * server's own reason, or `abandoned` for a room that closed otherwise (or could not be come back to).
- */
-function closeReasonOf(info: OnlineInfo): FriendsCloseReason {
-  if (info.closeReason === 'left') return 'left';
-  const reason = info.friends?.closed;
-  if (reason && reason !== 'closed') return reason;
-  return 'abandoned';
 }
 
 /** Whether a session in the store is an online one. */

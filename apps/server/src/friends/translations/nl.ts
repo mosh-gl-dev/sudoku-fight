@@ -32,7 +32,4 @@ export const ROOM_PAGE_TEXTS_NL: PageTexts = {
   badHeading: 'Deze link is onvolledig',
   badText:
     'Deze link bevat geen geldige kamercode. Vraag de persoon die hem heeft gestuurd om de kamercode (6 tekens), en ga dan in de app naar: {path}.',
-  oldTitle: 'Oude link · Sudoku Fight',
-  oldHeading: 'Deze link komt uit een eerdere versie',
-  oldText: 'Deze link komt uit een eerdere versie van het spel. Vraag om een nieuwe link.',
 };

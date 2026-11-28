@@ -102,10 +102,7 @@
       "label": "Dereceli · 4 oyuncu"
     },
     "friends": {
-      "create": "Yeni oda",
-      "createHint": "Arkadaşlarına göndereceğin bir kodla bekleme odası açar",
-      "join": "Kodla katıl",
-      "joinHint": "Aldığın 6 haneli kodu yaz"
+      "join": "Kodla katıl"
     },
     "solo": {
       "name": "Tek başına antrenman",

@@ -125,6 +125,8 @@ export const EVENT_DETAILS_VI: Record<TelemetryEventName, [string, string]> = {
     'Có bao nhiêu phòng trong danh sách và bạn có thể vào bao nhiêu phòng ngay bây giờ',
   ],
   rooms_visited_remove: ['Một phòng bị xóa khỏi "Phòng tôi đã vào"', '—'],
+  room_settings: ['Chủ phòng thay đổi cài đặt phòng', 'Phong cách phòng đã chọn (hoặc không có)'],
+  room_code_rotate: ['Chủ phòng đổi mã phòng', 'Còn lại bao nhiêu lần đổi trong 30 ngày (không phải mã)'],
 };
 
 const eventRows = () =>

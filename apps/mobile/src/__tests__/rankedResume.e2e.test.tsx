@@ -45,7 +45,6 @@ const ROUTES = {
   login: stand('login'),
   game: stand('game'),
   match: stand('match'),
-  'friends/room': stand('friends-room'),
   'room/[code]': stand('room'),
 };
 

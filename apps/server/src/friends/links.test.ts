@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
-import { FRIENDS_APP_SCHEME, FRIENDS_PATHS } from '@sudoku-fight/protocol';
+import { APP_LINK_FILES, ROOMS_APP_SCHEME } from '@sudoku-fight/protocol';
 import express from 'express';
 
 import { type FriendsLinksConfig, loadConfig, NO_FRIENDS_LINKS, TEMPLATE_DEBUG_KEY_SHA256 } from '../config';
@@ -28,9 +28,9 @@ import {
 } from './links';
 
 /**
- * friends-room.md §6, §10; the permanent rooms' codes (rooms spec §3.3, §3.5) [S27]: a room's link outside the app.
- * The page in the app's 19 languages, the same for every well-formed code in any case (it never asks whether the
- * room exists), its own page (410) for an old link of six digits, a general page for a code that is not one; the
+ * The permanent rooms' codes (rooms spec §3.3) [S27′]: a room's link outside the app. The page in the app's 19
+ * languages, the same for every well-formed code in any case (it never asks whether the room exists), a general
+ * page for a code that is not one (six digits too: D167, no 1.0.4 links); the
  * app-link files from the settings only. Localization (plan 0יב, D113): words per language,
  * the way to the code quoted as the app's own labels, any other language in English.
  */
@@ -47,8 +47,19 @@ const ANDROID_UA =
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 
-/** Not a code: the general page (404). None is six digits (an old link: its own page). */
-const BAD_LINKS = ['/r/12345', '/r/1234567', '/r/abcdef', '/r/12a456', '/r/K7M4Q', '/r', '/r/', '/r/123/456'];
+/** Not a code: the general page (404). Six digits, a 1.0.4 room's link, are no code either (D167). */
+const BAD_LINKS = [
+  '/r/12345',
+  '/r/1234567',
+  '/r/123456',
+  '/r/234567',
+  '/r/abcdef',
+  '/r/12a456',
+  '/r/K7M4Q',
+  '/r',
+  '/r/',
+  '/r/123/456',
+];
 
 const textOf = (html: string) =>
   html
@@ -76,7 +87,7 @@ describe('the app-link files', () => {
     };
     expect(ANDROID_PACKAGE).toBe(app.expo.android.package);
     expect(IOS_BUNDLE_ID).toBe(app.expo.ios.bundleIdentifier);
-    expect(FRIENDS_APP_SCHEME).toBe(app.expo.scheme);
+    expect(ROOMS_APP_SCHEME).toBe(app.expo.scheme);
   });
 
   it('assetlinks.json: the app signed by any of the keys handles all of the server’s links', () => {
@@ -392,47 +403,31 @@ describe('GET /r/:code and /.well-known', () => {
     expect(await lower.text()).toBe(upper);
   });
 
-  it('[S27] an old link (six digits, 1.0.4 to 1.1.0): its own page, 410, never about a room', async () => {
-    const OLD = ['1', '2', '3', '4', '5', '6'].join('');
-    for (const lang of ['he', 'en'] as const) {
-      const res = await fetch(`${none.url}/r/${OLD}?lang=${lang}`);
-      expect(res.status).toBe(410);
-      expect(res.headers.get('content-security-policy')).toBe(ROOM_PAGE_CSP);
-      expect(res.headers.get('cache-control')).toBe('no-store');
+  it('[S27′] six digits (a 1.0.4 link) get the general page, 404, the same as any segment that is no code', async () => {
+    const bad = await (await fetch(`${none.url}/r/abcdef`)).text();
+    for (const digits of ['123456', '234567', '000999']) {
+      const res = await fetch(`${none.url}/r/${digits}`);
+      expect(res.status).toBe(404);
       const html = await res.text();
-      expect(textOf(html)).toContain(ROOM_PAGE_TEXTS[lang].oldText);
-      expect(html).toContain(`<title>${ROOM_PAGE_TEXTS[lang].oldTitle}</title>`);
-      expect(html).not.toContain('sudokufight://');
-      expect(html).not.toContain(OLD);
-    }
-    expect(ROOM_PAGE_TEXTS.he.oldText).toBe('הקישור הזה מגרסה קודמת של המשחק. בקשו קישור חדש.');
-    // The same page for every old code, in every language the page has.
-    const a = await (await fetch(`${none.url}/r/${OLD}`)).text();
-    expect(await (await fetch(`${none.url}/r/000999`)).text()).toBe(a);
-    for (const lang of LINK_LANGS) {
-      const t = ROOM_PAGE_TEXTS[lang];
-      expect({ lang, ok: [t.oldTitle, t.oldHeading, t.oldText].every((x) => x.trim() !== '') }).toEqual({
-        lang,
-        ok: true,
-      });
-      expect(textOf(page({ lang, code: null, oldLink: true, pageUrl: '' }))).toContain(t.oldHeading);
+      expect(html).toBe(bad);
+      expect(html).not.toContain(digits);
     }
   });
 
   it('assetlinks.json: every fingerprint of the settings, as application/json; 404 without any', async () => {
-    const res = await fetch(`${set.url}${FRIENDS_PATHS.assetLinks}`);
+    const res = await fetch(`${set.url}${APP_LINK_FILES.assetLinks}`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
     expect(await res.json()).toEqual(assetLinks([EAS, TEMPLATE_DEBUG_KEY_SHA256]));
-    expect((await fetch(`${none.url}${FRIENDS_PATHS.assetLinks}`)).status).toBe(404);
+    expect((await fetch(`${none.url}${APP_LINK_FILES.assetLinks}`)).status).toBe(404);
   });
 
   it('apple-app-site-association: only with IOS_APP_ID', async () => {
-    const res = await fetch(`${set.url}${FRIENDS_PATHS.appleAppSiteAssociation}`);
+    const res = await fetch(`${set.url}${APP_LINK_FILES.appleAppSiteAssociation}`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
     expect(await res.json()).toEqual(appleAppSiteAssociation('ABCDE12345.com.mosheg.sudokufight'));
-    expect((await fetch(`${none.url}${FRIENDS_PATHS.appleAppSiteAssociation}`)).status).toBe(404);
+    expect((await fetch(`${none.url}${APP_LINK_FILES.appleAppSiteAssociation}`)).status).toBe(404);
     expect(NO_FRIENDS_LINKS.iosAppId).toBeNull();
   });
 });

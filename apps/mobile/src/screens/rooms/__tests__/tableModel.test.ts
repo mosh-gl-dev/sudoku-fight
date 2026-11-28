@@ -6,6 +6,7 @@ import { AVI_ID, DANA_ID, ME_ID, memberOf, roomStateOf } from '../../../net/test
 import { setUp } from '../../game/connection/testing/setup';
 import type { RoomsT } from '../roomsModel';
 import {
+  announcementsOf,
   bannerOf,
   centerOf,
   closedDialogOf,
@@ -177,7 +178,13 @@ describe('M3 the states of 17.5', () => {
       'entering',
     ]);
     expect(centerOf(input(null))).toEqual({ kind: 'entering' });
-    expect(headerOf(t, null)).toEqual({ title: null, subtitle: null, settings: false });
+    expect(headerOf(t, null)).toEqual({
+      title: null,
+      subtitle: null,
+      tagline: null,
+      subtitleLabel: null,
+      settings: false,
+    });
   });
 
   it('the count: the digit in the card’s place, the players’ lamps and the rim lit, "מתחילים…" off', () => {
@@ -432,6 +439,7 @@ describe('M4 the code on the sign; M13 left to right in Hebrew', () => {
       rawCode: 'K7M4QX',
       canShare: true,
       badgeOpensSettings: true,
+      codeRotated: false,
     });
     expect(plateOf(guest())).toMatchObject({ code: iso('K7M 4QX'), badgeOpensSettings: false });
   });
@@ -481,6 +489,8 @@ describe('M4 the code on the sign; M13 left to right in Hebrew', () => {
     expect(headerOf(t, v)).toEqual({
       title: 'החדר של ⁨Dana⁩',
       subtitle: `${iso('3')} מתוך ${iso('4')} בחדר`,
+      tagline: null,
+      subtitleLabel: `${iso('3')} מתוך ${iso('4')} בחדר`,
       settings: false,
     });
     expect(headerOf(t, owner()).settings).toBe(true);
@@ -591,5 +601,63 @@ describe('M13 English: the same table, in English', () => {
     const en = i18n.getFixedT('en', 'rooms') as unknown as RoomsT;
     expect(goldButtonOf(en, input(guest())).button?.label).toBe("I'm ready");
     expect(headerOf(en, guest()).title).toBe("⁨Dana⁩'s room");
+  });
+});
+
+describe('M16 A2 at the table: the tagline, "הקוד הוחלף", what a screen reader hears', () => {
+  it('the header: the tagline before the count ("בשביל הכיף · ⁦2⁩ מתוך ⁦4⁩ בחדר"), the numbers isolated', () => {
+    const h = headerOf(t, guest({ tagline: 'forFun' }));
+    expect(h.tagline).toBe('בשביל הכיף');
+    expect(h.subtitle).toBe(`${iso('2')} מתוך ${iso('4')} בחדר`);
+    expect(h.subtitleLabel).toBe(`בשביל הכיף · ${iso('2')} מתוך ${iso('4')} בחדר`);
+    expect(headerOf(t, guest()).tagline).toBeNull();
+  });
+
+  it('in Arabic the numbers are isolated too, the tagline in its words', async () => {
+    await i18n.loadLanguages(['ar']);
+    const ar = i18n.getFixedT('ar', 'rooms') as unknown as RoomsT;
+    const h = headerOf(ar, guest({ tagline: 'quiet' }));
+    expect(h.tagline).toBe('بلا دردشة');
+    expect(h.subtitle).toContain(iso('2'));
+    expect(h.subtitle).toContain(iso('4'));
+  });
+
+  it('a guest in by a code that was changed: "הקוד הוחלף", no code, no copy or share; the chairs are not invites', () => {
+    const v = guest({ code: undefined, codeRotated: true });
+    expect(plateOf(v)).toMatchObject({ code: null, rawCode: null, canShare: false, codeRotated: true });
+    const empty = seatsOf(input(v)).filter((s) => s.kind === 'empty');
+    expect(empty.length).toBeGreaterThan(0);
+    for (const seat of empty) expect(seat).toMatchObject({ mode: 'still' });
+    // A list guest: neither a code nor "הוחלף".
+    expect(plateOf(guest({ code: undefined })).codeRotated).toBe(false);
+  });
+
+  it('"Dana: מוכן" and "Dana: לא מוכן"; the lock; nothing for my own lamp, a newcomer or the end of a game', () => {
+    const base = withGuests({ id: DANA_ID }, { id: AVI_ID, ready: true });
+    const danaReady = withGuests({ id: DANA_ID, ready: true }, { id: AVI_ID, ready: true });
+    expect(announcementsOf(t, base, danaReady)).toEqual(['⁨Dana⁩: מוכן']);
+    expect(announcementsOf(t, danaReady, base)).toEqual(['⁨Dana⁩: לא מוכן']);
+    // The lock to a guest; never to the owner, who changed it on the settings (its switch says it).
+    const asGuest = { ...base, isOwner: false };
+    expect(announcementsOf(t, asGuest, { ...asGuest, locked: true })).toEqual(['החדר ננעל']);
+    expect(announcementsOf(t, { ...asGuest, locked: true }, asGuest)).toEqual(['החדר נפתח']);
+    expect(announcementsOf(t, base, { ...base, locked: true })).toEqual([]);
+    expect(announcementsOf(t, { ...base, locked: true }, base)).toEqual([]);
+    // Unrelated changes: none.
+    expect(announcementsOf(t, base, base)).toEqual([]);
+    expect(announcementsOf(t, base, { ...base, gameType: 'fast' })).toEqual([]);
+    expect(announcementsOf(t, null, base)).toEqual([]);
+    expect(announcementsOf(t, base, null)).toEqual([]);
+    // My own lamp: my button says it.
+    const meOff = {
+      ...base,
+      members: base.members.map((m) => (m.id === ME_ID ? { ...m, ready: false } : m)),
+    };
+    expect(announcementsOf(t, base, meOff)).toEqual([]);
+    // Someone new, the lamp on: their seat says it.
+    const third = withGuests({ id: DANA_ID }, { id: AVI_ID, ready: true }, { id: NOAM_ID, ready: true });
+    expect(announcementsOf(t, base, third)).toEqual([]);
+    // The end of a game clears the lamps at once: not a change anyone made.
+    expect(announcementsOf(t, { ...danaReady, phase: 'playing' }, base)).toEqual([]);
   });
 });

@@ -106,6 +106,8 @@ export const EVENT_DETAILS_KO: Record<TelemetryEventName, [string, string]> = {
   room_ready: ['"준비 완료"를 켜거나 끌 때', '켬 또는 끔, 그때 게임이 진행 중이었는지'],
   rooms_visited: ['"들어갔던 방" 목록이 표시될 때', '목록에 있는 방의 수와 지금 들어갈 수 있는 방의 수'],
   rooms_visited_remove: ['"들어갔던 방"에서 방을 삭제할 때', '—'],
+  room_settings: ['방장이 방 설정을 바꿀 때', '고른 방 스타일(또는 없음)'],
+  room_code_rotate: ['방장이 방 코드를 바꿀 때', '30일 동안 남은 변경 횟수(코드는 아님)'],
 };
 
 const eventRows = () =>

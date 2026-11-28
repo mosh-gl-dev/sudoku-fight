@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type { ExpoConfig } from 'expo/config';
 
-import { FRIENDS_APP_SCHEME, roomLinkPath } from '@sudoku-fight/protocol';
+import { ROOM_LINK_PREFIX, ROOMS_APP_SCHEME } from '@sudoku-fight/protocol';
 
 import {
   appJsonFiles,
@@ -785,9 +785,9 @@ describe('room links open the app (1.0.4, friends-room.md §6.1–§6.3, D87)', 
   });
 
   it("the path and the scheme are the protocol's (this file imports nothing of the workspace)", () => {
-    expect(ROOM_LINK_PATH_PREFIX).toBe(roomLinkPath(''));
-    expect(APP_SCHEME).toBe(FRIENDS_APP_SCHEME);
-    // sudokufight://room/123456 (the browser page's "פתח באפליקציה") needs only app.json's scheme.
-    expect(app.expo.scheme).toBe(FRIENDS_APP_SCHEME);
+    expect(ROOM_LINK_PATH_PREFIX).toBe(ROOM_LINK_PREFIX);
+    expect(APP_SCHEME).toBe(ROOMS_APP_SCHEME);
+    // sudokufight://room/K7M4QX (the browser page's "פתח באפליקציה") needs only app.json's scheme.
+    expect(app.expo.scheme).toBe(ROOMS_APP_SCHEME);
   });
 });

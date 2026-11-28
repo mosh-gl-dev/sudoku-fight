@@ -157,7 +157,7 @@ describe('parseFakeClientArgs', () => {
     expect(run('--code XVGWGD').options.account).toBeUndefined();
   });
 
-  it('[M14] --room joins a permanent room by its code as typed (phase A1), as an account; --friends is the same', () => {
+  it('[M14] --room joins a permanent room by its code as typed (phase A1), as an account', () => {
     expect(run('--room k7m-4qx --name Ana_Pal').options).toMatchObject({
       room: 'K7M4QX',
       account: {},
@@ -168,22 +168,20 @@ describe('parseFakeClientArgs', () => {
       account: { token: 'eyJ.abc.def', country: 'US' },
     });
     // The look-alikes as the app reads them (S, B, Z: 5, 8, 2).
-    expect(run('--friends K7MSQX').options.room).toBe('K7M5QX');
+    expect(run('--room K7MSQX').options.room).toBe('K7M5QX');
     expect(run('--room K7M4QX').options.code).toBeUndefined();
     expect(FAKE_CLIENT_USAGE).toContain('--room <code>');
   });
 
   it.each([
-    ['--room 123456', 'a code of 1.0.4 (6 digits)'],
-    ['--friends 123-456', 'a code of 1.0.4 (6 digits)'],
+    ['--room 234567', 'not a room code'],
     ['--room 23456', 'not a room code'],
     ['--room CDFGHJ', 'not a room code'],
-    ['--room K7M4QX --friends K7M4QX', 'the same: one'],
+    ['--friends K7M4QX', 'unknown'],
     ['--room K7M4QX --code XVGWGD', 'not with --code, --create or --queue'],
     ['--room K7M4QX --create', 'not with --code, --create or --queue'],
     ['--room K7M4QX --queue fast-2p', 'not with --code, --create or --queue'],
     ['--room K7M4QX --account', '--room plays as an account already'],
-    ['--friends K7M4QX --account', '--friends plays as an account already'],
   ])('--room refuses %j', (line, message) => {
     expect(error(line)).toContain(message);
   });

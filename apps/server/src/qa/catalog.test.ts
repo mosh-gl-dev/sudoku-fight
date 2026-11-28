@@ -123,7 +123,7 @@ describe('selectTasks: what a new run takes', () => {
       steps: ['פותחים את לשונית "חברים"', 'לוחצים על "פתח חדר"'],
       expected: ['נפתח חדר עם קוד בן 6 תווים', 'הקוד מוצג משמאל לימין'],
       who: 'both',
-      source: 'FRIENDS-DEVICE-CHECKS בדיקה 7',
+      source: 'ROOMS-DEVICE-CHECKS בדיקה T7',
     });
     expect(s.tasks[1]?.source).toBeNull();
     expect(s.filter).toEqual({ who: 'all', categories: null });
@@ -233,6 +233,45 @@ describe('the shipped catalog (apps/server/data/qa-catalog.json)', () => {
     expect(tasks.filter((t) => !t.subtitle.startsWith('בדוק')).map((t) => `${t.id}: ${t.subtitle}`)).toEqual(
       [],
     );
+  });
+
+  it('[D7] stage 18: version 11, the rooms-settings tasks, and no task of an old app or the 1.0.4 room', () => {
+    const result = parseQaCatalog(bundledQaCatalog());
+    if (!result.ok) throw new Error(result.problems.join('\n'));
+    expect(result.catalog.catalogVersion).toBe(11);
+    const subcategories = result.catalog.categories.flatMap((c) => c.subcategories);
+    const settings = subcategories.find((s) => s.id === 'rooms-settings');
+    expect(settings?.tasks.map((t) => t.id)).toEqual([
+      'rooms-settings-tagline',
+      'rooms-settings-code-rotate',
+      'rooms-settings-code-cap',
+      'rooms-settings-bans-screen',
+      'rooms-keep-awake',
+      'admin-rooms-close',
+    ]);
+    for (const t of settings?.tasks ?? []) {
+      expect({ id: t.id, steps: t.steps.length > 1, expected: t.expected.length > 1 }).toEqual({
+        id: t.id,
+        steps: true,
+        expected: true,
+      });
+    }
+    const tasks = subcategories.flatMap((s) => s.tasks);
+    // D167 ("אין שחקנים ישנים"): no task of an app before 1.2.0, of the 1.0.4 room, or of a six-digit code.
+    // (avatars-id-legacy stays: LEGACY_AVATAR_MAP is kept, CLAUDE.md documents it; D168.)
+    const legacyId = /legacy|1-0-|1\.0\.|friends-room|old-code|oldCode|old-link|old-app|old-apk/;
+    expect(tasks.map((t) => t.id).filter((id) => legacyId.test(id) && id !== 'avatars-id-legacy')).toEqual(
+      [],
+    );
+    const words = (t: (typeof tasks)[number]) => [t.title, t.subtitle, ...t.steps, ...t.expected].join('\n');
+    const legacyWords = /1\.0\.4|(?<![\d.])6 (ה)?ספרות|חדר עם חברים|חדר חברים|סגור ופתח חדש/;
+    expect(tasks.filter((t) => legacyWords.test(words(t))).map((t) => t.id)).toEqual([]);
+    // The New Game footer says "כנס לחדר" since A1; "צור חדר" is the dev screen's only ("משחק מקוון").
+    const devScreen = /משחק מקוון|בוחרים "מהיר" תחת "סוג משחק"/;
+    for (const t of tasks)
+      for (const line of [...t.steps, ...t.expected])
+        if (line.includes('צור חדר'))
+          expect({ id: t.id, dev: devScreen.test(line) }).toEqual({ id: t.id, dev: true });
   });
 
   it('opens a run for each tester: every run choice finds tasks', () => {

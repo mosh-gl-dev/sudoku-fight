@@ -147,7 +147,7 @@ fly secrets list -a sudoku-fight-prod
 | `ANDROID_APP_LINK_SHA256` | טביעות האצבע (SHA-256) של **כל מפתח שחותם על האפליקציה** בייצור, מופרדות בפסיקים: מפתח EAS, ואחרי שלב F7 גם Play App Signing (‏`docs/MOSHE-TODO.md`, ‏B8). **לא** מפתח הבדיקות של `npm run apk`: הוא ציבורי, ושרת ייצור מסרב לעלות איתו | ‏`/.well-known/assetlinks.json` מחזיר 404, והקישור נפתח בדפדפן ולא באפליקציה ("פתח באפליקציה" בדף עדיין עובד) |
 | `IOS_APP_ID` | ‏`<Team ID>.com.mosheg.sudokufight`, כשתהיה בנייה ל־iOS | אין `apple-app-site-association` |
 | `STORE_URL_ANDROID`, ‏`STORE_URL_IOS` | הדפים בחנויות, לדף בדפדפן | הדף מציג "האפליקציה עדיין בבדיקות" במקום קישור לחנות |
-| `FRIENDS_CREATES_PER_HOUR`, ‏`FRIENDS_JOINS_PER_10_MIN`, ‏`FRIENDS_JOINS_PER_10_MIN_PER_IP` (לא חובה) | הגבלות הקצב של חדרים (10, ‏20 ו־60 כברירת מחדל) | ברירות המחדל |
+| `FRIENDS_JOINS_PER_10_MIN`, ‏`FRIENDS_JOINS_PER_10_MIN_PER_IP` (לא חובה) | הגבלות הקצב של הכניסה לחדרים (20 ו־60 כברירת מחדל; `FRIENDS_CREATES_PER_HOUR` נמחק בשלב 18) | ברירות המחדל |
 
 - **ב־staging** (`fly.toml`) הרשימה כוללת את מפתח הבדיקות, עם `ANDROID_APP_LINK_ALLOW_DEBUG_KEY = "true"`, כדי שה־APK מהמחשב ייפתח מהקישור. **בייצור אסור להגדיר את זה.** השרת מזהיר בעלייה כשזה דלוק.
 - **בדיקה אחרי פריסה:** `https://sudokufight.app/.well-known/assetlinks.json` מחזיר JSON עם טביעות האצבע, ו־`/r/123456` מחזיר את הדף.

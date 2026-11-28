@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 afterEach(() => hold({}));
 
-describe('a start while a ranked or friends game still runs (density-change-orphans-ranked-game)', () => {
+describe("a start while a ranked or a room's game still runs (density-change-orphans-ranked-game)", () => {
   it('"Play ranked": the running game opens; no search, the game is not left', () => {
     const game = online({ status: 'reconnecting' });
     hold({ online: game });
@@ -62,7 +62,7 @@ describe('a start while a ranked or friends game still runs (density-change-orph
     shown.mockRestore();
   });
 
-  it('a practice or a bot from Home: the same; a friends lobby opens its room', async () => {
+  it("a practice or a bot from Home: the same; a room's game before its board opens the game screen", async () => {
     const game = online();
     hold({ online: game });
     expect(await startAndOpen({ mode: 'solo', gameType: 'fast' }, 'replace')).toBe(true);
@@ -71,8 +71,9 @@ describe('a start while a ranked or friends game still runs (density-change-orph
 
     const lobby = online({ status: 'lobby', hasGame: false, friends: true });
     hold({ online: lobby });
+    push.mockClear();
     expect(await startAndOpen({ mode: 'bot', gameType: 'fast' }, 'push')).toBe(true);
-    expect(push).toHaveBeenCalledWith('/friends/room');
+    expect(push).toHaveBeenCalledWith('/game');
     expect(lobby.close).not.toHaveBeenCalled();
   });
 

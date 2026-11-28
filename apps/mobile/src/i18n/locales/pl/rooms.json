@@ -15,8 +15,6 @@
     "rejected": "W kodach nie ma {{chars}}",
     "submit": "Wejdź do pokoju",
     "joining": "Wchodzenie do pokoju…",
-    "oldCode": "Ten kod pochodzi ze starszej wersji. Poproś właściciela pokoju o nowy link.",
-    "oldLink": "Ten link już nie działa. Poproś o nowy link.",
     "keypad": "Klawiatura kodu",
     "backspace": "Usuń znak"
   },
@@ -28,7 +26,6 @@
     "suspended": "Twoje konto jest zawieszone, więc teraz nie możesz wchodzić do pokojów.",
     "roomsBusy": "Jest teraz duży ruch. Spróbuj ponownie za kilka minut.",
     "tooManyRequests": "Zbyt wiele prób. Spróbuj ponownie za {{wait}}.",
-    "oldCode": "Ten kod pochodzi ze starszej wersji. Poproś właściciela pokoju o nowy link.",
     "badRequest": "To nie jest kod pokoju. Sprawdź znaki.",
     "network": "Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.",
     "notAvailable": "To nie jest jeszcze dostępne.",
@@ -118,11 +115,26 @@
     "myRoomOpen": "Otwarty · w środku {{n}}",
     "myRoomTap": "Dotknij, by wejść"
   },
+  "tagline": {
+    "none": "Brak",
+    "everyoneWelcome": "Wszyscy mile widziani",
+    "serious": "Gramy na poważnie",
+    "forFun": "Tylko dla zabawy",
+    "beginners": "Dla początkujących",
+    "fastOnly": "Tylko szybkie gry",
+    "quiet": "Bez gadania"
+  },
   "results": {
     "backToRoom": "Wróć do pokoju",
     "closed": "Pokój zamknięty",
     "kicked": "Właściciel pokoju usunął cię z pokoju.",
     "myRoom": "Do mojego pokoju"
+  },
+  "a11y": {
+    "ready": "{{name}}: gotowy",
+    "notReady": "{{name}}: niegotowy",
+    "locked": "Pokój jest zamknięty",
+    "unlocked": "Pokój jest otwarty"
   },
   "settings": {
     "bans": {
@@ -144,7 +156,9 @@
       "loading": "Wczytywanie zablokowanych",
       "retry": "Ponów",
       "rowLabel": "{{name}}, {{state}}",
-      "title": "Zablokowani"
+      "title": "Zablokowani",
+      "row": "Zablokowani · {{n}}",
+      "rowHint": "Również ci, których wyrzucono na jakiś czas"
     },
     "left": {
       "ban": "Zablokuj w pokoju",
@@ -163,6 +177,39 @@
     },
     "lock": "Zamknij pokój",
     "lockClosed": "Zamkniesz, gdy pokój jest otwarty",
+    "loading": "Wczytywanie ustawień pokoju",
+    "loadError": "Nie udało się wczytać.",
+    "retry": "Ponów",
+    "tagline": {
+      "title": "Styl pokoju",
+      "sheetTitle": "Styl pokoju",
+      "failed": "Nie udało się zapisać stylu. Spróbuj ponownie."
+    },
+    "code": {
+      "title": "Kod pokoju",
+      "rotate": "Zmień kod",
+      "left_one": "Została {{count}} zmiana w ciągu $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_few": "Zostały {{count}} zmiany w ciągu $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_many": "Zostało {{count}} zmian w ciągu $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "left_other": "Zostało {{count}} zmiany w ciągu $t(rooms:settings.code.nextDays, {\"count\": {{days}} })",
+      "nextDays_one": "najbliższego {{count}} dnia",
+      "nextDays_few": "najbliższych {{count}} dni",
+      "nextDays_many": "najbliższych {{count}} dni",
+      "nextDays_other": "najbliższych {{count}} dnia",
+      "nextIn_one": "Kod można znów zmienić za {{count}} dzień",
+      "nextIn_few": "Kod można znów zmienić za {{count}} dni",
+      "nextIn_many": "Kod można znów zmienić za {{count}} dni",
+      "nextIn_other": "Kod można znów zmienić za {{count}} dnia",
+      "confirm": {
+        "title": "Zmienić kod pokoju?",
+        "body": "Stary kod i link od razu przestają działać. Kto jest teraz w pokoju, zostaje, ale nie dostanie nowego kodu.",
+        "confirm": "Zmień kod",
+        "cancel": "Anuluj"
+      },
+      "done": "Kod zmieniony. Stary kod i link już nie działają.",
+      "failed": "Nie udało się zmienić kodu. Spróbuj ponownie.",
+      "cap": "Na razie nie możesz już zmienić kodu."
+    },
     "lockHint": "Nikt nowy nie wejdzie, dopóki nie otworzysz albo pokój się nie zamknie",
     "subtitle": "Pokój gracza {{name}}",
     "title": "Ustawienia pokoju"
@@ -251,6 +298,8 @@
       "title_other": "Zamknąć pokój? W środku jest {{count}} gracza."
     },
     "members": "W pokoju {{n}} z {{max}}",
+    "subtitleTagline": "{{tagline}} · {{members}}",
+    "subtitleSep": " · ",
     "player": {
       "afterGame": "Zadziała po końcu gry",
       "ban": "Zablokuj w pokoju",
@@ -309,6 +358,10 @@
     "settings": "Ustawienia pokoju",
     "share": "Udostępnij link",
     "shareFailed": "Nie udało się otworzyć udostępniania",
+    "plate": {
+      "codeRotated": "Kod zmieniony",
+      "codeRotatedA11y": "Kod pokoju został zmieniony. Poproś właściciela o nowy kod."
+    },
     "shareMessage": "Zagraj ze mną w Sudoku Fight! Kod pokoju: {{code}}\n{{link}}",
     "title": "Pokój gracza {{name}}"
   }

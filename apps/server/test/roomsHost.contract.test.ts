@@ -20,6 +20,8 @@
  *   code or an id.
  * - The fake client's room mode (`npm run fake-client -- --room <code>`, the QA catalog's extra player) at an
  *   app's table: in by the code, its lamp on, the owner's game, out of the room after it.
+ * - A2 [M21]: "סגנון החדר" reaching a guest; "החלף קוד": the guest in by the old code keeps the seat without a
+ *   code ("הקוד הוחלף"), the old code answers as one that does not exist, the new one lets a third in.
  *
  * Its own file: Colyseus's matchmaker is one per process (one per Jest worker).
  */
@@ -326,7 +328,15 @@ describe("the app's permanent rooms on the real server (A1) [M14]", () => {
     expect(JSON.stringify(ana.rooms.current())).not.toContain(code);
     expect(await ana.rooms.myRoom()).toEqual({
       ok: true,
-      value: { code, gameType: mine.gameType, open: true, members: 1, maxMembers: 4 },
+      value: {
+        code,
+        gameType: mine.gameType,
+        open: true,
+        members: 1,
+        maxMembers: 4,
+        // A2: the rotations left ("החלף קוד"); no tagline until one is set.
+        rotations: { left: 3, max: 3, nextAt: null },
+      },
     });
 
     // "הצטרף עם קוד": the code as a person types it (lower case, a space in the middle).
@@ -565,8 +575,8 @@ describe("the app's permanent rooms on the real server (A1) [M14]", () => {
     expect((await ben.rooms.joinByCode(mine.code!)).ok).toBe(true);
     await viewWhere(ana, (v) => v.members.length === 2, 'Ben in again');
 
-    // A code of 1.0.4 (six digits) never reaches the server; a well-formed code nobody has: notOpen.
-    expect(await ben.rooms.joinByCode('123456')).toEqual({ ok: false, problem: { code: 'oldCode' } });
+    // Six digits are no code (D167): badRequest, and they never reach the server.
+    expect(await ben.rooms.joinByCode('123456')).toEqual({ ok: false, problem: { code: 'badRequest' } });
 
     expect(named(ana, 'room_kick')).toEqual([{ kind: 'kick', from: 'seat' }]);
     expect(named(ana, 'room_ban_lift')).toEqual([{ kind: 'kick' }]);
@@ -619,4 +629,53 @@ describe("the app's permanent rooms on the real server (A1) [M14]", () => {
     );
     expect(alone.left?.map((l) => l.name)).toEqual(['Cy_Pal']);
   }, 60_000);
+});
+
+describe("the app's room settings on the real server (A2) [M21]", () => {
+  it('"סגנון החדר" reaches the guest; "החלף קוד": the guest in by the old code loses it, the old code is a code that does not exist, the new one works', async () => {
+    const dan = phone('Dan');
+    const ben = phone('Ben');
+    const cy = phone('Cy');
+    expect((await dan.rooms.enterMine()).ok).toBe(true);
+    const mine = await viewWhere(dan, (v) => v.code !== undefined, 'my room');
+    const oldCode = mine.code!;
+    expect((await ben.rooms.joinByCode(oldCode)).ok).toBe(true);
+    await viewWhere(ben, (v) => v.code === oldCode, 'Ben with the code');
+
+    // The tagline: the answer is my room, and the next roomState carries it to everyone.
+    const styled = await dan.rooms.setTagline('forFun');
+    expect(styled.ok && styled.value.tagline).toBe('forFun');
+    await viewWhere(ben, (v) => v.tagline === 'forFun', 'the tagline at Ben');
+    await viewWhere(dan, (v) => v.tagline === 'forFun', 'the tagline at Dan');
+
+    // "החלף קוד": a new code in the answer and in the owner's copy; Ben stays, without any code.
+    const rotated = await dan.rooms.rotateCode();
+    if (!rotated.ok) throw new Error(`rotateCode: ${rotated.problem.code}`);
+    const newCode = rotated.value.code;
+    expect(newCode).not.toBe(oldCode);
+    expect(isRoomCode(newCode)).toBe(true);
+    expect(rotated.value.rotations.left).toBe(rotated.value.rotations.max - 1);
+    expect(rotated.value.tagline).toBe('forFun');
+    await viewWhere(dan, (v) => v.code === newCode, 'the new code at Dan');
+    const stale = await viewWhere(ben, (v) => v.codeRotated === true, 'Ben: the code changed');
+    expect(stale.code).toBeUndefined();
+    expect(memberOf(stale, ben)).toMatchObject({ presence: 'here' });
+
+    // The old code answers as a code that does not exist; the new one lets Cy in, who sees it.
+    const old = await cy.rooms.joinByCode(oldCode);
+    expect(old.ok ? 'ok' : old.problem.code).toBe('notOpen');
+    expect((await cy.rooms.joinByCode(formatRoomCode(newCode).toLowerCase())).ok).toBe(true);
+    await viewWhere(cy, (v) => v.code === newCode && v.codeRotated === undefined, 'Cy with the new code');
+    // GET mine agrees.
+    const again = await dan.rooms.myRoom();
+    expect(again.ok && again.value).toMatchObject({ code: newCode, tagline: 'forFun' });
+
+    // The analytics: both events pass the server's own check, and carry no code.
+    expect(named(dan, 'room_settings')).toEqual([{ tagline: 'forFun' }]);
+    expect(named(dan, 'room_code_rotate')).toEqual([{ left: rotated.value.rotations.left }]);
+    expect(serverTakes(dan)).toMatchObject({ ok: true, ignored: 0 });
+    const json = JSON.stringify(dan.tracked);
+    expect(json).not.toContain(oldCode);
+    expect(json).not.toContain(newCode);
+  }, 30_000);
 });

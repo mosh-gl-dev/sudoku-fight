@@ -133,10 +133,10 @@ describe('M7 "הצטרף עם קוד": the code keypad', () => {
     );
   });
 
-  it('an old code (six digits) typed: its own line, the boxes red, no call', async () => {
+  it('six digits typed are no code (D167): "זה לא קוד של חדר", the boxes red, no call', async () => {
     const p = await show();
     await typeCode('234567');
-    expect(message()).toHaveTextContent('זה קוד מגרסה קודמת. בקש מבעל החדר קישור חדש.');
+    expect(message()).toHaveTextContent('זה לא קוד של חדר. בדוק את התווים.');
     expect(p.onJoin).not.toHaveBeenCalled();
     expect(styleOf(screen.getByTestId('room-code-0')).borderColor).toBeDefined();
   });
@@ -148,13 +148,7 @@ describe('M7 "הצטרף עם קוד": the code keypad', () => {
     expect(p.onJoin).not.toHaveBeenCalled();
   });
 
-  it('an old link: "הקישור הזה כבר לא פעיל. בקש קישור חדש.", no call', async () => {
-    const p = await show({ oldLink: true });
-    expect(message()).toHaveTextContent('הקישור הזה כבר לא פעיל. בקש קישור חדש.');
-    expect(p.onJoin).not.toHaveBeenCalled();
-  });
-
-  it('"הדבק": a whole message goes in; nothing in it: "לא מצאנו קוד במה שהודבק."; an old code: its line', async () => {
+  it('"הדבק": a whole message goes in; nothing in it (six digits too): "לא מצאנו קוד במה שהודבק."', async () => {
     const readClipboard = jest
       .fn<Promise<string | null>, []>()
       .mockResolvedValueOnce('שלום')
@@ -166,7 +160,7 @@ describe('M7 "הצטרף עם קוד": the code keypad', () => {
     expect(message()).toHaveTextContent('לא מצאנו קוד במה שהודבק.');
     await fireEvent.press(screen.getByRole('button', { name: 'הדבק' }));
     await wait(0);
-    expect(message()).toHaveTextContent('זה קוד מגרסה קודמת. בקש מבעל החדר קישור חדש.');
+    expect(message()).toHaveTextContent('לא מצאנו קוד במה שהודבק.');
     await fireEvent.press(screen.getByRole('button', { name: 'הדבק' }));
     await wait(0);
     expect(p.onJoin).toHaveBeenCalledTimes(1);
@@ -214,15 +208,17 @@ describe('M7 "הצטרף עם קוד": the code keypad', () => {
   it('inRoom: "עבור לחדר" goes in again only once the question has left the screen; a second tap does nothing', async () => {
     // Whether the question was still on the screen as each entry started (its success replaces the screen).
     const questionUp: boolean[] = [];
-    const onJoin = jest.fn(async (_code: string, _opts: RoomEntryOptions): Promise<RoomsResult<RoomTicket>> => {
-      questionUp.push(screen.queryByTestId('in-room-question') !== null);
-      return onJoin.mock.calls.length === 1
-        ? {
-            ok: false,
-            problem: { code: 'inRoom', place: { kind: 'room', role: 'guest', owner: dana }, target: dana },
-          }
-        : ok;
-    });
+    const onJoin = jest.fn(
+      async (_code: string, _opts: RoomEntryOptions): Promise<RoomsResult<RoomTicket>> => {
+        questionUp.push(screen.queryByTestId('in-room-question') !== null);
+        return onJoin.mock.calls.length === 1
+          ? {
+              ok: false,
+              problem: { code: 'inRoom', place: { kind: 'room', role: 'guest', owner: dana }, target: dana },
+            }
+          : ok;
+      },
+    );
     const p = await show({ onJoin });
     await typeCode('K7M4QX');
     const confirm = screen.getByTestId('in-room-question-confirm');

@@ -1,5 +1,5 @@
 /**
- * Permanent rooms on the phone (docs/05-ROOMS-SPEC.md v0.4, phase A1): the app's settings. Each is a number or
+ * Permanent rooms on the phone (docs/05-ROOMS-SPEC.md v0.4, phases A1 and A2): the app's settings. Each is a number or
  * a choice of the spec built as a setting (CLAUDE.md), read by the code it names. The room's own rules (seats,
  * holds, the code's alphabet) are shared with the server: protocol rooms.ts ROOM_RULES.
  */
@@ -35,6 +35,11 @@ export interface RoomsUiSettings {
   returnRetryMs: readonly number[];
   /** 15: "השרת מתעדכן. מחזיר אותך לחדר…": tries go on this long after the update closed the room. */
   serverUpdateWindowMs: number;
+  /**
+   * 5.5 [R41] (A2): in a room with no game (and no voice), the screen stops being kept on after this long
+   * without activity on the table; the phone then sleeps as usual, and the place is held for its grace.
+   */
+  keepAwakeIdleMs: number;
   /**
    * 17.5 "שולחן המשחק", every number of the table (dp unless named): the table's height on a tall screen and the
    * least it shrinks to on a low one, its width and corner; a place (two by the far side, two by mine) and how
@@ -84,6 +89,7 @@ export const ROOMS_UI: RoomsUiSettings = {
   visitedSwipeReveal: 88,
   returnRetryMs: [0, 1_000, 2_000, 4_000, 8_000],
   serverUpdateWindowMs: 90_000,
+  keepAwakeIdleMs: 20 * 60_000,
   table: {
     height: 264,
     minHeight: 200,
@@ -110,7 +116,9 @@ export const ROOMS_UI: RoomsUiSettings = {
 export const ROOM_TABLE_ROUTE = '/room';
 /** "כנס לחדר" and Home's "החדר שלי": the table, entering my own room as it opens (11.1, 11.2). */
 export const MY_ROOM_ROUTE = { pathname: '/room', params: { enter: 'mine' } } as const;
-/** The room's settings: the lock, "חסומים" and "היו כאן במפגש הזה" (7.1; the owner's only). */
+/** The room's settings: the lock, the tagline, the code and "חסומים" (7.1; the owner's only). */
 export const ROOM_SETTINGS_ROUTE = '/room/settings';
+/** "חסומים" and "היו כאן במפגש הזה", a screen of their own since A2 (7.1; the owner's only). */
+export const ROOM_BANS_ROUTE = '/room/bans';
 /** "הצטרף עם קוד" (app/friends/join.tsx). */
 export const JOIN_CODE_ROUTE = '/friends/join';

@@ -188,9 +188,9 @@ export function matchSceneOf(phase: string): MusicScene {
 }
 
 /**
- * A friends room (/friends/room): the lobby while waiting, silence for its 3… 2… 1…, GO! and the moment after it
- * ('starting': the game is here, on its way to the game screen), so the lobby never comes back between the count
- * and the game.
+ * A room's table (/room; the name is the 1.0.4 friends room's, D168): the lobby while waiting, silence for its
+ * 3… 2… 1…, GO! and the moment after it ('starting': the game is here, on its way to the game screen), so the
+ * lobby never comes back between the count and the game.
  */
 export function friendsRoomSceneOf(phase: string): MusicScene {
   return phase === 'countdown' || phase === 'starting' ? SILENCE : LOBBY;

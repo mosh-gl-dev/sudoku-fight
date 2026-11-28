@@ -11,7 +11,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
-import { LEGACY_AVATAR_IDS, LEGACY_AVATAR_MAP } from '@sudoku-fight/protocol';
+import { LEGACY_AVATAR_IDS, LEGACY_AVATAR_MAP, ROOM_TAGLINES } from '@sudoku-fight/protocol';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { is, sql } from 'drizzle-orm';
 
@@ -853,6 +853,83 @@ describe('migration 0013: permanent rooms (docs/05-ROOMS-SPEC.md §16.5) [S16]',
           sql`insert into room_codes_retired (code, retired_at, reason) values ('7KM4Q9', now(), 'expired')`,
         ),
       ).rejects.toThrow();
+    });
+  });
+});
+
+describe('migration 0014: rooms A2 (docs/05-ROOMS-SPEC.md §3.2, §3.4, §16.5) [S43]', () => {
+  const ROOM = 'c0ffee00-0000-4000-8000-000000000001';
+
+  it('runs on a database that has 0013 with rooms: their rows keep everything, code_set_at null, retired rows room_id null', async () => {
+    const migrations = foldersBefore(14);
+    const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sudoku-pglite-'));
+    try {
+      const before = await createDb(
+        { database: { kind: 'pglite', dataDir } },
+        { migrationsFolder: migrations },
+      );
+      await insertOldUsers(before.db, [{ id: 'ana', avatarId: null }]);
+      await before.db.execute(sql`insert into rooms (id, owner_id, code) values (${ROOM}, 'ana', 'K7M4QX')`);
+      await before.db.execute(
+        sql`insert into room_codes_retired (code, retired_at, reason) values ('C2D3F4', now(), 'deleted')`,
+      );
+      await before.close();
+
+      const after = await createDb({ database: { kind: 'pglite', dataDir } });
+      try {
+        expect(await queryRows(after.db, sql`select id, code, tagline, code_set_at from rooms`)).toEqual([
+          { id: ROOM, code: 'K7M4QX', tagline: null, code_set_at: null },
+        ]);
+        expect(await queryRows(after.db, sql`select code, reason, room_id from room_codes_retired`)).toEqual([
+          { code: 'C2D3F4', reason: 'deleted', room_id: null },
+        ]);
+      } finally {
+        await after.close();
+      }
+    } finally {
+      rmSync(migrations, { recursive: true, force: true });
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  describe('on an empty database', () => {
+    let t: TestDb;
+    beforeAll(async () => {
+      t = await createTestDb();
+    }, 30_000);
+    beforeEach(async () => {
+      await t.reset();
+      await insertOldUsers(t.db, [{ id: 'ana', avatarId: null }]);
+      await t.db.execute(sql`insert into rooms (id, owner_id, code) values (${ROOM}, 'ana', 'K7M4QX')`);
+    });
+    afterAll(() => t.close());
+
+    it('the tagline is one of ROOM_TAGLINES or null; anything else is refused', async () => {
+      for (const tagline of ROOM_TAGLINES)
+        await t.db.execute(sql`update rooms set tagline = ${tagline} where id = ${ROOM}`);
+      await t.db.execute(sql`update rooms set tagline = null where id = ${ROOM}`);
+      for (const bad of ['party', 'ForFun', ''])
+        await expect(
+          t.db.execute(sql`update rooms set tagline = ${bad} where id = ${ROOM}`),
+        ).rejects.toThrow();
+    });
+
+    it('a rotated code keeps its room; the room going sets it null and the code stays retired; the index of the count', async () => {
+      await t.db.execute(sql`insert into room_codes_retired (code, retired_at, reason, room_id)
+                             values ('C2D3F4', now(), 'rotated', ${ROOM})`);
+      await expect(
+        t.db.execute(sql`insert into room_codes_retired (code, retired_at, reason, room_id)
+                         values ('C2D3F5', now(), 'rotated', 'no-such-room')`),
+      ).rejects.toThrow();
+      await t.db.execute(sql`delete from rooms where id = ${ROOM}`);
+      expect(await queryRows(t.db, sql`select code, room_id from room_codes_retired`)).toEqual([
+        { code: 'C2D3F4', room_id: null },
+      ]);
+      const [index] = await queryRows<{ def: string }>(
+        t.db,
+        sql`select indexdef as def from pg_indexes where indexname = 'room_codes_retired_room_idx'`,
+      );
+      expect(index?.def).toMatch(/\(room_id, retired_at DESC[^)]*\) WHERE \(room_id IS NOT NULL\)/);
     });
   });
 });

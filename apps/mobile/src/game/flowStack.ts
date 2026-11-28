@@ -9,7 +9,7 @@ import type { LiveFlowPath } from './liveFlow';
  *
  * Android recreates the activity on a configuration change the manifest does not list (display size, font
  * size, bold text…), and the new React root starts on the screen of what the game store still holds
- * (app/+native-intent.tsx, game/liveFlow.ts): '/match' for a search, '/game', '/friends/room'. That screen
+ * (app/+native-intent.tsx, game/liveFlow.ts): '/match' for a search, or '/game'. That screen
  * alone: the screens the player came through (Home, "משחק חדש", "סוג משחק") were the old root's. So "ביטול
  * חיפוש" (a back to the previous screen) had nothing under it, and the search's screen, Home or "משחק חדש"
  * took the place of "סוג משחק".
@@ -52,7 +52,6 @@ export interface FlowNavState {
 const ROUTE_OF: Readonly<Record<LiveFlowPath, string>> = {
   '/game': 'game',
   '/match': 'match/index',
-  '/friends/room': 'friends/room',
 };
 
 /** Home's route (app/index.tsx): where a root with nothing under way starts. */
@@ -66,7 +65,6 @@ const HOME = 'index';
 const NOT_RESTORED: readonly string[] = [
   'game',
   'match/index',
-  'friends/room',
   'friends/join',
   'room/[code]',
   'results/[id]',

@@ -33,7 +33,10 @@ export interface RoomPlateProps {
   badgeDisabled?: boolean;
 }
 
-/** The sign, one compact row: "פרטי" · "קוד ⁦K7M 4QX⁩" · copy · share; or "הקוד מוצג רק למוזמנים" [R43]. */
+/**
+ * The sign, one compact row: "פרטי" · "קוד ⁦K7M 4QX⁩" · copy · share; or "הקוד מוצג רק למוזמנים" [R43]; or, for a
+ * guest in by a code the owner has since changed, "הקוד הוחלף" (A2).
+ */
 export function RoomPlate({ plate, onBadge, onCopy, onShare, badgeDisabled = false }: RoomPlateProps) {
   const { t, i18n } = useTranslation('rooms');
   const word = t(`table.badge.${plate.badge}`);
@@ -43,11 +46,7 @@ export function RoomPlate({ plate, onBadge, onCopy, onShare, badgeDisabled = fal
     <View style={[styles.badge, plate.badge === 'public' && styles.badgePublic]}>
       <Icon name={plate.badgeIcon} size={size.icon.inline - 2} color={badgeColor} />
       {fit.fit === 'iconOnly' ? null : (
-        <Text
-          style={[styles.badgeText, { color: badgeColor }]}
-          numberOfLines={1}
-          testID="room-badge-word"
-        >
+        <Text style={[styles.badgeText, { color: badgeColor }]} numberOfLines={1} testID="room-badge-word">
           {word}
         </Text>
       )}
@@ -102,6 +101,16 @@ export function RoomPlate({ plate, onBadge, onCopy, onShare, badgeDisabled = fal
             {plate.code}
           </Text>
         </View>
+      ) : plate.codeRotated ? (
+        // In by the code before the owner changed it (3.2): no code, no copy, no share.
+        <Text
+          style={styles.hidden}
+          numberOfLines={2}
+          accessibilityLabel={t('table.plate.codeRotatedA11y')}
+          testID="room-plate-code-rotated"
+        >
+          {t('table.plate.codeRotated')}
+        </Text>
       ) : (
         <Text style={styles.hidden} numberOfLines={2} testID="room-plate-code-hidden">
           {t('table.codeHidden')}

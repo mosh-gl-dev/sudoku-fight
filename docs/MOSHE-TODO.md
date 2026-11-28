@@ -1313,7 +1313,7 @@ The full list is in `docs/RELEASE-CHECKLIST.md` (stages ב, ג, ז, ח, יא) wi
 | `INVITE_URL` | `fly secrets` | the "invite friends" link [D27] | optional |
 | `ANDROID_APP_LINK_SHA256` | `fly.toml` / `fly.production.toml` `[env]`, by Claude | the SHA-256 of every key that signs the app on that server (B8); staging also lists the local debug key, with `ANDROID_APP_LINK_ALLOW_DEBUG_KEY = "true"` (never in production: it refuses to start) | yes, for room links (1.0.4) |
 | `IOS_APP_ID`, `STORE_URL_ANDROID`, `STORE_URL_IOS` | `[env]`, by Claude | the Apple Team ID and bundle id; the store pages for the room link's browser page | later |
-| `FRIENDS_CREATES_PER_HOUR`, `FRIENDS_JOINS_PER_10_MIN`, `FRIENDS_JOINS_PER_10_MIN_PER_IP` | not set | defaults (`10`, `20`, `60`): the friends rooms' rate limits | no |
+| `FRIENDS_JOINS_PER_10_MIN`, `FRIENDS_JOINS_PER_10_MIN_PER_IP` | not set | defaults (`20`, `60`): the rooms' entry limits (`FRIENDS_CREATES_PER_HOUR` is gone since stage 18) | no |
 | `STEALTH_BOT_ENABLED` (and the other `STEALTH_BOT_*`) | not set | **off** (D90): the stealth bot is switched on in staging only when you say so, then on and off from the admin site without a restart | no |
 | `GIT_SHA` | `fly deploy --env GIT_SHA=$(git rev-parse --short HEAD)` | the deployed commit | optional |
 | `RANKED_REQUIRES_VERIFIED_EMAIL`, `PRACTICE_XP_DAILY_CAP`, `CHEAT_FAST_THINK_MS`, `CHEAT_FAST_THINK_MOVES`, `ACCOUNT_DELETE_MAX_AUTH_AGE_MS`, `SENTRY_TRACES_SAMPLE_RATE` | not set | defaults (`true`, `1500`, `1200`, `20`, `300000`, `0.05`); explained in `apps/server/.env.example` | no |

@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 
 import { DailyChart } from '../components/DailyChart';
 import { type Column, DataTable } from '../components/DataTable';
+import { type Moderation, RoomActions, useModeration } from '../components/moderation';
 import { AsyncView, DateTime, DaysSelect, Empty, Ltr, PageHeader, Section } from '../components/ui';
 import { useApi, useAsync, useNow } from '../data';
 import { fillDays, formatDuration, formatNumber, localDay } from '../format';
@@ -10,17 +11,19 @@ import { type I18n, useI18n } from '../i18n';
 import { navigate, routeHref } from '../router';
 
 /**
- * The permanent rooms (phase A1; rooms spec §16.8, §16.7) "חדרים", read only: the live sessions, as the server
- * holds them (when each opened, waiting / counting down / playing, seats taken of 4 and how many are away, the
- * owner, the games of the session, locked or closing, how long it has been open), the rooms' connection budget,
- * and per day the games played in rooms and the rooms opened. Never a room's code: an admin sees the room, not
- * the key into it (the server sends none). Actions come in A2.
+ * The permanent rooms (phases A1, A2; rooms spec §16.8, §16.7) "חדרים": the live sessions, as the server holds them
+ * (when each opened, waiting / counting down / playing, seats taken of 4 and how many are away, the owner, the
+ * games of the session, locked or closing, how long it has been open), the rooms' connection budget, and per day
+ * the games played in rooms and the rooms opened. Never a room's code: an admin sees the room, not the key into it
+ * (the server sends none). A2: "סגור את החדר" on each live room (asked first; a game running ends first), and on
+ * the owner's page also "הפוך לפרטי" for a public room.
  */
 export function RoomsPage({ days }: { days: number }) {
   const { t } = useI18n();
   const api = useApi();
   const load = useCallback(() => api.rooms(days), [api, days]);
   const result = useAsync(load);
+  const moderation = useModeration({ reload: result.reload, loading: result.loading });
   const title = t('rooms.title');
 
   return (
@@ -30,7 +33,11 @@ export function RoomsPage({ days }: { days: number }) {
           <DaysSelect days={days} onChange={(d) => navigate({ name: 'rooms', days: d })} />
         </div>
       </PageHeader>
-      <AsyncView result={result}>{(data) => <RoomsBody data={data} />}</AsyncView>
+      {moderation.notice}
+      <AsyncView result={result}>
+        {(data) => <RoomsBody data={data} moderation={moderation} busy={result.loading} />}
+      </AsyncView>
+      {moderation.dialog}
     </>
   );
 }
@@ -52,7 +59,7 @@ export function roomCounts(
   return { total: vars.total, hint: t('rooms.countsHint', vars), summary: t('rooms.summary', vars) };
 }
 
-function RoomsBody({ data }: { data: AdminRooms }) {
+function RoomsBody({ data, moderation, busy }: { data: AdminRooms; moderation: Moderation; busy: boolean }) {
   const i18n = useI18n();
   const { t, lang, label } = i18n;
   const now = useNow();
@@ -111,6 +118,24 @@ function RoomsBody({ data }: { data: AdminRooms }) {
       cell: (r) => <bdi className="num">{formatDuration(now - r.openedAt)}</bdi>,
     },
     { id: 'room', header: t('col.room'), cell: (r) => <Ltr className="mono">{r.roomId}</Ltr> },
+    {
+      id: 'actions',
+      header: t('col.actions'),
+      cell: (r) => (
+        <RoomActions
+          // The list's rows are live; "הפוך לפרטי" is on the owner's page.
+          room={{
+            roomId: r.roomId,
+            owner: r.ownerName,
+            live: true,
+            closing: r.closing,
+            visibility: 'private',
+          }}
+          disabled={busy}
+          onAsk={moderation.ask}
+        />
+      ),
+    },
   ];
 
   const charts = [

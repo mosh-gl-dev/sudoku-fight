@@ -123,6 +123,11 @@ export const EVENT_DETAILS_ES: Record<TelemetryEventName, [string, string]> = {
     'Cuántas salas hay en ella y en cuántas puedes entrar ahora',
   ],
   rooms_visited_remove: ['Se quita una sala de «Salas en las que estuve»', '—'],
+  room_settings: ['El dueño cambia los ajustes de la sala', 'El estilo de sala elegido (o ninguno)'],
+  room_code_rotate: [
+    'El dueño cambia el código de la sala',
+    'Cuántos cambios quedan en los 30 días (no el código)',
+  ],
 };
 
 const eventRows = () =>

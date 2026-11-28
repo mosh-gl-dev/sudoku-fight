@@ -6,6 +6,7 @@ import {
   fakeRoomHost,
   flush,
   ME_ID,
+  myRoomOf,
   reservationOf,
   ROOM_CODE,
   ROOM_ID,
@@ -25,9 +26,11 @@ import {
  * during a game is kept for the results.
  */
 
-function setup(o: { kept?: (CurrentRoom & { owner: string }) | null; owner?: string | null } = {}) {
+function setup(
+  o: { kept?: (CurrentRoom & { owner: string }) | null; owner?: string | null; track?: jest.Mock } = {},
+) {
   const server = new FakeRoomsServer();
-  const made = fakeRoomHost(server);
+  const made = fakeRoomHost(server, o.track ? { track: o.track } : {});
   let disk: (CurrentRoom & { owner: string }) | null = o.kept ?? null;
   const writes: unknown[] = [];
   const running = new Set<string>();
@@ -321,5 +324,72 @@ describe('M2 roomStore', () => {
     expect(server.last!.left).toBe(true);
     stop();
     expect(app.size + owners.size).toBe(0);
+  });
+});
+
+describe('M2 roomStore: the settings of my room (A2)', () => {
+  const ban = (id: string) => ({
+    playerId: id,
+    name: id,
+    avatarId: 'av00' as const,
+    kind: 'ban' as const,
+    until: null,
+    createdAt: 1,
+  });
+
+  it('"חסומים" as last read is kept for the settings and the bans screen; a lift takes its row out; reset forgets', async () => {
+    const { store, server } = setup();
+    expect(store.getState().bansSeen).toBeNull();
+    server.bansValue = [ban('troll'), ban('zoe')];
+    await store.getState().bans();
+    expect(store.getState().bansSeen?.map((b) => b.playerId)).toEqual(['troll', 'zoe']);
+    await store.getState().liftBan('troll');
+    expect(store.getState().bansSeen?.map((b) => b.playerId)).toEqual(['zoe']);
+    // A read on its way, or one that fails, leaves nothing seen: an older list is never shown as now.
+    server.refuse('bans', { code: 'network' });
+    const reading = store.getState().bans();
+    expect(store.getState().bansSeen).toBeNull();
+    await reading;
+    expect(store.getState().bansSeen).toBeNull();
+    await store.getState().bans();
+    expect(store.getState().bansSeen?.map((b) => b.playerId)).toEqual(['troll', 'zoe']);
+    store.getState().reset();
+    expect(store.getState().bansSeen).toBeNull();
+  });
+
+  it('the tagline and "החלף קוד" go to the host; the store keeps no code of its own', async () => {
+    const { store, server } = setup();
+    server.myRoomValue = myRoomOf();
+    expect(await store.getState().setTagline('quiet')).toEqual({
+      ok: true,
+      value: myRoomOf({ tagline: 'quiet' }),
+    });
+    const out = await store.getState().rotateCode();
+    expect(out.ok && out.value.rotations.left).toBe(2);
+    expect(server.calls.map((c) => c.route)).toEqual(['patchMine', 'rotateCode']);
+    const { view, current, closed, game, leftGame, refused, gameFailed, entering, connection, bansSeen } =
+      store.getState();
+    const kept = JSON.stringify({
+      view,
+      current,
+      closed,
+      game,
+      leftGame,
+      refused,
+      gameFailed,
+      entering,
+      connection,
+      bansSeen,
+    });
+    expect(kept).not.toContain(ROOM_CODE);
+    expect(kept).not.toContain(out.ok ? out.value.code : '-');
+  });
+
+  it('"חזרה לחדר" on the results: room_game_back with the seconds since the game ended', async () => {
+    const track = jest.fn();
+    const { store, clock } = setup({ track });
+    await store.getState().joinByCode(ROOM_CODE);
+    store.getState().backToRoomAfterGame(clock.now - 7_600);
+    expect(track.mock.calls.filter(([n]) => n === 'room_game_back').map(([, p]) => p)).toEqual([{ sec: 8 }]);
   });
 });
