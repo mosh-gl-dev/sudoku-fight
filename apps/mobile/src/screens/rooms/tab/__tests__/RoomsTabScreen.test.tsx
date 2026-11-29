@@ -139,10 +139,10 @@ describe('M27 the header and the visited block', () => {
     expect(screen.getByTestId('rooms-tab-visited-all')).toHaveTextContent(`הצג הכל (${iso('2')})`);
   });
 
-  it('none open: the one 48 dp line; it opens them all', async () => {
+  it('all of them closed: the one 48 dp line; it opens them all', async () => {
     await show({
       loadVisited: async () =>
-        ok([vrow('a', 'closed'), vrow('b', 'full'), vrow('c', 'closed'), vrow('d', 'closed')]),
+        ok([vrow('a', 'closed'), vrow('b', 'closed'), vrow('c', 'closed'), vrow('d', 'closed')]),
     });
     const line = screen.getByTestId('rooms-tab-visited-closed-line');
     expect(StyleSheet.flatten(line.props.style)).toMatchObject({
@@ -151,6 +151,87 @@ describe('M27 the header and the visited block', () => {
     expect(line).toHaveTextContent(`4 חדרים שהייתי בהם · סגורים כרגע`, { exact: false });
     await press('rooms-tab-visited-closed-line');
     expect(screen.getByTestId('rooms-tab-visited-sheet')).toBeTruthy();
+  });
+
+  it('D202: an open room gated for me is a dimmed row with "דרוש מהיר 1250+"; its tap opens the not-eligible sheet', async () => {
+    const gate = { gameType: 'fast' as const, min: 1250, max: null, rating: 1180, more: 0 };
+    const { p } = await show({
+      loadVisited: async () => ok([{ ...vrow('g', 'gated'), via: 'list' as const, gate }]),
+    });
+    // Never "סגור כרגע" for it: no folded line, the row with the requirement in the list card's words.
+    expect(screen.queryByTestId('rooms-tab-visited-closed-line')).toBeNull();
+    expect(screen.queryByText('סגור כרגע', { exact: false })).toBeNull();
+    expect(screen.getByTestId('rooms-tab-visited-row-g-reason')).toHaveTextContent(
+      `דרוש מהיר ${iso('1250+')}`,
+    );
+    expect(screen.queryByText('כנס')).toBeNull();
+    await press('rooms-tab-visited-row-g-tap');
+    const sheet = screen.getByTestId('rooms-tab-not-eligible');
+    expect(within(sheet).getByText('החדר של ⁨Dana⁩')).toBeTruthy();
+    expect(within(sheet).getByTestId('rooms-tab-not-eligible-gap')).toHaveTextContent(
+      `שלך ${iso('1180')} · חסרות 70 נקודות`,
+      { exact: false },
+    );
+    expect(p.joinVisited).not.toHaveBeenCalled();
+    expect(p.toast).not.toHaveBeenCalled();
+  });
+
+  it('D202: a gated row’s sheet names the room’s other limits, as the card’s does, and keeps its title on the way out', async () => {
+    const gate = { gameType: 'fast' as const, min: 1250, max: null, rating: 1180, more: 1 };
+    const limits = [
+      { gameType: 'fast' as const, min: 1250, max: null },
+      { gameType: 'hard' as const, min: null, max: 1500 },
+    ];
+    await show({
+      loadVisited: async () => ok([{ ...vrow('g', 'gated'), via: 'list' as const, gate, limits }]),
+    });
+    expect(screen.getByTestId('rooms-tab-visited-row-g-reason')).toHaveTextContent(
+      `דרוש מהיר ${iso('1250+')} ועוד ${iso('1')}`,
+    );
+    await press('rooms-tab-visited-row-g-tap');
+    const sheet = screen.getByTestId('rooms-tab-not-eligible');
+    // The failed category is the gap row; the other one ("ועוד 1") is named under it.
+    expect(within(sheet).getByText(`קשה עד ${iso('1500')}`)).toBeTruthy();
+    // Closing: the sheet slides away still titled "החדר של Dana", with its gap (no jump to the bare sheet's).
+    // (No timer is run: the exit has only begun.)
+    await fireEvent.press(screen.getByTestId('rooms-tab-not-eligible-ok'));
+    const leaving = screen.getByTestId('rooms-tab-not-eligible');
+    expect(within(leaving).getByText('החדר של ⁨Dana⁩')).toBeTruthy();
+    expect(within(leaving).getByTestId('rooms-tab-not-eligible-gap')).toBeTruthy();
+    expect(within(leaving).queryByText('שער הדירוג')).toBeNull();
+    await wait(600);
+    expect(screen.queryByTestId('rooms-tab-not-eligible-gap')).toBeNull();
+  });
+
+  it('D202: from "הצג הכל", a gated row’s sheet opens once that sheet has left the screen', async () => {
+    const gate = { gameType: 'fast' as const, min: 1250, max: null, rating: 1180, more: 0 };
+    await show({
+      loadVisited: async () =>
+        ok([vrow('a', 'open'), vrow('b', 'open'), vrow('c', 'open'), { ...vrow('g', 'gated'), gate }]),
+    });
+    // Three rooms I can enter fill the block: the gated one is behind "הצג הכל".
+    expect(screen.queryByTestId('rooms-tab-visited-row-g')).toBeNull();
+    await press('rooms-tab-visited-all');
+    await wait(400);
+    await press('rooms-tab-visited-row-g-tap');
+    await wait(600);
+    expect(screen.queryByTestId('rooms-tab-visited-sheet')).toBeNull();
+    expect(screen.getByTestId('rooms-tab-not-eligible-gap')).toHaveTextContent(`שלך ${iso('1180')}`, {
+      exact: false,
+    });
+  });
+
+  it('D202: a full room is a dimmed row too (a Toast on its tap); closed ones only behind "הצג הכל"', async () => {
+    const { p } = await show({
+      loadVisited: async () => ok([vrow('f', 'full'), vrow('x', 'closed'), vrow('y', 'closed')]),
+    });
+    expect(screen.queryByTestId('rooms-tab-visited-closed-line')).toBeNull();
+    expect(screen.getByTestId('rooms-tab-visited-row-f')).toBeTruthy();
+    expect(screen.queryByTestId('rooms-tab-visited-row-x')).toBeNull();
+    expect(screen.getByTestId('rooms-tab-visited-all')).toHaveTextContent(`הצג הכל (${iso('3')})`);
+    await press('rooms-tab-visited-row-f-tap');
+    expect(p.toast).toHaveBeenCalledWith('החדר מלא כרגע.', 'users');
+    expect(p.joinVisited).not.toHaveBeenCalled();
   });
 
   it('no visited rooms: nothing at all', async () => {

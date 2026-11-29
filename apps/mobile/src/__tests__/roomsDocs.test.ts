@@ -169,13 +169,15 @@ describe('[D1] 05-ROOMS-SPEC.md and 02-WORK-PLAN.md say what is built', () => {
     expect(section(rooms, '### 20.9 ', '---')).toContain('`APP_UPDATE.allowPracticeWhenBlocked`');
   });
 
-  it('the work plan: stages 16 and 17 are built and green, waiting for Moshe', () => {
-    expect(section(plan, '## שלב 16 ', '## שלב 17 ')).toContain(
-      '**סטטוס: בנוי, ירוק, לא committed (27.11.2026).',
-    );
-    expect(section(plan, '## שלב 17 ', '## שלב 18 ')).toContain(
-      '**סטטוס: בנוי, ירוק, לא committed (27.11.2026).**',
-    );
+  it('the work plan: stages 16 and 17 are built and green, in commit 758ff4c (28.11.2026)', () => {
+    const inCommit = 'וב־commit ‏`758ff4c` (28.11.2026).**';
+    const s16 = section(plan, '## שלב 16 ', '## שלב 17 ');
+    const s17 = section(plan, '## שלב 17 ', '## שלב 18 ');
+    expect(s16).toContain(`**סטטוס: בנוי, ירוק (27.11.2026), נבדק בטלפון אחד, ${inCommit}`);
+    expect(s17).toContain(`**סטטוס: בנוי, ירוק (27.11.2026), ${inCommit}`);
+    // What was said before the commit stays, struck through.
+    for (const stage of [s16, s17]) expect(stage).not.toMatch(/(^|[^~])\*\*סטטוס: בנוי, ירוק, לא committed/m);
+    expect(s17).toContain('~~**מחכה ל:** אישור של משה ל־commit, ולבדיקות בשני טלפונים.~~');
   });
 });
 
@@ -414,19 +416,37 @@ describe('[D9] stage 20 (rooms phase B: the public rooms) in the docs (29.11.202
       expect({ words, there: built.includes(words) }).toEqual({ words, there: true });
   });
 
-  it('the work plan: stage 20 is built, green and checked on two phones, not committed, built now with the switch off', () => {
+  it('the work plan: stage 20 is built, green and checked on two phones, committed (3947d1e), built now with the switch off', () => {
     const stage = section(plan, '## שלב 20 ', '## שלב 21 ');
-    expect(stage).toContain('**סטטוס: בנוי, ירוק, נבדק בשני טלפונים, לא committed (29.11.2026).**');
+    expect(stage).toContain('**סטטוס: בנוי, ירוק, נבדק בשני טלפונים, ב־commit ‏`3947d1e` (29.11.2026).**');
+    expect(stage).not.toContain('לא committed');
+    // The two low notes of the two-phone check, fixed in code after that commit (D202, D203).
+    expect(stage).toContain('D202');
+    expect(stage).toContain('D203');
     expect(stage).toContain('**נבנה עכשיו, לפני העלייה לחנות, עם המתג `rooms.public` כבוי כברירת');
     expect(section(plan, '## שלבים 16–23 ', '## שלב 16 ')).toContain(
       '> 5. **שלב 20, עכשיו, לפני העלייה לחנות**',
     );
   });
 
-  it('the status lines: stage 18 is in commit 5a1b3c5, the next free D is D202, §0 says stage B is built now', () => {
+  it('the status lines: stage 18 is in commit 5a1b3c5, stage 20 in 3947d1e, the next free D is D204, §0 says stage B is built now', () => {
     expect(rooms).not.toMatch(/שמחכה ב־index/);
     expect(plan).not.toMatch(/שמחכה ב־index/);
-    expect(rooms.slice(0, rooms.indexOf('## תוכן עניינים'))).toContain('הפנוי הבא: D202');
+    const top = rooms.slice(0, rooms.indexOf('## תוכן עניינים'));
+    expect(top).toContain('הפנוי הבא: D204');
+    // Stage 20 (phase B) is in commit 3947d1e (29.11.2026): the top line, 23.3, §32 and the work plan's status.
+    const inCommit = 'ב־commit ‏`3947d1e` (29.11.2026)';
+    expect(top).toContain(`נבדק בשני טלפונים, ו${inCommit},** מעל שלב א2`);
+    expect(section(rooms, '### 23.3 ', '### 23.4 ')).toContain(`נבדק בשני טלפונים, ו${inCommit},**`);
+    expect(section(rooms, '## 32. ', '</div>')).toContain(
+      `**הסטטוס:** בנוי, ירוק, נבדק בשני טלפונים, ו${inCommit}`,
+    );
+    expect(section(plan, '## שלבים 16–23 ', '## שלב 16 ')).toContain(
+      `**שלב 20 (ב, החדרים הציבוריים, בלי קול) בנוי, ירוק, נבדק בשני טלפונים, ו${inCommit},**`,
+    );
+    for (const doc of [rooms, plan])
+      expect(doc).not.toMatch(/שלב ב[^\n]{0,40}בנוי וירוק בעץ העבודה, ועוד לא ב־commit/);
+    expect(plan).not.toMatch(/שלב 20[^\n]{0,60}בנוי וירוק בעץ העבודה, ועוד לא ב־commit/);
     const summary = section(rooms, '## 0. ', '## 1. ');
     expect(summary).toContain('**שלב ב נבנה עכשיו, לפני העלייה לחנות** (משה, 28.11.2026; [R49])');
     expect(summary).toContain('**התקיים 29.11.2026 (D170):**');
@@ -451,6 +471,40 @@ describe('[D9] stage 20 (rooms phase B: the public rooms) in the docs (29.11.202
     expect(results).toContain('`server_settings`');
     // The test block written to staging's database is lifted.
     expect(results).toContain('`lifted_at = now()`');
+  });
+
+  it('ROOMS-DEVICE-CHECKS: the two low notes of stage 20 are fixed (D202, D203) and checked on two phones', () => {
+    const open = section(checks, '**פתוח (נמוך, הערות):**', '## הכנה');
+    for (const id of ['D202', 'D203']) expect(open).toContain(`**תוקן ונבדק ב־29.11.2026 (01-SPEC ${id}):**`);
+    expect(open).not.toContain('עוד לא נבדק בטלפון');
+    expect(open).not.toMatch(/\*\*בטלפון:\*\* ☐/);
+    expect(open.match(/\*\*בטלפון:\*\* ☑ עבר/g)).toHaveLength(2);
+    // The re-check itself: its APK, staging, a row per check, and the end state.
+    const recheck = section(checks, '### בדיקה חוזרת: D202 ו־D203', '## ');
+    expect(recheck).toContain('29.11.2026');
+    expect(recheck).toContain('`sudoku-fight-1.2.0-3947d1e-dirty-staging.apk`');
+    expect(recheck).toContain('SHA-1 ‏5E:8F:16:06');
+    expect(recheck).toContain('`VisitedRoom.limits`');
+    for (const row of ['| D202 | עבר |', '| D203 | עבר |', '| חזרה | עבר |']) expect(recheck).toContain(row);
+    expect(recheck).toContain('"דרוש מהיר ⁦1250+⁩"');
+    expect(recheck).toContain('`logcat -b crash`');
+    expect(recheck).toContain('פרטי, בלי שער ("ללא הגבלה")');
+  });
+
+  it('05-ROOMS-SPEC §32: the phone check of D202/D203 is done', () => {
+    expect(rooms).toContain(
+      '**נבדק ועבר ב־29.11.2026, בשני טלפונים** (`docs/ROOMS-DEVICE-CHECKS.md`, "בדיקה חוזרת: D202 ו־D203")',
+    );
+    expect(rooms).not.toContain('- **בטלפון, D202 ו־D203:** שתי');
+  });
+
+  it('[R64] and the visited API say what D202 changed: dimmed open rooms, the room limits on a gated row', () => {
+    const line = (start: string) => rooms.split('\n').find((l) => l.startsWith(start)) ?? '';
+    const r64 = line('| R64 |');
+    expect(r64).toContain('**דויק ב־29.11.2026 (01-SPEC D202):**');
+    expect(r64).toContain('השורה האחת רק כשכולם סגורים');
+    expect(line('| `GET /v1/rooms/visited` |')).toContain("`limits` (the room's `gateSummary`");
+    expect(section(rooms, '## 32. ', '</div>')).toContain('`VisitedRoom.limits`');
   });
 });
 

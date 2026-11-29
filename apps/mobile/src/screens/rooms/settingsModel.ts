@@ -9,6 +9,7 @@ import {
   type RoomCodeRotations,
   type RoomGate,
   type RoomGateLimit,
+  type RoomGateRefusal,
   type RoomTagline,
 } from '@sudoku-fight/protocol';
 
@@ -97,6 +98,17 @@ export function gateSummaryText(t: RoomsT, gate: RoomGate | readonly RoomGateLim
   const limits = Array.isArray(gate) ? (gate as readonly RoomGateLimit[]) : gateSummary(gate as RoomGate);
   if (limits.length === 0) return t('gate.options.none');
   return limits.map((l) => gateLimitText(t, l)).join(t('player:sep'));
+}
+
+/**
+ * Why the gate refuses me, in one line: "דרוש מהיר ⁦1100–1400⁩" (and "ועוד ⁦1⁩" when more categories failed); a
+ * provisional rating: its own line. A gated card's reason, and a gated row of "חדרים שהייתי בהם" (D202).
+ */
+export function refusalReasonOf(t: RoomsT, refusal: RoomGateRefusal): string {
+  const need = refusal.unsettled
+    ? t('tab.card.needSettled', { type: gameTypeName(t, refusal.gameType) })
+    : t('tab.card.need', { type: gameTypeName(t, refusal.gameType), range: gateRangeText(t, refusal) });
+  return refusal.more > 0 ? [need, t('tab.card.more', { n: ltr(String(refusal.more)) })].join(' ') : need;
 }
 
 /** "עברית" (a room language in its own name); an id this app does not know: the id. */

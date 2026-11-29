@@ -49,6 +49,7 @@ import {
   type PlayerAction,
   plateOf,
   playerSheetOf,
+  publicNoticeTimerOf,
   refusalText,
   rimLitOf,
   seatsOf,
@@ -97,7 +98,8 @@ export interface RoomTableScreenProps {
   onActivity?: () => void;
   /**
    * The table is the screen in front (false while the settings or "חסומים" are pushed over it): what others change
-   * is announced only then (heard later as the table is drawn again).
+   * is announced only then (heard later as the table is drawn again), and the public notice's 15 s count only then
+   * (D203).
    */
   focused?: boolean;
   /** Phase B, the owner of a public room: "עדיין כאן?" waits for an answer (`deadline` in server ms). */
@@ -184,7 +186,8 @@ export function RoomTableScreen({
   }, [refused, t, toast]);
 
   // "החדר שלך פתוח לציבור" (DEC-21 [R42]): once per entry of mine into a public room, until closed or
-  // ROOMS_UI.publicNoticeMs; heard as it comes (the bar is a live region).
+  // ROOMS_UI.publicNoticeMs on the table (D203: not while the settings cover it; each return starts it again);
+  // heard as it comes (the bar is a live region).
   const ownPublic = shown?.isOwner === true && shown.visibility === 'public' ? shown.roomId : null;
   // The room this screen gave its notice for (one per entry), and whether it is still up.
   const [noticeFor, setNoticeFor] = useState<string | null>(null);
@@ -196,10 +199,11 @@ export function RoomTableScreen({
   const publicShown = noticeOn && ownPublic !== null;
   const setPublicShown = setNoticeOn;
   useEffect(() => {
-    if (!noticeOn) return;
-    const timer = setTimeout(() => setNoticeOn(false), ROOMS_UI.publicNoticeMs);
+    const ms = publicNoticeTimerOf({ shown: noticeOn, focused, ms: ROOMS_UI.publicNoticeMs });
+    if (ms === null) return;
+    const timer = setTimeout(() => setNoticeOn(false), ms);
     return () => clearTimeout(timer);
-  }, [noticeOn]);
+  }, [noticeOn, focused]);
 
   const input = {
     view: shown,

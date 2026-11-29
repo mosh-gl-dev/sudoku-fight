@@ -17,6 +17,7 @@ import type { TFunction } from 'i18next';
 import { ltr } from '../../components/player/format';
 import type { IconName } from '../../components/Icon';
 import { isolateName } from '../game/hit/hitModel';
+import { refusalReasonOf } from './settingsModel';
 
 /**
  * The rooms' entry screens as pure data (rooms spec 3.2, 8.6, 8.8, 9.7; phase A1): the six boxes and what a key
@@ -294,12 +295,17 @@ export interface VisitedRowModel {
   roomId: string;
   title: string;
   stateWord: string;
-  /** The mark beside the word: a filled dot, the swords, the users, a hollow dot. */
+  /**
+   * A gated row (D202): what the gate asks of me, in the list card's words ("דרוש מהיר ⁦1250+⁩"), drawn instead of
+   * the state's word, in the warning tone. Null: the state's word.
+   */
+  reason: string | null;
+  /** The mark beside the word: a filled dot, the swords, the users, the lock, a hollow dot. */
   mark: { kind: 'dot'; filled: boolean } | { kind: 'icon'; icon: IconName };
   /** "2/4", isolated left to right; null when closed. */
   count: string | null;
   enterable: boolean;
-  /** Dimmed: full or closed. */
+  /** Dimmed: full, gated or closed. */
   dim: boolean;
   /** The row as one sentence for a screen reader. */
   label: string;
@@ -317,13 +323,16 @@ const MARKS: Readonly<Record<VisitedRoomState, VisitedRowModel['mark']>> = {
 export function visitedRowOf(t: RoomsT, room: VisitedRoom): VisitedRowModel {
   const name = isolateName(room.owner.name);
   const stateWord = t(`visited.state.${room.state}`);
+  const reason = room.state === 'gated' && room.gate ? refusalReasonOf(t, room.gate) : null;
   const withCount = room.state !== 'closed' && room.members !== null;
   const count = withCount ? ltr(`${room.members}/${room.maxMembers}`) : null;
   const enterable = isEnterableVisitedState(room.state);
+  const said = reason ?? stateWord;
   return {
     roomId: room.roomId,
     title: t('visited.roomOf', { name }),
     stateWord,
+    reason,
     mark: MARKS[room.state],
     count,
     enterable,
@@ -331,11 +340,11 @@ export function visitedRowOf(t: RoomsT, room: VisitedRoom): VisitedRowModel {
     label: withCount
       ? t('visited.rowLabel', {
           name,
-          state: stateWord,
+          state: said,
           n: ltr(String(room.members)),
           max: ltr(String(room.maxMembers)),
         })
-      : t('visited.rowLabelClosed', { name, state: stateWord }),
+      : t('visited.rowLabelClosed', { name, state: said }),
   };
 }
 

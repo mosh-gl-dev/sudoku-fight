@@ -1,6 +1,7 @@
 import {
   compareVisitedRooms,
   ROOM_RULES,
+  type RoomGateLimit,
   type RoomOwner,
   type RoomVia,
   roomStateOf,
@@ -69,6 +70,8 @@ export interface VisitedRoomInput extends VisitRow {
   ownerBlock: boolean;
   /** Everything but the row's via (roomStateOf). */
   facts: Omit<VisitedRoomFacts, 'via'>;
+  /** Phase B, a `list` row of a live room: its limited categories (gateSummary), sent only when `gated` (D202). */
+  limits?: RoomGateLimit[];
 }
 
 /** GET /v1/rooms/visited: the rows this viewer sees, with their state, in the order of 8.8. Never a code. */
@@ -91,8 +94,12 @@ export function visitedRoomsView(
         via: r.via,
         lastVisitAt: r.lastVisitAt,
       };
-      // Phase B (8.5): a `list` row that fails the gate shows the reason, as its card in the list does.
-      if (state === 'gated' && r.facts.gate != null) row.gate = r.facts.gate;
+      // Phase B (8.5): a `list` row that fails the gate shows the reason, as its card in the list does, and
+      // (D202) the room's limits, the card's own, for the not-eligible sheet the row opens. Nothing more is told.
+      if (state === 'gated' && r.facts.gate != null) {
+        row.gate = r.facts.gate;
+        if (r.limits !== undefined) row.limits = r.limits;
+      }
       return row;
     })
     .sort(compareVisitedRooms)

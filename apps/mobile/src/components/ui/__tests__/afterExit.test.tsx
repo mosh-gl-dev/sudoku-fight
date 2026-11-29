@@ -63,6 +63,17 @@ it('a second after() replaces the waiting one, with a ceiling of its own', async
   expect(second).toHaveBeenCalledTimes(1);
 });
 
+it('cancel() drops the waiting step: not at onExited, not at the ceiling', async () => {
+  const { result } = await hook();
+  const next = jest.fn();
+  await act(async () => result.current.after(next));
+  await act(async () => result.current.cancel());
+  expect(result.current.waiting()).toBe(false);
+  await act(async () => result.current.onExited());
+  await act(async () => jest.advanceTimersByTime(EXIT_CEILING_MS * 2));
+  expect(next).not.toHaveBeenCalled();
+});
+
 it('gone before the exit: nothing runs, not at the ceiling either', async () => {
   const { result, unmount } = await hook();
   const next = jest.fn();

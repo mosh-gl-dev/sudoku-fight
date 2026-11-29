@@ -1,4 +1,4 @@
-import { ROOM_RULES, type VisitedRoom } from '@sudoku-fight/protocol';
+import { isEnterableVisitedState, ROOM_RULES, type VisitedRoom } from '@sudoku-fight/protocol';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I18nManager, PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -6,6 +6,7 @@ import { I18nManager, PanResponder, Pressable, ScrollView, StyleSheet, View } fr
 import { Icon } from '../../components/Icon';
 import { Avatar } from '../../components/player/Avatar';
 import { ltr } from '../../components/player/format';
+import { useAfterExit } from '../../components/ui/afterExit';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { RowButton } from '../../components/ui/RowButton';
@@ -35,8 +36,9 @@ export interface VisitedRoomsProps {
   disabled?: boolean;
   /**
    * 'join' (the code screen, A1): as many rows as fit, in the server's order. 'tab' (the Rooms tab, stage 20
-   * [R64]): only the rooms I can enter now, up to visitedMaxRows; none of them but rows there: one line of
-   * visitedClosedLineHeight ("⁦4⁩ חדרים שהייתי בהם · סגורים כרגע · הצג הכל"). "הצג הכל" opens them all.
+   * [R64], D202): the rooms open now, up to visitedMaxRows: the ones I can enter first, then dimmed the full and
+   * the gated ones (with the requirement); all of them closed: one line of visitedClosedLineHeight ("⁦4⁩ חדרים
+   * שהייתי בהם · סגורים כרגע · הצג הכל"). "הצג הכל" opens them all.
    */
   mode?: 'join' | 'tab';
   settings?: Pick<
@@ -73,6 +75,11 @@ export function VisitedRooms({
   const [all, setAll] = useState(false);
   const [menu, setMenu] = useState<VisitedRoom | null>(null);
   const [fit, setFit] = useState<number>(settings.visitedMaxRows);
+  /**
+   * A row tapped in "הצג הכל" that can't be entered: picked once that sheet has left the screen (or the ceiling of
+   * useAfterExit, should its exit never be reported); dropped when "הצג הכל" opens again first.
+   */
+  const afterAll = useAfterExit();
   const rooms = state.kind === 'rooms' ? state.rooms : [];
   if (state.kind === 'rooms' && rooms.length === 0) return null;
 
@@ -88,7 +95,10 @@ export function VisitedRooms({
       model={visitedRowOf(t, room)}
       onPick={() => {
         if (inSheet) setAll(false);
-        onPick(room);
+        // A row that can't be entered may open a sheet of its own (a gated row's not-eligible sheet, D202): from
+        // "הצג הכל" it waits for this sheet to leave the screen first, never one window rising under another.
+        if (inSheet && !isEnterableVisitedState(room.state)) afterAll.after(() => onPick(room));
+        else onPick(room);
       }}
       onMenu={() => setMenu(room)}
       onRemove={() => onRemove(room)}
@@ -103,6 +113,7 @@ export function VisitedRooms({
       <Sheet
         visible={all}
         onClose={() => setAll(false)}
+        onExited={afterAll.onExited}
         title={t('visited.title')}
         testID={`${testID}-sheet`}
       >
@@ -116,7 +127,7 @@ export function VisitedRooms({
         visible={menu !== null}
         onClose={() => setMenu(null)}
         title={menu ? visitedRowOf(t, menu).title : ''}
-        subtitle={menu ? visitedRowOf(t, menu).stateWord : undefined}
+        subtitle={menu ? (visitedRowOf(t, menu).reason ?? visitedRowOf(t, menu).stateWord) : undefined}
         testID={`${testID}-menu`}
       >
         <RowButton
@@ -134,13 +145,21 @@ export function VisitedRooms({
     </>
   );
 
-  // The tab, with rows but none open: one line, so closed rooms never push the list down (8.8 [R64]).
+  const openAll = () => {
+    afterAll.cancel();
+    setAll(true);
+  };
+
+  // The sheets are the first child of either block below: the 10 s refresh may switch between the two, and the
+  // sheets keep their place (never remounted on the way out of "הצג הכל").
+  // The tab, with rows but all of them closed: one line, so closed rooms never push the list down (8.8 [R64]).
   if (tab && tab.closedLine !== null && state.kind === 'rooms') {
     const line = t('visited.closedLine', { count: tab.closedLine });
     return (
       <View testID={testID}>
+        {sheets}
         <Pressable
-          onPress={() => setAll(true)}
+          onPress={openAll}
           accessibilityRole="button"
           accessibilityLabel={[line, t('visited.showAllShort')].join(t('player:listSep'))}
           style={({ pressed }) => [
@@ -156,7 +175,6 @@ export function VisitedRooms({
           </Text>
           <Text style={styles.showAllText}>{t('visited.showAllShort')}</Text>
         </Pressable>
-        {sheets}
       </View>
     );
   }
@@ -176,13 +194,14 @@ export function VisitedRooms({
       }
       testID={testID}
     >
+      {sheets}
       <View style={[styles.titleRow, { minHeight: settings.visitedTitleHeight }]}>
         <Text style={styles.title} accessibilityRole="header">
           {t('visited.title')}
         </Text>
         {more ? (
           <Pressable
-            onPress={() => setAll(true)}
+            onPress={openAll}
             hitSlop={space[4]}
             accessibilityRole="button"
             style={styles.showAll}
@@ -217,7 +236,6 @@ export function VisitedRooms({
       ) : (
         <View style={styles.rows}>{shown.map((room) => row(room, false))}</View>
       )}
-      {sheets}
     </View>
   );
 }
@@ -306,19 +324,32 @@ function VisitedRow({ room, model, onPick, onMenu, onRemove, disabled, settings,
           <View style={model.dim ? styles.dim : null}>
             <Avatar avatarId={room.owner.avatarId} size="list" />
           </View>
-          <View style={[styles.rowText, model.dim && styles.dim]}>
-            <Text style={styles.rowTitle} numberOfLines={1}>
+          {/* A gated row's requirement stays at full strength, as a gated card's reason does: only the rest dims. */}
+          <View style={[styles.rowText, model.dim && !model.reason && styles.dim]}>
+            <Text style={[styles.rowTitle, model.reason ? styles.dim : null]} numberOfLines={1}>
               {model.title}
             </Text>
             <View style={styles.stateLine}>
               {model.mark.kind === 'dot' ? (
                 <View style={[styles.dot, model.mark.filled ? styles.dotOn : styles.dotOff]} />
               ) : (
-                <Icon name={model.mark.icon} size={size.icon.inline} color={color.textMuted} />
+                <Icon
+                  name={model.mark.icon}
+                  size={size.icon.inline}
+                  color={model.reason ? color.warning : color.textMuted}
+                />
               )}
-              <Text style={[styles.stateText, model.enterable && styles.stateOpen]}>{model.stateWord}</Text>
+              {model.reason ? (
+                <Text style={[styles.stateText, styles.reason]} numberOfLines={1} testID={`${testID}-reason`}>
+                  {model.reason}
+                </Text>
+              ) : (
+                <Text style={[styles.stateText, model.enterable && styles.stateOpen]}>{model.stateWord}</Text>
+              )}
               {model.count ? (
-                <Text style={styles.count}>{`${t('player:sep').trimStart()}${model.count}`}</Text>
+                <Text style={[styles.count, model.reason ? styles.dim : null]}>
+                  {`${t('player:sep').trimStart()}${model.count}`}
+                </Text>
               ) : null}
             </View>
           </View>
@@ -361,6 +392,8 @@ const styles = StyleSheet.create({
   stateLine: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   stateText: { ...text('caption'), color: color.textMuted },
   stateOpen: { color: color.success },
+  // A gated row's requirement (D202): the warning tone of a gated card's reason, cut before the count.
+  reason: { color: color.warning, flexShrink: 1 },
   count: { ...text('caption'), color: color.textMuted },
   dot: { width: space[4], height: space[4], borderRadius: radius.pill },
   dotOn: { backgroundColor: color.success },

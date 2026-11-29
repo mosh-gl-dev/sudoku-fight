@@ -13,6 +13,7 @@ import {
   ownerNoteOf,
   plateOf,
   playerSheetOf,
+  publicNoticeTimerOf,
   seatLabelOf,
   seatsOf,
 } from '../tableModel';
@@ -128,6 +129,15 @@ describe('M31 the model', () => {
     expect(bannerOf(t, { ...input, publicNotice: false })).toBeNull();
   });
 
+  it('D203: the public bar’s 15 s count only while the table is in front', () => {
+    const ms = ROOMS_UI.publicNoticeMs;
+    expect(publicNoticeTimerOf({ shown: true, focused: true, ms })).toBe(15_000);
+    // Behind the settings: no timer; not shown (closed, "הפוך לפרטי", or timed out): none either.
+    expect(publicNoticeTimerOf({ shown: true, focused: false, ms })).toBeNull();
+    expect(publicNoticeTimerOf({ shown: false, focused: true, ms })).toBeNull();
+    expect(publicNoticeTimerOf({ shown: false, focused: false, ms })).toBeNull();
+  });
+
   it('"עדיין כאן?": whole seconds left, never below 0; the notes’ words', () => {
     expect(idleSecondsLeft(NOW + 59_001, NOW)).toBe(60);
     expect(idleSecondsLeft(NOW - 5, NOW)).toBe(0);
@@ -164,6 +174,46 @@ describe('M31 the screen', () => {
     );
     expect(screen.queryByTestId('room-banner-public')).toBeNull();
     void p;
+  });
+
+  it('D203: under the settings the bar waits; back on the table it stays its whole 15 s', async () => {
+    jest.useFakeTimers();
+    // The settings opened over the table at once (the Rooms tab's "פתח את החדר שלך לציבור"), and the room went
+    // public there.
+    const { rerender } = await show({ view: viewOf({ visibility: 'private' }), focused: false });
+    await act(async () => rerender({ view: ownerView, focused: false }));
+    await act(async () => {
+      jest.advanceTimersByTime(ROOMS_UI.publicNoticeMs * 3);
+    });
+    // Back on the table: there, and for the whole 15 s.
+    await act(async () => rerender({ view: ownerView, focused: true }));
+    expect(screen.getByTestId('room-banner-public')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(ROOMS_UI.publicNoticeMs - 1);
+    });
+    expect(screen.getByTestId('room-banner-public')).toBeTruthy();
+    // The settings again, half way: the count stops; back, the whole 15 s again.
+    await act(async () => rerender({ view: ownerView, focused: false }));
+    await act(async () => {
+      jest.advanceTimersByTime(ROOMS_UI.publicNoticeMs * 2);
+    });
+    await act(async () => rerender({ view: ownerView, focused: true }));
+    await act(async () => {
+      jest.advanceTimersByTime(ROOMS_UI.publicNoticeMs - 1);
+    });
+    expect(screen.getByTestId('room-banner-public')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(screen.queryByTestId('room-banner-public')).toBeNull();
+  });
+
+  it('D203: "הפוך לפרטי" still ends it at once, on the table', async () => {
+    const { p, rerender } = await show({ focused: false });
+    await act(async () => rerender({ focused: true }));
+    await fireEvent.press(screen.getByTestId('room-banner-public-action'));
+    expect(p.onMakePrivate).toHaveBeenCalled();
+    expect(screen.queryByTestId('room-banner-public')).toBeNull();
   });
 
   it('"הפוך לפרטי" and × close it', async () => {

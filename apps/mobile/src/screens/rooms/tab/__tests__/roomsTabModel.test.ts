@@ -79,7 +79,7 @@ describe('M26 the header (DEC-6)', () => {
 });
 
 describe('M26 "חדרים שהייתי בהם" in the tab (DEC-14, R64)', () => {
-  it('only enterable rows, up to three; "הצג הכל" counts them all', () => {
+  it('the rooms I can enter first, up to three; "הצג הכל" counts them all', () => {
     const rooms = [
       row('a', 'open'),
       row('b', 'full'),
@@ -94,10 +94,33 @@ describe('M26 "חדרים שהייתי בהם" in the tab (DEC-14, R64)', () => 
     expect(v.total).toBe(6);
   });
 
-  it('rows but none open: the 48 dp line; no rows: nothing', () => {
-    expect(tabVisitedOf([row('a', 'closed'), row('b', 'full'), row('c', 'gated')], 3)).toEqual({
+  it('D202: an open room I cannot enter (gated for me, or full) is a dimmed row after them, never "closed"', () => {
+    // The two-phone note: the only visited room is public and gated for me. It is a row, not "סגור כרגע".
+    expect(tabVisitedOf([row('g', 'gated')], 3)).toEqual({
+      rows: [row('g', 'gated')],
+      closedLine: null,
+      total: 1,
+    });
+    // In the server's order (gated and full share a place), after the ones I can enter; a closed room is no row.
+    const v = tabVisitedOf(
+      [row('f', 'full'), row('a', 'open'), row('g', 'gated'), row('x', 'closed'), row('p', 'playing')],
+      3,
+    );
+    expect(v.rows.map((r) => r.roomId)).toEqual(['a', 'p', 'f']);
+    expect(v.closedLine).toBeNull();
+    expect(v.total).toBe(5);
+  });
+
+  it('all of them closed: the 48 dp line counts only closed rooms; no rows: nothing', () => {
+    expect(tabVisitedOf([row('a', 'closed'), row('b', 'closed')], 3)).toEqual({
       rows: [],
-      closedLine: 3,
+      closedLine: 2,
+      total: 2,
+    });
+    // A gated or full room next to closed ones: rows, and no line that would call them closed.
+    expect(tabVisitedOf([row('a', 'closed'), row('b', 'full'), row('c', 'gated')], 3)).toEqual({
+      rows: [row('b', 'full'), row('c', 'gated')],
+      closedLine: null,
       total: 3,
     });
     expect(tabVisitedOf([], 3)).toEqual({ rows: [], closedLine: null, total: 0 });

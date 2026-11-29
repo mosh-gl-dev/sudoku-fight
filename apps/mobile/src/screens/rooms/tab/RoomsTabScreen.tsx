@@ -5,6 +5,7 @@ import {
   type PublicRoomsResponse,
   ROOM_RULES,
   type RoomEntryOptions,
+  type RoomGateLimit,
   type RoomGateRefusal,
   type RoomsProblem,
   type RoomsResult,
@@ -29,7 +30,13 @@ import { ROOMS_UI } from '../../../config/rooms';
 import { color, radius, size, space, text, tokens } from '../../../theme';
 import { isolateName } from '../../game/hit/hitModel';
 import { InRoomDialog } from '../InRoomDialog';
-import { codeText, type InRoomQuestion, inRoomQuestionOf, visitedTapToast } from '../roomsModel';
+import {
+  codeText,
+  type InRoomQuestion,
+  inRoomQuestionOf,
+  visitedRowOf,
+  visitedTapToast,
+} from '../roomsModel';
 import { gameTypeName, gateLimitText } from '../settingsModel';
 import { VisitedRooms, type VisitedState } from '../VisitedRooms';
 import { PublicRoomCard } from './PublicRoomCard';
@@ -116,14 +123,27 @@ const EMPTY_LIST: ListState = {
 };
 
 /** What a refusal opened: the not-eligible sheet ([R12]), the email sheet, or the one-place question (9.7). */
-type Sheet_ = { kind: 'gate'; card: Card | null; refusal: RoomGateRefusal | null } | { kind: 'email' } | null;
+type Sheet_ =
+  | {
+      kind: 'gate';
+      card: Card | null;
+      refusal: RoomGateRefusal | null;
+      /** A visited row's "החדר של Dana" (it has no card); else the card's, or the sheet's own title. */
+      title?: string;
+      /** A visited row's room limits (VisitedRoom.limits, D202): the card's gate, when there is no card. */
+      limits?: readonly RoomGateLimit[];
+    }
+  | { kind: 'email' }
+  | null;
+type GateSheet = Extract<Sheet_, { kind: 'gate' }>;
 
 /**
  * The Rooms tab (rooms spec 10 [R19, R22–R25, R57, R64]; stage 20; board rooms-4-tab.png, refreshed 29.11.2026),
  * shown only with the public rooms on. From the top: "חדרים" with my room's state under it, the pair "כנס לחדר"
- * (gold, the screen's one) and "הצטרף עם קוד" (slate, skewed with it: D130); "חדרים שהייתי בהם" (only rooms I can
- * enter now, folded away while searching); "חדרים ציבוריים": the search (an owner's name, or a code: "הצטרף עם הקוד"
- * above the names), the game type's chips and two toggles; then the cards, 20 a page, read again every 10 s while
+ * (gold, the screen's one) and "הצטרף עם קוד" (slate, skewed with it: D130); "חדרים שהייתי בהם" (the open rooms: the
+ * ones I can enter first, then dimmed the full ones and the gated ones with their requirement, whose tap opens the
+ * not-eligible sheet: D202; folded away while searching); "חדרים ציבוריים": the search (an owner's name, or a
+ * code: "הצטרף עם הקוד" above the names), the game type's chips and two toggles; then the cards, 20 a page, read again every 10 s while
  * the tab is in front (in place: a new room waits behind the pill "⁦3⁩ חדרים חדשים"), and a pull reads everything.
  * Loading, error, offline, empty (no gold: DEC-8), the filter emptied it (DEC-12), a search found nothing. A refusal
  * of "הצטרף" is a Toast with its reason's mark; the gate opens the not-eligible sheet; the email its own sheet with
@@ -348,6 +368,7 @@ export function RoomsTabScreen({
   // -- entering ------------------------------------------------------------------------------------------
   const [entering, setEntering] = useState(false);
   const [sheet, setSheet] = useState<Sheet_>(null);
+  const [lastGate, setLastGate] = useState<GateSheet | null>(null);
   const [question, setQuestion] = useState<{ q: InRoomQuestion; retry: () => void } | null>(null);
   const [asking, setAsking] = useState(false);
 
@@ -381,8 +402,17 @@ export function RoomsTabScreen({
   };
 
   const pickVisited = (room: VisitedRoom) => {
+    // A gated row (D202): the not-eligible sheet, as its card in the list opens ([R12]), with the room's limits.
+    if (room.state === 'gated')
+      return setSheet({
+        kind: 'gate',
+        card: null,
+        refusal: room.gate ?? null,
+        title: visitedRowOf(t, room).title,
+        ...(room.limits ? { limits: room.limits } : {}),
+      });
     const why = visitedTapToast(t, room.state);
-    if (why) return toast(why, room.state === 'gated' ? 'lock' : 'users');
+    if (why) return toast(why, room.state === 'full' ? 'users' : 'doorClosed');
     enter((opts) => joinVisited(room.roomId, opts), null);
   };
 
@@ -661,7 +691,11 @@ export function RoomsTabScreen({
       </Text>
     );
 
-  const gateSheet = sheet?.kind === 'gate' ? sheet : null;
+  const open = sheet?.kind === 'gate' ? sheet : null;
+  // What the not-eligible sheet draws: the last one opened, kept while it leaves the screen, so its title and gap
+  // never jump to the bare sheet's during the exit (set while rendering: React's "state from the last render").
+  if (open !== null && open !== lastGate) setLastGate(open);
+  const gateSheet = open ?? lastGate;
   const gap = gateSheet?.refusal ? gateGapOf(t, gateSheet.refusal) : null;
 
   return (
@@ -718,9 +752,12 @@ export function RoomsTabScreen({
       <BottomNav active="rooms" onSelect={onTab} testID="nav" />
 
       <Sheet
-        visible={gateSheet !== null}
+        visible={open !== null}
         onClose={() => setSheet(null)}
-        title={gateSheet?.card ? cardModelOf(t, gateSheet.card).title : t('tab.notEligible.title')}
+        title={
+          gateSheet?.title ??
+          (gateSheet?.card ? cardModelOf(t, gateSheet.card).title : t('tab.notEligible.title'))
+        }
         subtitle={t('tab.notEligible.subtitle')}
         testID="rooms-tab-not-eligible"
       >
@@ -734,7 +771,7 @@ export function RoomsTabScreen({
               </View>
             </View>
           ) : null}
-          {(gateSheet?.card?.gate ?? [])
+          {(gateSheet?.card?.gate ?? gateSheet?.limits ?? [])
             .filter((l) => l.gameType !== gateSheet?.refusal?.gameType)
             .map((l) => (
               <View key={l.gameType} style={styles.gapRow}>

@@ -145,6 +145,53 @@ describe('S10 the list each viewer sees (8.8)', () => {
     ).toBe('open');
   });
 
+  it('a public `list` row whose gate I fail: gated, with the reason and the count (the app shows the requirement, D202)', () => {
+    const gate = { gameType: 'fast' as const, min: 1250, max: null, rating: 1180, more: 0 };
+    const pub = facts({ session: live({ visibility: 'public' }), gate });
+    expect(visitedRoomsView([input('r', 1, { via: 'list', facts: pub })])[0]).toMatchObject({
+      state: 'gated',
+      members: 2,
+      gate,
+    });
+    // Passing it, or entered by code (the gate is the list's only): no reason, the real state.
+    const passes = facts({ session: live({ visibility: 'public' }), gate: null });
+    const open = visitedRoomsView([input('r', 1, { via: 'list', facts: passes })])[0];
+    expect(open?.state).toBe('open');
+    expect(open).not.toHaveProperty('gate');
+    const byCode = visitedRoomsView([input('r', 1, { via: 'code', facts: pub })])[0];
+    expect(byCode?.state).toBe('open');
+    expect(byCode).not.toHaveProperty('gate');
+    // A private room (or its owner away) is closed before the gate is asked.
+    const priv = facts({ session: live({ visibility: 'private' }), gate });
+    expect(visitedRoomsView([input('r', 1, { via: 'list', facts: priv })])[0]).toMatchObject({
+      state: 'closed',
+    });
+    expect(visitedRoomsView([input('r', 1, { via: 'list', facts: priv })])[0]).not.toHaveProperty('gate');
+  });
+
+  it("a gated row carries the room's limits, as its card does; any other row never (D202)", () => {
+    const gate = { gameType: 'fast' as const, min: 1250, max: null, rating: 1180, more: 1 };
+    const limits = [
+      { gameType: 'fast' as const, min: 1250, max: null },
+      { gameType: 'hard' as const, min: null, max: 1500 },
+    ];
+    const pub = facts({ session: live({ visibility: 'public' }), gate });
+    expect(visitedRoomsView([input('r', 1, { via: 'list', facts: pub, limits })])[0]).toMatchObject({
+      state: 'gated',
+      gate,
+      limits,
+    });
+    // Passing the gate, or a private room: the limits stay on the server.
+    const passes = facts({ session: live({ visibility: 'public' }), gate: null });
+    expect(visitedRoomsView([input('r', 1, { via: 'list', facts: passes, limits })])[0]).not.toHaveProperty(
+      'limits',
+    );
+    const priv = facts({ session: live({ visibility: 'private' }), gate });
+    expect(visitedRoomsView([input('r', 1, { via: 'list', facts: priv, limits })])[0]).not.toHaveProperty(
+      'limits',
+    );
+  });
+
   it('a seat I hold (another device) is open even when locked or full', () => {
     const s = live({ locked: true, members: 4, holdsSeat: true });
     expect(visitedRoomsView([input('r', 1, { facts: facts({ session: s }) })])[0]?.state).toBe('open');

@@ -37,10 +37,19 @@ export interface TableInput {
   gameFailed?: boolean;
   /**
    * "החדר שלך פתוח לציבור" is shown (phase B, DEC-21 [R42]): the owner's entry into a public room, until closed or
-   * ROOMS_UI.publicNoticeMs (the screen's timer). The bar of the lowest priority.
+   * ROOMS_UI.publicNoticeMs on the table (the screen's timer, publicNoticeTimerOf). The bar of the lowest priority.
    */
   publicNotice?: boolean;
 }
+
+/**
+ * The public notice's timer (D203): its whole `ms` runs only while the notice is up AND the table is the screen in
+ * front. Behind the settings (opened from the Rooms tab's "פתח את החדר שלך לציבור", or right after going public)
+ * nothing counts, and each return to the table starts the whole `ms` again, so the owner sees it there. Closing it
+ * or "הפוך לפרטי" still ends it at once. Null: no timer now.
+ */
+export const publicNoticeTimerOf = (o: { shown: boolean; focused: boolean; ms: number }): number | null =>
+  o.shown && o.focused ? o.ms : null;
 
 // ---------------------------------------------------------------------------------------------------------
 // The places (17.5 "המקומות")

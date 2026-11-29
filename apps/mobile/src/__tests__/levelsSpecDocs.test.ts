@@ -160,7 +160,7 @@ describe('01-SPEC.md', () => {
     expect(spec).not.toMatch(/D64[^\n]{0,40}החלטת משה/);
   });
 
-  it('§24: the rows run D1 … D201 in order, with no gap, so D48–D65, D66–D79 and D80–D99 sit together', () => {
+  it('§24: the rows run D1 … D203 in order, with no gap, so D48–D65, D66–D79 and D80–D99 sit together', () => {
     // D100 (23.10.2026): where "צור חדר" and "הצטרף עם קוד" sit on "משחק חדש", after Moshe's device test of 1.0.4.
     // D101–D124 (24.10.2026): the 19 languages (localizationDocs.test.ts).
     // D125–D130 (30.10.2026): the UI polish (depth, ambient digits, living avatars, the new results, the pair rule)
@@ -170,7 +170,17 @@ describe('01-SPEC.md', () => {
     // players" (roomsDocs.test.ts). D169–D198 (29.11.2026): phase B (stage 20), the public rooms (roomsDocs.test.ts).
     // D199–D200 (29.11.2026): Home's profile card on a narrow screen, and the room's title past its floor.
     // D201 (29.11.2026): Moshe "הכל דלוק": the public rooms' switch is on by default on every server.
-    expect(decisions.map((cells) => cells[0])).toEqual(Array.from({ length: 201 }, (_, i) => `D${i + 1}`));
+    // D202–D203 (29.11.2026): two low notes of the two-phone check of the public rooms: a gated room in "חדרים
+    // שהייתי בהם", and the public notice's 15 s only while the table is in front.
+    expect(decisions.map((cells) => cells[0])).toEqual(Array.from({ length: 203 }, (_, i) => `D${i + 1}`));
+    for (const id of ['D202', 'D203']) expect(status(id)).toBe('הוחלט 29.11.2026; ניתן לשינוי');
+    expect(decision('D202')[2]).toContain('**חדר שפתוח עכשיו לא נקרא אף פעם "סגור".**');
+    expect(decision('D202')[2]).toContain('`tabVisitedOf`');
+    expect(decision('D202')[2]).toContain('`VisitedRoom.limits`');
+    expect(decision('D202')[2]).toContain('**הדרישה בשורה בעוצמה מלאה, ורק שאר השורה מעומעם,**');
+    expect(decision('D203')[2]).toContain('**הזמן נספר רק כשהשולחן הוא המסך שבחזית.**');
+    expect(decision('D203')[2]).toContain('`publicNoticeTimerOf`');
+    expect(header).toContain('D202–D203');
     for (const id of ['D199', 'D200']) expect(status(id)).toContain('הוחלט 29.11.2026');
     expect(decision('D199')[2]).toContain('`PROFILE_CARD_FIT`');
     expect(decision('D200')[2]).toContain('`titleFitOf`');

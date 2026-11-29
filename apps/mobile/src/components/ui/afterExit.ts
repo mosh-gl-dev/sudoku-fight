@@ -31,6 +31,11 @@ export interface AfterExit {
   onExited(): void;
   /** A choice waits for the dialog to leave (a second tap on the way out does nothing). */
   waiting(): boolean;
+  /**
+   * The waiting choice is dropped, unrun (the dialog was opened again before it left the screen: its exit is
+   * cancelled, and the choice made on the way out no longer stands).
+   */
+  cancel(): void;
 }
 
 /** One dialog's way out, run after its exit (see above). Nothing runs once the component is gone. */
@@ -57,12 +62,10 @@ export function useAfterExit(ceilingMs: number = EXIT_CEILING_MS): AfterExit {
     [ceilingMs, onExited],
   );
   const waiting = useCallback(() => pending.current !== null, []);
-  useEffect(
-    () => () => {
-      stop();
-      pending.current = null;
-    },
-    [],
-  );
-  return { after, onExited, waiting };
+  const cancel = useCallback(() => {
+    stop();
+    pending.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+  return { after, onExited, waiting, cancel };
 }

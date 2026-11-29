@@ -580,6 +580,24 @@ describe('P8. the room messages are checked on read; every command has its check
       gate,
     });
     expect(readVisitedRooms({ rooms: [{ ...row, state: 'gated' }], max: 20 })).toBeNull();
+    // D202: with the room's limits, as its card has them (in GAME_TYPES order); a malformed list is refused,
+    // and a row that is not gated never carries them.
+    const limits = [
+      { gameType: 'fast', min: 1250, max: null },
+      { gameType: 'hard', min: null, max: 1500 },
+    ];
+    expect(
+      readVisitedRooms({ rooms: [{ ...row, state: 'gated', gate, limits: [...limits].reverse() }], max: 20 })
+        ?.rooms[0],
+    ).toEqual({ ...row, state: 'gated', gate, limits });
+    expect(
+      readVisitedRooms({ rooms: [{ ...row, state: 'gated', gate, limits: [] }], max: 20 })?.rooms[0],
+    ).toEqual({ ...row, state: 'gated', gate, limits: [] });
+    for (const bad of [{}, [{ gameType: 'fast', min: null, max: null }], [{ gameType: 'chess', min: 1 }]])
+      expect(
+        readVisitedRooms({ rooms: [{ ...row, state: 'gated', gate, limits: bad }], max: 20 }),
+      ).toBeNull();
+    expect(readVisitedRooms({ rooms: [{ ...row, limits }], max: 20 })?.rooms[0]).not.toHaveProperty('limits');
     expect(readVisitedRooms({ rooms: [{ ...row, state: 'voice' }], max: 20 })?.rooms[0]).toMatchObject({
       state: 'closed',
       members: null,

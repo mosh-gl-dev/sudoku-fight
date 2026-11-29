@@ -792,6 +792,11 @@ export interface VisitedRoom {
   lastVisitAt: number;
   /** `gated` only: the first category that failed (8.5). */
   gate?: RoomGateRefusal;
+  /**
+   * `gated` only: the room's limited categories (gateSummary), as its card in the list shows them, so the
+   * not-eligible sheet a visited row opens names the other ones too (D202). Absent from an older server.
+   */
+  limits?: RoomGateLimit[];
 }
 
 /** GET /v1/rooms/visited: already in the order of compareVisitedRooms. */
@@ -1309,7 +1314,8 @@ export function readRoomBans(v: unknown): RoomBansResponse | null {
 
 /**
  * GET /v1/rooms/visited. A state this app does not know (a later phase's) reads as `closed` with no count, rather
- * than refusing the list. A `gated` row comes with its gate refusal (else the row is refused).
+ * than refusing the list. A `gated` row comes with its gate refusal (else the row is refused), and may come with
+ * the room's limits (D202; a malformed list is refused).
  */
 export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
   if (!isRecord(v) || !Array.isArray(v.rooms) || !isCount(v.max)) return null;
@@ -1321,6 +1327,13 @@ export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
     const state: VisitedRoomState = known ? (r.state as VisitedRoomState) : 'closed';
     const members = state === 'closed' ? null : r.members;
     const gate = state === 'gated' ? readGateRefusal(r.gate) : null;
+    // The room's limits (D202): optional, but a malformed list refuses the answer, as a card's would.
+    const limits =
+      state !== 'gated' || r.limits === undefined
+        ? undefined
+        : Array.isArray(r.limits)
+          ? readRoomGate(gateOfSummary(r.limits))
+          : null;
     if (
       owner === null ||
       !isRoomId(r.roomId) ||
@@ -1328,7 +1341,8 @@ export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
       !isOneOf(ROOM_VIAS, r.via) ||
       !isTime(r.lastVisitAt) ||
       (members !== null && (!isCount(members) || members > r.maxMembers)) ||
-      (state === 'gated' && gate === null)
+      (state === 'gated' && gate === null) ||
+      limits === null
     )
       return null;
     const row: VisitedRoom = {
@@ -1341,6 +1355,7 @@ export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
       lastVisitAt: r.lastVisitAt,
     };
     if (gate !== null) row.gate = gate;
+    if (limits !== undefined) row.limits = gateSummary(limits);
     rooms.push(row);
   }
   return { rooms, max: v.max };

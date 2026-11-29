@@ -238,6 +238,33 @@ describe('M8 a row of "חדרים שהייתי בהם"', () => {
     expect(visitedRowOf(t, row('closed')).label).toMatch(/^החדר של .*Dana.*, סגור$/);
   });
 
+  it('D202: a gated row says what the gate asks, in the card’s words ("דרוש מהיר 1250+"), dimmed, no "כנס"', () => {
+    const gate = { gameType: 'fast' as const, min: 1250, max: null, rating: 1180, more: 0 };
+    const gated = visitedRowOf(t, { ...row('gated'), gate });
+    expect(gated).toMatchObject({
+      stateWord: 'לא עומד בשער',
+      reason: `דרוש מהיר ${iso('1250+')}`,
+      mark: { kind: 'icon', icon: 'lock' },
+      count: iso('2/4'),
+      enterable: false,
+      dim: true,
+    });
+    expect(gated.label).toBe(
+      `החדר של ${'⁨'}Dana${'⁩'}, דרוש מהיר ${iso('1250+')}, ${iso('2')} מתוך ${iso('4')}`,
+    );
+    // More categories failed: "ועוד 1"; a provisional rating: its own words.
+    expect(visitedRowOf(t, { ...row('gated'), gate: { ...gate, more: 1 } }).reason).toBe(
+      `דרוש מהיר ${iso('1250+')} ועוד ${iso('1')}`,
+    );
+    expect(visitedRowOf(t, { ...row('gated'), gate: { ...gate, unsettled: true } }).reason).toBe(
+      'דרוש דירוג קבוע במהיר',
+    );
+    // No reason from the server: the state's word. Every other state: no reason.
+    expect(visitedRowOf(t, row('gated'))).toMatchObject({ reason: null, stateWord: 'לא עומד בשער' });
+    for (const s of ['open', 'playing', 'full', 'closed'] as const)
+      expect(visitedRowOf(t, row(s)).reason).toBeNull();
+  });
+
   it('a tap on a full or a closed row: a Toast, no entry', () => {
     expect(visitedTapToast(t, 'full')).toBe('החדר מלא כרגע.');
     expect(visitedTapToast(t, 'closed')).toBe('החדר הזה לא פתוח כרגע.');

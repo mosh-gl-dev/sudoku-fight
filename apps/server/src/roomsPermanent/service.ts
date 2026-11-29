@@ -872,6 +872,8 @@ export class RoomsService {
           ownerPublicBlocked: r.via === 'list' && ownerBlocks.has(r.ownerId),
           gate: r.via === 'list' && live !== undefined ? this.gateRefusalOf(live, ratings) : null,
         },
+        // D202: the room's limits, as its card has them; visitedRoomsView sends them only on a gated row.
+        ...(r.via === 'list' && live !== undefined ? { limits: gateSummary(live.session.gate) } : {}),
       };
     });
     return {

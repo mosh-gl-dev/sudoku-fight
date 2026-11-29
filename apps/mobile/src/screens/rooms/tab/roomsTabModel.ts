@@ -16,7 +16,13 @@ import type { IconName } from '../../../components/Icon';
 import { ltr } from '../../../components/player/format';
 import { isolateName } from '../../game/hit/hitModel';
 import { failureText, type RoomsT } from '../roomsModel';
-import { gameTypeName, gateRangeText, gateSummaryText, roomLanguageMark } from '../settingsModel';
+import {
+  gameTypeName,
+  gateRangeText,
+  gateSummaryText,
+  refusalReasonOf,
+  roomLanguageMark,
+} from '../settingsModel';
 
 /**
  * The Rooms tab as pure data (rooms spec 10 [R19, R22–R25, R57, R64]; stage 20; board rooms-4-tab.png, refreshed
@@ -54,20 +60,26 @@ export function myRoomLineInput(
 // "חדרים שהייתי בהם" in the tab [R64] (DEC-14)
 
 /**
- * The visited block in the tab: only rooms I can enter now, up to `max`; when none can be entered but rows exist,
- * the one 48 dp line ("⁦4⁩ חדרים שהייתי בהם · סגורים כרגע"); no rows: nothing. "הצג הכל" opens them all.
+ * The visited block in the tab: the rooms that are open now, up to `max`. The ones I can enter first (open,
+ * playing: "כנס"), then, dimmed, the open ones I can't enter now: full, or gated for me, with the requirement
+ * ("דרוש מהיר ⁦1250+⁩", D202; a gated room is not in the public list either, D174, so this row is where it is seen).
+ * When no room is open but rows exist (all of them really closed), the one 48 dp line ("⁦4⁩ חדרים שהייתי בהם ·
+ * סגורים כרגע"); no rows: nothing. A room that is open never counts as closed. "הצג הכל" opens them all.
  */
 export interface TabVisited {
   rows: VisitedRoom[];
-  /** The rooms behind the 48 dp line; null: no line. */
+  /** The closed rooms behind the 48 dp line; null: no line. */
   closedLine: number | null;
   total: number;
 }
 
 export function tabVisitedOf(rooms: readonly VisitedRoom[], max: number): TabVisited {
   const enterable = rooms.filter((r) => isEnterableVisitedState(r.state));
-  if (enterable.length > 0) return { rows: enterable.slice(0, max), closedLine: null, total: rooms.length };
-  return { rows: [], closedLine: rooms.length > 0 ? rooms.length : null, total: rooms.length };
+  const dimmed = rooms.filter((r) => r.state !== 'closed' && !isEnterableVisitedState(r.state));
+  const rows = [...enterable, ...dimmed].slice(0, max);
+  if (rows.length > 0) return { rows, closedLine: null, total: rooms.length };
+  const closed = rooms.filter((r) => r.state === 'closed').length;
+  return { rows: [], closedLine: closed > 0 ? closed : null, total: rooms.length };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -237,13 +249,8 @@ const STATE_MARKS: Readonly<Record<PublicRoomCard['state'], CardModel['mark']>> 
   gated: { kind: 'icon', icon: 'lock' },
 };
 
-/** "דרוש מהיר ⁦1100–1400⁩" (and "ועוד ⁦1⁩" when more categories failed); a provisional rating: its own line. */
-export function refusalReasonOf(t: RoomsT, refusal: RoomGateRefusal): string {
-  const need = refusal.unsettled
-    ? t('tab.card.needSettled', { type: gameTypeName(t, refusal.gameType) })
-    : t('tab.card.need', { type: gameTypeName(t, refusal.gameType), range: gateRangeText(t, refusal) });
-  return refusal.more > 0 ? [need, t('tab.card.more', { n: ltr(String(refusal.more)) })].join(' ') : need;
-}
+/** "דרוש מהיר ⁦1100–1400⁩": settingsModel's, shared with a gated row of "חדרים שהייתי בהם" (D202). */
+export { refusalReasonOf };
 
 export function cardModelOf(t: RoomsT, card: PublicRoomCard): CardModel {
   const name = isolateName(card.owner.name);
