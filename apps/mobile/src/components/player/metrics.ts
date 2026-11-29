@@ -87,6 +87,11 @@ export const AVATAR_SIZES = {
   card: framed(size.avatar.card),
   row: framed({ frame: 52, image: 44, border: 2, padding: 2, frameRadius: 16, imageRadius: 12 }),
   home: framed(size.avatar.home),
+  /**
+   * Home's profile card on a narrow screen (a large display size, ProfileCardFit): 48 inside, the least size whose
+   * idle gimmicks still play (packages/avatars GIMMICK_MIN_SIZE), so Home's avatar stays alive.
+   */
+  homeNarrow: framed({ frame: 56, image: 48, border: 2, padding: 2, frameRadius: 16, imageRadius: 12 }),
   profile: framed({ frame: 96, image: 86, border: 2, padding: 3, frameRadius: 24, imageRadius: 19 }),
 } as const satisfies Record<string, AvatarMetrics>;
 export type AvatarSize = keyof typeof AVATAR_SIZES;
@@ -166,7 +171,13 @@ export const metrics = {
     chipStyle: rubikStyle(12, '700'),
   },
   /** §5.1 rating sizes 22 (lists) and 16 (2P card); 44 and 15 are type tokens. */
-  rating: { listStyle: tekoStyle(22), provisionalChipHeight: 18, provisionalPaddingX: 6 },
+  rating: {
+    listStyle: tekoStyle(22),
+    /** Home's ratings as rows, on a narrow screen (ProfileCardFit): between the 44 columns and a list's 22. */
+    homeRowStyle: tekoStyle(30),
+    provisionalChipHeight: 18,
+    provisionalPaddingX: 6,
+  },
   /** §5.2 league hexagon. */
   league: { hexWidth: 16, hexHeight: 18, gap: 6 },
   /** §6 rank badge. */

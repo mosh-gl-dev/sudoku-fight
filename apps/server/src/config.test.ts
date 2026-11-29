@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { DEFAULT_ROOMS_LIMITS } from './roomsPermanent/rules';
+import { DEFAULT_PUBLIC_ROOMS_RULES, DEFAULT_ROOMS_LIMITS } from './roomsPermanent/rules';
 
 import {
   canonicalSha256,
@@ -83,7 +83,15 @@ describe('loadConfig', () => {
       // "The app is too old": no floor, so nobody is refused unless the admin site sets a minimum [R46].
       appVersion: { floor: { android: null, ios: null } },
       // The permanent rooms (A1): the limits of §8.7, a budget of 400 connections, a random ticket key.
-      rooms: { backSecret: 'random-secret', limits: DEFAULT_ROOMS_LIMITS, maxConnections: 400 },
+      rooms: {
+        backSecret: 'random-secret',
+        limits: DEFAULT_ROOMS_LIMITS,
+        maxConnections: 400,
+        // Phase B (stage 20): the switch off, ROOM_RULES's conditions, Fly's hard_limit.
+        publicDefault: true,
+        publicRules: DEFAULT_PUBLIC_ROOMS_RULES,
+        hardLimit: 1000,
+      },
     });
     expect(DEFAULT_PGLITE_DIR).toBe(path.resolve(__dirname, '..', '.data', 'pglite'));
     // The dev password comes with a loud warning.
@@ -953,5 +961,65 @@ describe('the permanent rooms (A1; rooms spec 8.7, 15, 16.7)', () => {
     expect(load({}).config.rooms?.backSecret).toBe('random-secret');
     expect(issuesOf({ ROOMS_BACK_SECRET: 'short' }).join('\n')).toMatch(/ROOMS_BACK_SECRET/);
     expect(issuesOf({ ROOMS_MAX_CONNECTIONS: '1' }).join('\n')).toMatch(/ROOMS_MAX_CONNECTIONS/);
+  });
+});
+
+describe('the public rooms (phase B, stage 20; rooms spec 4, 8.7, 10.6, 16.7) [S60][S61]', () => {
+  const PROD = {
+    NODE_ENV: 'production',
+    DATABASE_URL: 'postgres://h/db',
+    FIREBASE_PROJECT_ID: 'sudoku-fight',
+    ADMIN_PASSWORD: 'a-long-production-password',
+    ADMIN_SESSION_SECRET: 's'.repeat(40),
+  };
+
+  it('ROOMS_PUBLIC_DEFAULT (D201): on unless off (off, false, 0); anything else refuses the start', () => {
+    expect(load({}).config.rooms?.publicDefault).toBe(true);
+    for (const on of ['on', 'ON', ' true ', '1', ''])
+      expect(load({ ROOMS_PUBLIC_DEFAULT: on }).config.rooms?.publicDefault).toBe(true);
+    for (const off of ['off', 'OFF', 'false', '0'])
+      expect(load({ ROOMS_PUBLIC_DEFAULT: off }).config.rooms?.publicDefault).toBe(false);
+    expect(issuesOf({ ROOMS_PUBLIC_DEFAULT: 'maybe' }).join('\n')).toMatch(/ROOMS_PUBLIC_DEFAULT/);
+  });
+
+  it('ROOMS_PUBLIC_RULES lowers the conditions for a local load test, and is refused in production', () => {
+    expect(load({}).config.rooms?.publicRules).toEqual(DEFAULT_PUBLIC_ROOMS_RULES);
+    const rules = '{"publicLevel":1,"listJoinLevel":1,"listJoinAccountAgeMs":0}';
+    expect(load({ ROOMS_PUBLIC_RULES: rules }).config.rooms?.publicRules).toEqual({
+      ...DEFAULT_PUBLIC_ROOMS_RULES,
+      publicLevel: 1,
+      listJoinLevel: 1,
+      listJoinAccountAgeMs: 0,
+    });
+    expect(issuesOf({ ...PROD, ROOMS_PUBLIC_RULES: rules }).join('\n')).toMatch(
+      /ROOMS_PUBLIC_RULES: a load test setting, never in production/,
+    );
+    // Only lower, only the three, only whole numbers.
+    for (const bad of [
+      '{"publicLevel":4}',
+      '{"publicLevel":0}',
+      '{"listJoinAccountAgeMs":-1}',
+      '{"publicNeedsVerifiedEmail":false}',
+      '{"listJoinLevel":1.5}',
+      '[1]',
+      'level one',
+    ])
+      expect([bad, issuesOf({ ROOMS_PUBLIC_RULES: bad }).join('\n')]).toEqual([
+        bad,
+        expect.stringMatching(/^ROOMS_PUBLIC_RULES: /),
+      ]);
+  });
+
+  it('ROOMS_LIST_JOINS_PER_HOUR (12) and CONNECTIONS_HARD_LIMIT (1000); ROOMS_MAX_CONNECTIONS stays the budget', () => {
+    const { config } = load({
+      ROOMS_LIST_JOINS_PER_HOUR: '40',
+      CONNECTIONS_HARD_LIMIT: '2000',
+      ROOMS_MAX_CONNECTIONS: '800',
+    });
+    expect(config.rooms?.limits.listJoins).toEqual({ ...DEFAULT_ROOMS_LIMITS.listJoins, limit: 40 });
+    expect(config.rooms?.hardLimit).toBe(2000);
+    expect(config.rooms?.maxConnections).toBe(800);
+    expect(load({}).config.rooms?.limits.listJoins).toEqual({ limit: 12, windowMs: 3_600_000 });
+    expect(issuesOf({ CONNECTIONS_HARD_LIMIT: '0' }).join('\n')).toMatch(/CONNECTIONS_HARD_LIMIT/);
   });
 });

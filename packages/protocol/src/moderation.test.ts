@@ -95,6 +95,11 @@ describe('the moderation contract', () => {
       // The rooms' admin actions (A2).
       'roomClose',
       'roomPrivate',
+      // The public rooms (B, stage 20): the switch and the public-rooms blocks.
+      'roomsPublicSwitch',
+      'publicRoomsBlock',
+      'sanctionLift',
+      'sanctionExtend',
     ]);
     expect(ADMIN_ACTION_ERRORS).toEqual([
       'notOpen',

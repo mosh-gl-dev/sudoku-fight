@@ -253,7 +253,11 @@ export const puzzleHistory = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.puzzleId, t.playedAt] })],
 );
 
-/** No repeat opponents (original §7). */
+/**
+ * No repeat opponents (original §7). A room's game writes a pair only when neither came into the session from
+ * the public list (rooms spec 9.4) [R47], and then also `room_played_at`: the last game the two played together
+ * in a room, both invited, which the public list's "שיחקתם יחד" reads (10.4). A ranked game never touches it.
+ */
 export const opponentHistory = pgTable(
   'opponent_history',
   {
@@ -265,6 +269,8 @@ export const opponentHistory = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     gameType: text('game_type').notNull(),
     playedAt: timestamptz('played_at').notNull().defaultNow(),
+    /** (rooms B, 0015) The last room game of the pair, both invited; null: none. */
+    roomPlayedAt: timestamptz('room_played_at'),
   },
   (t) => [primaryKey({ columns: [t.userId, t.opponentId, t.gameType] })],
 );
@@ -430,6 +436,77 @@ export const roomSessions = pgTable(
   },
   (t) => [index('room_sessions_room_opened_idx').on(t.roomId, t.openedAt.desc())],
 );
+
+/** user_sanctions.kind (rooms spec 13.3): voice (C1) and "חסימת חדרים ציבוריים" (B). */
+export const SANCTION_KINDS = ['voice', 'publicRooms'] as const;
+export type SanctionKind = (typeof SANCTION_KINDS)[number];
+
+/**
+ * Sanctions lighter than a suspension (rooms spec 13.3, 16.5; migration 0015) [R35, R52]: a public-rooms block
+ * (phase B: no opening to the public, no entry from the list), and voice (C1). An admin's (`by` their address,
+ * `reason` a note) or the server's (`auto`: 3 owners in 7 days, [R52]). `until` null: until lifted; `lifted_at`
+ * set when an admin lifts it (the row stays, for the history). In force: not lifted and `until` in the future.
+ * The partial index serves "the active one of a kind" (every list page reads the owners' blocks).
+ */
+export const userSanctions = pgTable(
+  'user_sanctions',
+  {
+    id: text('id').primaryKey().$defaultFn(newId),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: SANCTION_KINDS }).notNull(),
+    /** Voice (C1): 'listenOnly' | 'none'; null otherwise. */
+    level: text('level'),
+    until: timestamptz('until'),
+    auto: boolean('auto').notNull().default(false),
+    by: text('by'),
+    reason: text('reason'),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    liftedAt: timestamptz('lifted_at'),
+  },
+  (t) => [
+    index('user_sanctions_open_idx')
+      .on(t.userId, t.kind)
+      .where(sql`${t.liftedAt} is null`),
+    check('user_sanctions_kind_check', sql`${t.kind} in (${inList(SANCTION_KINDS)})`),
+  ],
+);
+
+/**
+ * [R52] (rooms spec 13.3; migration 0015): an owner took out (kick or ban) a guest who had come into the session
+ * from the public list. One row per guest and owner, the latest; rows older than ROOM_RULES.autoPublicBlock
+ * .windowMs count for nothing and are deleted when the guest's next one is written. Lifting that kick or ban
+ * deletes the owner's row (a mistake does not count). The server's automatic public-rooms block reads them.
+ */
+export const roomListStrikes = pgTable(
+  'room_list_strikes',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    at: timestamptz('at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.ownerId] }), index('room_list_strikes_owner_idx').on(t.ownerId)],
+);
+
+/**
+ * The server's own counts every few minutes (rooms spec 18.2; migration 0015): connected sockets, people in rooms,
+ * public rooms, private sessions with 2+ members, and the ranked queue. The R49 yardstick (10.6) and the other
+ * rows of 18.2 are computed from them on the admin site. No names, no ids. Rows older than 60 days are deleted
+ * as new ones are written.
+ */
+export const serverSamples = pgTable('server_samples', {
+  at: timestamptz('at').primaryKey(),
+  connections: integer('connections').notNull(),
+  roomMembers: integer('room_members').notNull(),
+  publicRooms: integer('public_rooms').notNull(),
+  privateSessions2plus: integer('private_sessions_2plus').notNull(),
+  queue: integer('queue').notNull(),
+});
 
 // ---------------------------------------------------------------------------------------------------------
 // Games on the server (ranked; stage 7 on; friends rooms, 1.0.4)

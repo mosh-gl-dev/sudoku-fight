@@ -567,6 +567,35 @@ describe('T10 long words: the card, the header and the code shrink before they a
     expect(fontSize()).toBeCloseTo(base * 0.75);
   });
 
+  it('29.11.2026, Russian at display size 600: past the floor the name alone shows, whole, and is read as the title', async () => {
+    env = await setUp('he');
+    await i18n.changeLanguage('ru');
+    await show({ view: guestView() });
+    const title = () => screen.getByTestId('room-title');
+    const fontSize = () => (styleOf(title()) as TextStyle).fontSize;
+    const base = fontSize()!;
+    const lay = async (id: string, width: number) =>
+      act(async () => {
+        fireEvent(screen.getByTestId(id, hidden), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } },
+        });
+      });
+    // Both unseen copies: the whole title and the name alone.
+    expect(screen.getByTestId('room-title-name-measure', hidden)).toHaveTextContent('⁨Dana⁩');
+    await lay('room-title-measure', 400);
+    await lay('room-title-name-measure', 60);
+    // 400 × 0.65 = 260 > 150: "Комната игрока" goes, the name stays at its full size.
+    await lay('room-titles', 150);
+    expect(title()).toHaveTextContent('⁨Dana⁩', { exact: true });
+    expect(fontSize()).toBe(base);
+    expect(title().props.accessibilityLabel).toBe('Комната игрока ⁨Dana⁩');
+    expect(title().props).toMatchObject({ numberOfLines: 1, ellipsizeMode: 'middle' });
+    // Room for the whole title at its floor: it comes back.
+    await lay('room-titles', 300);
+    expect(title()).toHaveTextContent('Комната игрока ⁨Dana⁩');
+    expect(fontSize()).toBeCloseTo(base * 0.75);
+  });
+
   it('the code on the sign shrinks rather than reach copy (a very large display size)', async () => {
     env = await setUp('he');
     await show();

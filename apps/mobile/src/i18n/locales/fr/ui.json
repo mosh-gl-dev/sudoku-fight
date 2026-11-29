@@ -9,6 +9,13 @@
       "leaderboard": "Classements",
       "history": "Historique",
       "achievements": "Succès"
+    },
+    "tabs5": {
+      "home": "Accueil",
+      "rooms": "Salons",
+      "leaderboard": "Classements",
+      "history": "Historique",
+      "achievements": "Succès"
     }
   },
   "row": {

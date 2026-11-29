@@ -128,10 +128,25 @@ export const EVENT_DETAILS_NL: Record<TelemetryEventName, [string, string]> = {
     'Hoeveel kamers erop staan en hoeveel je er nu in kunt',
   ],
   rooms_visited_remove: ['Een kamer wordt verwijderd uit ‘Kamers waar ik was’', '—'],
-  room_settings: ['De eigenaar wijzigt de instellingen van de kamer', 'De gekozen kamerstijl (of geen)'],
+  room_settings: [
+    'De eigenaar wijzigt de instellingen van de kamer',
+    'De gekozen kamerstijl (of geen), of de kamer privé of openbaar is, en voor hoeveel speltypes er een ratinggrens is (niet de getallen)',
+  ],
   room_code_rotate: [
     'De eigenaar wijzigt de code van de kamer',
     'Hoeveel wijzigingen er in de 30 dagen over zijn (niet de code)',
+  ],
+  rooms_list: [
+    'De lijst met openbare kamers wordt getoond',
+    'Hoeveel kamers er worden getoond, en in hoeveel daarvan je kunt komen',
+  ],
+  rooms_search: [
+    'In de lijst met kamers wordt gezocht op de naam van de eigenaar',
+    'Hoeveel kamers er zijn gevonden (niet waarop je zocht)',
+  ],
+  rooms_join_refused: [
+    'Meedoen in een kamer uit de lijst is geweigerd',
+    'De reden (bijvoorbeeld de ratinggrens of een te laag level)',
   ],
 };
 
@@ -191,7 +206,7 @@ export const PRIVACY_NL: LegalDoc = {
         {
           list: [
             '**Ranked spellen** (bewaard op de server): het bord, elke zet met de timing ervan, de verstoringen en reacties die je hebt gestuurd, je score, fouten, plaats, rating ervoor en erna, en hoe het spel eindigde. Daaruit bestaan je geschiedenis, herhalingen en statistieken.',
-            '**Spellen met vrienden** (in een kamer met een code; bewaard op de server zoals een ranked spel, maar zonder rating): dezelfde gegevens, behalve de rating. Ze verschijnen in je geschiedenis en herhalingen, en de spelers met wie je hebt gespeeld, verschijnen onder “Je recente tegenstanders”. De code en de instellingen van je kamer, de spelers die je uit je kamer hebt gezet of erin hebt geblokkeerd (tot je dat opheft) en je lijst “Kamers waar ik was” (tot 20 kamers, elk met wanneer en hoe je er het laatst binnenkwam; je kunt er een kamer uit verwijderen) worden op de server bewaard tot je je account verwijdert, en wie er op dit moment in een kamer is, wordt alleen in het geheugen van de server bewaard.',
+            '**Spellen met vrienden** (in een kamer met een code; bewaard op de server zoals een ranked spel, maar zonder rating): dezelfde gegevens, behalve de rating. Ze verschijnen in je geschiedenis en herhalingen, en de spelers met wie je hebt gespeeld, verschijnen onder “Je recente tegenstanders”. De code en de instellingen van je kamer, de spelers die je uit je kamer hebt gezet of erin hebt geblokkeerd (tot je dat opheft) en je lijst “Kamers waar ik was” (tot 20 kamers, elk met wanneer en hoe je er het laatst binnenkwam; je kunt er een kamer uit verwijderen) worden op de server bewaard tot je je account verwijdert, en wie er op dit moment in een kamer is, wordt alleen in het geheugen van de server bewaard. Als je je kamer openbaar maakt, worden je naam, avatar, land, divisie en rating, en hoeveel spelers er in de kamer zijn, getoond in de lijst met openbare kamers zolang je in de kamer bent. Een blokkade voor openbare kamers (door het team, of automatisch nadat je herhaaldelijk uit kamers bent gezet) wordt op de server bewaard tot die afloopt of tot je je account verwijdert.',
             '**Ratings, XP, niveau en prestaties.**',
             '**Welke puzzels je hebt gespeeld, en tegen wie:** zodat je niet steeds dezelfde puzzel of tegenstander krijgt.',
             '**Je tempo:** aan het einde van elk ranked spel berekenen we uit je zetten je gemiddelde tijd per zet (rekening houdend met hoe moeilijk elk vakje was), en bewaren we die bij het spel, met het aantal zetten waarop die is gemeten. Op basis daarvan, van je foutpercentage en van je resultaten tegen computergestuurde tegenstanders stellen we het tempo in van een computergestuurde tegenstander als er geen spelers beschikbaar zijn (zie de [Gebruiksvoorwaarden](terms)). Je tempo wordt niet aan andere spelers getoond.',

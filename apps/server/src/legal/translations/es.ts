@@ -123,10 +123,25 @@ export const EVENT_DETAILS_ES: Record<TelemetryEventName, [string, string]> = {
     'Cuántas salas hay en ella y en cuántas puedes entrar ahora',
   ],
   rooms_visited_remove: ['Se quita una sala de «Salas en las que estuve»', '—'],
-  room_settings: ['El dueño cambia los ajustes de la sala', 'El estilo de sala elegido (o ninguno)'],
+  room_settings: [
+    'El dueño cambia los ajustes de la sala',
+    'El estilo de sala elegido (o ninguno), si la sala es privada o pública y en cuántos tipos de partida hay un límite de puntuación (no los números)',
+  ],
   room_code_rotate: [
     'El dueño cambia el código de la sala',
     'Cuántos cambios quedan en los 30 días (no el código)',
+  ],
+  rooms_list: [
+    'Se muestra la lista de salas públicas',
+    'Cuántas salas se muestran y en cuántas de ellas puedes entrar',
+  ],
+  rooms_search: [
+    'Se busca en la lista de salas por el nombre del dueño',
+    'Cuántas salas se encontraron (no lo que buscaste)',
+  ],
+  rooms_join_refused: [
+    'Se rechazó unirse a una sala de la lista',
+    'El motivo (por ejemplo, el límite de puntuación o un nivel demasiado bajo)',
   ],
 };
 
@@ -186,7 +201,7 @@ export const PRIVACY_ES: LegalDoc = {
         {
           list: [
             '**Partidas clasificatorias** (se conservan en el servidor): el tablero, cada jugada con su tiempo, las interferencias y las reacciones que enviaste, tus puntos, tus errores, tu posición, tu puntuación antes y después, y cómo terminó la partida. Con ellos se forman tu historial, tus repeticiones y tus estadísticas.',
-            '**Partidas con amigos** (en una sala con código; se conservan en el servidor como una partida clasificatoria, pero sin puntuación): los mismos datos, salvo la puntuación. Aparecen en tu historial y en tus repeticiones, y los jugadores con los que jugaste aparecen en “rivales recientes”. El código y la configuración de tu sala, los jugadores que sacaste de tu sala o bloqueaste en ella (hasta que lo anules) y tu lista “Salas en las que estuve” (hasta 20 salas, cada una con cuándo y cómo entraste por última vez; puedes quitar una sala de ella) se conservan en el servidor hasta que eliminas tu cuenta, y quién está en una sala en este momento se conserva solo en la memoria del servidor.',
+            '**Partidas con amigos** (en una sala con código; se conservan en el servidor como una partida clasificatoria, pero sin puntuación): los mismos datos, salvo la puntuación. Aparecen en tu historial y en tus repeticiones, y los jugadores con los que jugaste aparecen en “rivales recientes”. El código y la configuración de tu sala, los jugadores que sacaste de tu sala o bloqueaste en ella (hasta que lo anules) y tu lista “Salas en las que estuve” (hasta 20 salas, cada una con cuándo y cómo entraste por última vez; puedes quitar una sala de ella) se conservan en el servidor hasta que eliminas tu cuenta, y quién está en una sala en este momento se conserva solo en la memoria del servidor. Si abres tu sala al público, tu nombre, tu avatar, tu país, tu liga y tu puntuación, y cuántos jugadores hay en la sala, se muestran en la lista de salas públicas mientras estés en ella. Un bloqueo de las salas públicas (del equipo, o automático tras expulsiones repetidas) se conserva en el servidor hasta que termina o hasta que eliminas tu cuenta.',
             '**Puntuaciones, XP, nivel y logros.**',
             '**Qué tableros jugaste y contra quién:** para que no te toque el mismo tablero o el mismo rival una y otra vez.',
             '**Tu ritmo:** al final de cada partida clasificatoria calculamos, a partir de tus jugadas, tu tiempo promedio por jugada (teniendo en cuenta la dificultad de cada casilla), y lo conservamos con la partida, junto con el número de jugadas con que se midió. A partir de él, de tu tasa de errores y de tus resultados contra rivales controlados por computadora, fijamos el ritmo de un rival controlado por computadora cuando no hay jugadores disponibles (consulta los [Términos de uso](terms)). Tu ritmo no se muestra a otros jugadores.',

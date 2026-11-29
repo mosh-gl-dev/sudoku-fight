@@ -175,7 +175,11 @@ function ReplayBody({
   const day = dayOf(replay.startedAt, now());
   const subtitle = t('subtitle', {
     // A friends room's game is logged as a ranked one: named as the history card names it (protocol friends).
-    mode: meta.friends ? t('friends:mode') : t(`mode.${replay.mode}`),
+    mode: meta.publicRoom
+      ? t('friends:modePublic')
+      : meta.friends
+        ? t('friends:mode')
+        : t(`mode.${replay.mode}`),
     type: tg(`type.${replay.gameType}`),
     date: day ? th(`card.${day}`) : shortDate(replay.startedAt, lang),
   });

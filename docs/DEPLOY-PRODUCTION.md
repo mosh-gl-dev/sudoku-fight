@@ -155,6 +155,12 @@ fly secrets list -a sudoku-fight-prod
 - **מכונה אחת:** טבלת החדרים בזיכרון של השרת. אם יעברו לכמה מכונות, היא תעבור ל־Redis או ל־Postgres, ו־Colyseus ל־RedisDriver. עד אז `fly.production.toml` נשאר עם מכונה אחת.
 - **פריסה סוגרת את החדרים הפתוחים,** כמו שהיא מסיימת משחקים. מי שבחדר רואה "החדר נסגר.".
 
+### 4א2. החדרים הציבוריים (שלב 20): כבויים ב־production
+- **המתג `rooms.public` דולק גם ב־production** (01-SPEC D201; משה, 29.11.2026: "הכל דלוק. למה מתג סגור"). ב־`fly.production.toml` אין `ROOMS_PUBLIC_DEFAULT`, וברירת המחדל היא `on`; ב־staging הוא `"on"` במפורש. כדי לכבות: המתג "חדרים ציבוריים" באתר הניהול (מיד, בלי deploy). `apps/server/test/deploy.test.ts` בודק ששני הקבצים לא מכבים אותו.
+- **כשמשה אומר להדליק:** קודם בודקים את הסף בדף "חדרים" באתר הניהול ("מדדי החדרים"), ואז המתג "חדרים ציבוריים: המתג" באתר הניהול של production. **בלי הפעלה מחדש,** והאפליקציות רואות אותו בבדיקה הבאה של `/health`. לכיבוי מהיר: אותו מתג; כל חדר ציבורי הופך לפרטי מיד, ומי שבפנים נשאר.
+- **הזיכרון ותקציב החיבורים** (אפיון החדרים 16.7): ב־production נשארים 512MB, ‏`soft_limit` 800, ‏`hard_limit` 1000, ו־`ROOMS_MAX_CONNECTIONS` לא מוגדר (400). **לפני שמדליקים:** בדיקת עומס מול Postgres אמיתי (`npm run load-server` ו־`npm run load-rooms` ב־`apps/server`, מול שרת בדיקה, אף פעם לא מול production), ואז `fly scale memory 1024 -a sudoku-fight-prod`, `soft_limit`/`hard_limit` ו־`CONNECTIONS_HARD_LIMIT` יחד (1600/2000/"2000", כמו ב־staging), ו־`ROOMS_MAX_CONNECTIONS = "800"`. השרת מסרב לעלות עם `ROOMS_PUBLIC_RULES` כש־`NODE_ENV=production`: זו הגדרה של בדיקת העומס בלבד.
+- **migration ‏0015** (רק תוספות) רץ לבד בפריסה; שרת של שלב 18 רץ עליו.
+
 ### 4ב. הבוט הסמוי: כבוי
 - `STEALTH_BOT_ENABLED` לא מוגדר (או `false`) בייצור וב־staging. **כך הוא נשאר עד שמשה אומר אחרת** (D90): קודם staging בלבד, ורק אחרי בדיקה שם, ייצור.
 - כשמדליקים: `STEALTH_BOT_ENABLED = "true"` ב־`[env]`, ואחר כך המתג "בוט סמוי" באתר הניהול מדליק ומכבה **בלי הפעלה מחדש**. שינוי של משתנה סביבה מפעיל מחדש את השרת, ומסיים כל משחק מדורג שרץ, ולכן לכיבוי מהיר משתמשים במתג. שאר ההגדרות (`STEALTH_BOT_QUEUES`, ‏`STEALTH_BOT_AFTER_MS`, ‏`STEALTH_BOT_HIDE_NOBODY`, ‏`STEALTH_PERSONA_POOL_MAX`) בברירת המחדל שלהן (`apps/server/.env.example`).

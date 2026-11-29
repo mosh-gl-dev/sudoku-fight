@@ -15,6 +15,7 @@ import { Text } from '../../components/ui/Text';
 import { ROOMS_UI, type RoomsUiSettings } from '../../config/rooms';
 import { color, radius, size, space, text, tokens } from '../../theme';
 import { type VisitedRowModel, visitedRowOf, visitedRowsThatFit } from './roomsModel';
+import { tabVisitedOf } from './tab/roomsTabModel';
 
 /** What the block has to show: the list being read, a list that could not be read, or the rooms. */
 export type VisitedState =
@@ -32,9 +33,19 @@ export interface VisitedRoomsProps {
   maxRows?: number;
   /** An entry is under way: no row can be tapped. */
   disabled?: boolean;
+  /**
+   * 'join' (the code screen, A1): as many rows as fit, in the server's order. 'tab' (the Rooms tab, stage 20
+   * [R64]): only the rooms I can enter now, up to visitedMaxRows; none of them but rows there: one line of
+   * visitedClosedLineHeight ("⁦4⁩ חדרים שהייתי בהם · סגורים כרגע · הצג הכל"). "הצג הכל" opens them all.
+   */
+  mode?: 'join' | 'tab';
   settings?: Pick<
     RoomsUiSettings,
-    'visitedMaxRows' | 'visitedRowHeight' | 'visitedTitleHeight' | 'visitedSwipeReveal'
+    | 'visitedMaxRows'
+    | 'visitedRowHeight'
+    | 'visitedTitleHeight'
+    | 'visitedSwipeReveal'
+    | 'visitedClosedLineHeight'
   >;
   testID?: string;
 }
@@ -54,6 +65,7 @@ export function VisitedRooms({
   onRetry,
   maxRows,
   disabled = false,
+  mode = 'join',
   settings = ROOMS_UI,
   testID = 'visited',
 }: VisitedRoomsProps) {
@@ -64,8 +76,9 @@ export function VisitedRooms({
   const rooms = state.kind === 'rooms' ? state.rooms : [];
   if (state.kind === 'rooms' && rooms.length === 0) return null;
 
+  const tab = mode === 'tab' ? tabVisitedOf(rooms, settings.visitedMaxRows) : null;
   const limit = Math.min(maxRows ?? settings.visitedMaxRows, fit);
-  const shown = rooms.slice(0, limit);
+  const shown = tab ? tab.rows : rooms.slice(0, limit);
   const more = rooms.length > shown.length;
 
   const row = (room: VisitedRoom, inSheet: boolean) => (
@@ -85,10 +98,74 @@ export function VisitedRooms({
     />
   );
 
+  const sheets = (
+    <>
+      <Sheet
+        visible={all}
+        onClose={() => setAll(false)}
+        title={t('visited.title')}
+        testID={`${testID}-sheet`}
+      >
+        <ScrollView style={styles.sheetList}>
+          <View style={styles.rows}>{rooms.map((room) => row(room, true))}</View>
+        </ScrollView>
+        <Text style={styles.footer}>{t('visited.sheetFooter', { count: ROOM_RULES.maxVisited })}</Text>
+      </Sheet>
+
+      <Sheet
+        visible={menu !== null}
+        onClose={() => setMenu(null)}
+        title={menu ? visitedRowOf(t, menu).title : ''}
+        subtitle={menu ? visitedRowOf(t, menu).stateWord : undefined}
+        testID={`${testID}-menu`}
+      >
+        <RowButton
+          icon="trash"
+          title={t('visited.remove')}
+          subtitle={t('visited.removeHint')}
+          onPress={() => {
+            const room = menu;
+            setMenu(null);
+            if (room) onRemove(room);
+          }}
+          testID={`${testID}-menu-remove`}
+        />
+      </Sheet>
+    </>
+  );
+
+  // The tab, with rows but none open: one line, so closed rooms never push the list down (8.8 [R64]).
+  if (tab && tab.closedLine !== null && state.kind === 'rooms') {
+    const line = t('visited.closedLine', { count: tab.closedLine });
+    return (
+      <View testID={testID}>
+        <Pressable
+          onPress={() => setAll(true)}
+          accessibilityRole="button"
+          accessibilityLabel={[line, t('visited.showAllShort')].join(t('player:listSep'))}
+          style={({ pressed }) => [
+            styles.closedLine,
+            { minHeight: settings.visitedClosedLineHeight },
+            pressed && styles.rowPressed,
+          ]}
+          testID={`${testID}-closed-line`}
+        >
+          <Icon name="doorClosed" size={size.icon.inline} color={color.textMuted} />
+          <Text style={styles.closedLineText} numberOfLines={1}>
+            {line}
+          </Text>
+          <Text style={styles.showAllText}>{t('visited.showAllShort')}</Text>
+        </Pressable>
+        {sheets}
+      </View>
+    );
+  }
+
   return (
     <View
-      style={styles.block}
+      style={tab ? null : styles.block}
       onLayout={(e) =>
+        tab ||
         setFit(
           visitedRowsThatFit(e.nativeEvent.layout.height, {
             title: settings.visitedTitleHeight,
@@ -140,38 +217,7 @@ export function VisitedRooms({
       ) : (
         <View style={styles.rows}>{shown.map((room) => row(room, false))}</View>
       )}
-
-      <Sheet
-        visible={all}
-        onClose={() => setAll(false)}
-        title={t('visited.title')}
-        testID={`${testID}-sheet`}
-      >
-        <ScrollView style={styles.sheetList}>
-          <View style={styles.rows}>{rooms.map((room) => row(room, true))}</View>
-        </ScrollView>
-        <Text style={styles.footer}>{t('visited.sheetFooter', { count: ROOM_RULES.maxVisited })}</Text>
-      </Sheet>
-
-      <Sheet
-        visible={menu !== null}
-        onClose={() => setMenu(null)}
-        title={menu ? visitedRowOf(t, menu).title : ''}
-        subtitle={menu ? visitedRowOf(t, menu).stateWord : undefined}
-        testID={`${testID}-menu`}
-      >
-        <RowButton
-          icon="trash"
-          title={t('visited.remove')}
-          subtitle={t('visited.removeHint')}
-          onPress={() => {
-            const room = menu;
-            setMenu(null);
-            if (room) onRemove(room);
-          }}
-          testID={`${testID}-menu-remove`}
-        />
-      </Sheet>
+      {sheets}
     </View>
   );
 }
@@ -343,5 +389,7 @@ const styles = StyleSheet.create({
   },
   swipeRemoveText: { ...text('caption'), color: color.danger },
   sheetList: { flexGrow: 0 },
+  closedLine: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
+  closedLineText: { ...text('body'), color: color.textMuted, flex: 1 },
   footer: { ...text('caption'), color: color.textMuted, textAlign: 'center', marginTop: space[4] },
 });

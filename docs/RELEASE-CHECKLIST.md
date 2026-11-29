@@ -125,6 +125,7 @@
 | ☐ | 7 | ‏`fly.production.toml`: ‏`STORE_URL_ANDROID` (הקישור ל־Play) מוגדר; מינימום (`MIN_APP_VERSION_*`) רק כשמשה מחליט | Claude ומשה, באישור | `DEPLOY-PRODUCTION.md` |
 | ☐ | 8 | **חזרה לאחור:** 0013 מוסיף טבלאות ושתי עמודות ריקות, ולכן שרת קודם רץ עליו. אבל שרת קודם מחזיר את החדר של 1.0.4, והאפליקציה 1.2.0 מולו מציגה "האפשרות הזו עוד לא זמינה." |
 | ☐ | 9 | **שלב 18 (א2), השרת קודם:** ה־migration ‏0014 (`room_codes_retired.room_id`, ‏`rooms.code_set_at`, ו־CHECK על `rooms.tagline`) רץ לבד; שרת של שלב 17 רץ עליו (רק תוספות). בודקים: "החלף קוד" ו"סגנון החדר" בהגדרות, ו"סגור את החדר" באתר הניהול. אחר כך APK, בלי שינוי native | Claude, באישור | [`ROOMS-DEVICE-CHECKS.md`](ROOMS-DEVICE-CHECKS.md), שלב 18 | | `DEPLOY-PRODUCTION.md` סעיף 9 |
+| ☐ | 10 | **שלב 20 (ב, חדרים ציבוריים), השרת קודם, ל־Staging בלבד:** ה־migration ‏0015 (`opponent_history.room_played_at`, ‏`user_sanctions`, ‏`room_list_strikes`, ‏`server_samples`) רץ לבד; רק תוספות. `fly.toml` של staging: 1GB, ‏`soft_limit` 1600, ‏`hard_limit` 2000, ‏`ROOMS_MAX_CONNECTIONS` 800 ו־`ROOMS_PUBLIC_DEFAULT = "on"`. בודקים: `/health` מחזיר `"features":{"roomsPublic":true}`, והמתג "חדרים ציבוריים" באתר הניהול. אחר כך APK, בלי שינוי native. **production לא משתנה:** ~~המתג כבוי שם~~ המתג דולק גם שם כברירת מחדל, D201 (בלי `ROOMS_PUBLIC_DEFAULT`), 512MB ו־400 חיבורים לחדרים, עד שמשה אומר | Claude, באישור | [`ROOMS-DEVICE-CHECKS.md`](ROOMS-DEVICE-CHECKS.md), שלב 20 (T15–T22) |
 
 ## שלב א: החלטות פתוחות (משה). מתחילים עכשיו
 
@@ -329,6 +330,7 @@ eas init
 - ☐ דירוג גיל (Apple) ו־IARC (Google) מולאו (שלב ז).
 - ☐ אין בריפו סודות, keystore, קובצי Firebase או פרטי חשבון דמו (`git status`, ו־`apps/server/test/deploy.test.ts` לשרת).
 - ☐ `npm run verify` עובר (lint, ‏typecheck, ‏i18n ובדיקות).
+- ☐ **החדרים הציבוריים דולקים ב־production** (01-SPEC D201; משה, 29.11.2026: "הכל דלוק. למה מתג סגור"): `fly.production.toml` בלי `ROOMS_PUBLIC_DEFAULT` (ברירת המחדל `on`), ו־`/health` של production מחזיר `"roomsPublic":true`. מכבים, אם צריך, מהמתג "חדרים ציבוריים" באתר הניהול.
 - ☐ `npm run i18n:release` עובר: אין מפתח, צורת ריבוי או מציין מקום חסרים באף שפה (D120, מ־1.1.0).
 - ☐ מ־1.1.0: השרת כבר עם הטקסטים של כל השפות בגרסה (דף ההזמנה והדפים המשפטיים), ושורת "בעברית ובאנגלית" בתיאורים תואמת למספר השפות שיוצאות (D115ב).
 

@@ -102,8 +102,13 @@ export interface GameStartRecord {
 export interface GameRoomLink {
   /** rooms.id. */
   roomId: string;
-  /** The room's session was public when the game started (A1: always false). */
+  /** The room's session was public when the game started (phase B; the switch on and the room public). */
   roomPublic: boolean;
+  /**
+   * Phase B [R47]: the players who came into the session from the public list. opponent_history gets no pair with
+   * any of them; the other pairs (both invited, the owner counts as one) also get room_played_at.
+   */
+  listPlayers?: readonly string[];
 }
 
 /** The rating key a start record really moves: none for a friends game. */
@@ -181,10 +186,21 @@ async function writeStart(db: Db, start: GameStartRecord): Promise<Set<string>> 
       .values(people.map((userId) => ({ userId, puzzleId: config.puzzle.id, playedAt: at })))
       .onConflictDoNothing();
   }
-  const pairs = accounts.flatMap((userId) =>
-    accounts
+  // A room's game (rooms spec 9.4) [R47]: no pair with a player who came from the public list; the others are
+  // "invited", and also get room_played_at (the list's "שיחקתם יחד"). A ranked game never touches it.
+  const room = start.room;
+  const fromList = new Set(room?.listPlayers ?? []);
+  const invited = accounts.filter((userId) => !fromList.has(userId));
+  const pairs = invited.flatMap((userId) =>
+    invited
       .filter((other) => other !== userId)
-      .map((opponentId) => ({ userId, opponentId, gameType: config.gameType, playedAt: at })),
+      .map((opponentId) => ({
+        userId,
+        opponentId,
+        gameType: config.gameType,
+        playedAt: at,
+        ...(room === undefined ? null : { roomPlayedAt: at }),
+      })),
   );
   if (pairs.length === 0) return personaIds;
   await db
@@ -192,7 +208,12 @@ async function writeStart(db: Db, start: GameStartRecord): Promise<Set<string>> 
     .values(pairs)
     .onConflictDoUpdate({
       target: [opponentHistory.userId, opponentHistory.opponentId, opponentHistory.gameType],
-      set: { playedAt: sql`greatest(${opponentHistory.playedAt}, excluded.played_at)` },
+      set: {
+        playedAt: sql`greatest(${opponentHistory.playedAt}, excluded.played_at)`,
+        ...(room === undefined
+          ? null
+          : { roomPlayedAt: sql`greatest(${opponentHistory.roomPlayedAt}, excluded.room_played_at)` }),
+      },
     });
   return personaIds;
 }

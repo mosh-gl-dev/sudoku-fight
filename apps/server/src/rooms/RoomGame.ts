@@ -16,7 +16,8 @@ import { claimIdOf, ROOM_GAME_CLAIM_OPTION } from './RoomLobby';
  *   rules), and the room keeps Colyseus's own random id (roomIdIsCode false). Nobody gets in without a seat
  *   reservation the waiting room handed out (`gameTicket`); a client's own join or create is refused.
  * - gameMaker(): roomGameMaker: a ranked-pool puzzle, nobody rated, games.mode 'friends' with XP inside the
- *   practice cap, and games.room_id / games.room_public (A1: false).
+ *   practice cap, and games.room_id / games.room_public (phase B: the session was public at the start), and no
+ *   opponent_history pair with a player who came from the list [R47].
  * - Its lobby: the players take their seats; when all are in, 3… 2… 1… (countDown) and the game at GO. If some
  *   don't come within `joinMs`, the game starts with those who did (2 or more; the others are back at the
  *   table), else it fails and the waiting room says so (`gameFailed`).
@@ -107,8 +108,10 @@ export abstract class RoomGame extends GameRoom {
   }
 
   protected override gameMaker(): GameMaker {
-    const { roomId } = this.link!.setup;
-    return roomGameMaker(this.rooms.ranked, { roomId, roomPublic: false }, (state) => this.heard(state));
+    const { roomId, roomPublic, listPlayers } = this.link!.setup;
+    return roomGameMaker(this.rooms.ranked, { roomId, roomPublic, listPlayers }, (state) =>
+      this.heard(state),
+    );
   }
 
   // -- lifecycle -----------------------------------------------------------------------------------------

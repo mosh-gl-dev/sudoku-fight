@@ -32,7 +32,12 @@
     "disabled": "此伺服器不提供房間。",
     "unavailable": "伺服器暫時無法使用。請稍後再試。",
     "internal": "出了點問題。請稍後再試。",
-    "other": "現在無法進入這個房間。"
+    "other": "現在無法進入這個房間。",
+    "gateRefused": "這個房間只對特定積分範圍內的玩家開放。",
+    "emailNotVerified": "要進入公開房間，請先驗證電子郵件。",
+    "levelTooLow": "從列表加入需要達到 {{level}} 級。",
+    "accountTooNew": "你的帳號太新了。請明天再試。",
+    "publicRoomsBlocked": "你現在不能加入公開房間。"
   },
   "wait": {
     "seconds_other": "{{count}} 秒",
@@ -47,7 +52,8 @@
       "open": "開放",
       "playing": "遊戲中",
       "full": "已滿",
-      "closed": "已關閉"
+      "closed": "已關閉",
+      "gated": "不符合條件"
     },
     "rowLabel": "{{name}} 的房間，{{state}}，{{n}}/{{max}}",
     "rowLabelClosed": "{{name}} 的房間，{{state}}",
@@ -63,7 +69,9 @@
     "fullToast": "房間現在已滿。",
     "loading": "正在載入你去過的房間",
     "loadError": "無法載入。",
-    "retry": "重試"
+    "retry": "重試",
+    "showAllShort": "全部",
+    "closedLine_other": "我去過的 {{count}} 個房間 · 目前關閉"
   },
   "inRoom": {
     "switchTitle": "換到 {{name}} 的房間？",
@@ -185,7 +193,24 @@
     },
     "lockHint": "在你開放或房間關閉之前，新的人進不來",
     "subtitle": "{{name}} 的房間",
-    "title": "房間設定"
+    "title": "房間設定",
+    "public": {
+      "title": "誰可以進入",
+      "private": "私密",
+      "public": "公開",
+      "privateHint": "只有拿到房間碼或連結的人。",
+      "publicHint": "你在房間裡時，會顯示在房間分頁中。",
+      "locked": "{{level}} 級解鎖",
+      "email": "要公開房間，請先驗證電子郵件。",
+      "blocked": "你現在不能公開房間。",
+      "verify": "立即驗證",
+      "gate": "積分門檻",
+      "gateHint": "僅在房間公開時生效",
+      "language": "房間語言",
+      "languageAuto": "自動 · {{language}}",
+      "failed": "無法儲存。請重試。",
+      "needLevel": "要公開房間需要達到 {{level}} 級。"
+    }
   },
   "table": {
     "badge": {
@@ -198,7 +223,9 @@
       "closing": "房主已離開。遊戲結束後房間會關閉。",
       "gameFailed": "遊戲沒能開始。請再試一次。",
       "lost": "連線中斷，正在重新連線…",
-      "serverUpdating": "伺服器正在更新，正在帶你回到房間…"
+      "serverUpdating": "伺服器正在更新，正在帶你回到房間…",
+      "public": "你的房間已公開",
+      "makePrivate": "設為私密"
     },
     "button": {
       "invite": "邀請好友",
@@ -315,6 +342,121 @@
       "codeRotatedA11y": "房間碼已更換。請向房主索取新的房間碼。"
     },
     "shareMessage": "來和我玩 Sudoku Fight！房間碼：{{code}}\n{{link}}",
-    "title": "{{name}} 的房間"
+    "title": "{{name}} 的房間",
+    "idle": {
+      "title": "還在嗎？",
+      "here": "我在",
+      "body_other": "如果沒有回應，房間將在 {{count}} 秒後變為私密。"
+    },
+    "notice": {
+      "title": "你的房間現在是私密的",
+      "privateIdle": "房間裡沒有動靜，已恢復為私密。",
+      "privateBlocked": "你現在不能公開房間，所以它是私密的。",
+      "privateAdmin": "團隊已將你的房間設為私密。",
+      "privateSwitchOff": "公開房間暫時無法使用。你的房間是私密的。"
+    },
+    "reset": {
+      "title": "你的房間現在是私密的",
+      "level": "要公開它需要達到 {{level}} 級。",
+      "email": "要公開它需要已驗證的電子郵件。",
+      "blocked": "你現在不能公開它。",
+      "ok": "知道了"
+    }
+  },
+  "gateText": {
+    "upTo": "不超過 {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "積分門檻",
+    "explain": "門檻只對從列表加入的人有效。有房間碼或連結的人隨時可以進入。",
+    "and": "並且",
+    "options": {
+      "none": "不限",
+      "min": "下限",
+      "max": "上限",
+      "range": "範圍"
+    },
+    "mine": "你的積分 {{rating}}",
+    "league": "{{league}}以上",
+    "nearMe": "接近我 {{span}}",
+    "settled": "只限積分已確定的玩家",
+    "settledHint": "不含積分仍為暫定的玩家",
+    "summary": "列表中：{{gate}}",
+    "error": "下限高於上限。",
+    "save": "儲存",
+    "saved": "門檻已儲存",
+    "failed": "無法儲存門檻。請重試。",
+    "leave": {
+      "title": "不儲存就離開？",
+      "keep": "繼續編輯",
+      "discard": "不儲存離開"
+    },
+    "rowLabel": "{{type}}，{{value}}"
+  },
+  "tab": {
+    "title": "房間",
+    "mineClosed": "你的房間已關閉",
+    "mineOpen": "你的房間已開放 · 裡面有 {{n}} 人",
+    "minePublic": "已開放 · 公開 · 裡面有 {{n}} 人",
+    "listTitle": "公開房間",
+    "search": "依房主名字或房間碼搜尋",
+    "searchLabel": "搜尋房間",
+    "searchClear": "清除搜尋",
+    "codeSuggest": "用房間碼 {{code}} 加入",
+    "codeSuggestHint": "用房間碼不需門檻",
+    "all": "全部",
+    "joinable": "只看能進的",
+    "myLanguage": "我的語言",
+    "join": "加入",
+    "joinHint": "進入房間",
+    "state": {
+      "waiting": "等待中",
+      "playing": "對局中",
+      "full": "已滿",
+      "gated": "不符合條件"
+    },
+    "card": {
+      "openToAll": "對所有人開放",
+      "settled": "僅限確定積分",
+      "together": "一起玩過",
+      "need": "需要{{type}} {{range}}",
+      "needSettled": "需要已確定的{{type}}積分",
+      "more": "另有 {{n}} 項",
+      "label": "{{name}} 的房間，{{type}}，{{n}}/{{max}} 人，{{state}}"
+    },
+    "loading": "正在載入房間",
+    "loadError": "無法載入房間",
+    "retry": "重試",
+    "offlineTitle": "無法連線到伺服器",
+    "offlineBody": "連線時才能使用房間。",
+    "emptyTitle": "現在沒有開放的房間。",
+    "emptyBody": "房主在房間裡且房間公開時，房間會顯示在這裡。",
+    "openMine": "將你的房間公開",
+    "openLocked": "{{level}} 級解鎖",
+    "playRanked": "玩排位賽",
+    "filterEmptyTitle": "沒有符合篩選的房間",
+    "clearFilter": "清除篩選",
+    "searchEmpty": "沒有名字以 {{q}} 開頭的玩家的活躍房間",
+    "searchNote": "私密和關閉的房間不會出現在搜尋中。",
+    "end": "就這些了。房主在房間裡且房間公開時，房間會顯示在這裡。",
+    "notAvailable": "公開房間暫時無法使用。",
+    "notEligible": {
+      "title": "積分門檻",
+      "subtitle": "從列表加入必須符合門檻",
+      "need": "{{type}}：需要 {{range}}",
+      "unsettled": "你的積分 {{rating}} · 尚未確定",
+      "note": "門檻只適用於從列表加入。用房主給的房間碼隨時可以進入。",
+      "ok": "知道了",
+      "below_other": "你的積分 {{rating}} · 還差 {{count}} 分",
+      "above_other": "你的積分 {{rating}} · 高出 {{count}} 分"
+    },
+    "email": {
+      "title": "驗證電子郵件",
+      "verify": "立即驗證"
+    },
+    "searchShort_other": "至少輸入 {{count}} 個字元",
+    "newRooms_other": "{{count}} 個新房間",
+    "filterEmptyBody_other": "不篩選時有 {{count}} 個開放房間"
   }
 }

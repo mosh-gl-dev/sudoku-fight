@@ -194,12 +194,53 @@ function usePlateFit(content: string) {
 export interface RoomBannerProps {
   banner: BannerModel;
   reduce: boolean;
+  /** The bar's action ("הפוך לפרטי"). */
+  onAction?: () => void;
+  /** Its close (×). */
+  onClose?: () => void;
 }
 
 /** The bar in the sign's row (17.5): one at a time; a spinner (reduced motion: three still dots) while working. */
-export function RoomBanner({ banner, reduce }: RoomBannerProps) {
+export function RoomBanner({ banner, reduce, onAction, onClose }: RoomBannerProps) {
+  const { t } = useTranslation('ui');
   const tone =
     banner.tone === 'error' ? color.danger : banner.tone === 'warning' ? color.warning : color.textMuted;
+  // The public notice (phase B): the globe, the sentence, "הפוך לפרטי" and a close; heard once as it comes.
+  if (banner.action) {
+    return (
+      <View
+        style={[styles.plate, styles.banner, { borderColor: color.border }]}
+        testID={`room-banner-${banner.kind}`}
+      >
+        <View
+          style={styles.bannerWords}
+          accessible
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={banner.text}
+        >
+          <Icon name="globe" size={size.icon.inline} color={color.success} />
+          <Text style={styles.bannerText} numberOfLines={2}>
+            {banner.text}
+          </Text>
+        </View>
+        <Button
+          label={banner.action}
+          variant="ghost"
+          size="sm"
+          onPress={() => onAction?.()}
+          testID={`room-banner-${banner.kind}-action`}
+        />
+        <IconButton
+          icon="close"
+          plain
+          accessibilityLabel={t('sheet.close')}
+          onPress={() => onClose?.()}
+          testID={`room-banner-${banner.kind}-close`}
+        />
+      </View>
+    );
+  }
   return (
     <View
       style={[styles.plate, styles.banner, { borderColor: tone }]}
@@ -320,6 +361,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center' },
   banner: { gap: space[4], paddingHorizontal: space[6] },
   bannerText: { ...text('label'), color: color.text, flex: 1 },
+  bannerWords: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space[3] },
   // The working dots stand where the spinner does: their own width, never half the bar (T4, reduced motion).
   bannerDots: { ...text('label'), flexShrink: 0 },
   bottom: { gap: space[4] },

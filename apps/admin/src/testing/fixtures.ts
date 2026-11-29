@@ -2,6 +2,9 @@ import type {
   AdminAppVersion,
   AdminAuditEntry,
   AdminRooms,
+  AdminRoomsMetrics,
+  AdminRoomsPublicSwitch,
+  AdminSanctionRow,
   AdminGameDetail,
   AdminGameRow,
   AdminInstallDetail,
@@ -483,6 +486,93 @@ export function roomsFixture(now = Date.now()): AdminRooms {
       { day: daysAgo(1, now), count: 3 },
       { day: daysAgo(0, now), count: 2 },
     ],
+  };
+}
+
+// ---- the public rooms (stage 20; rooms spec §10.6, §13.3, §18.2) ---------------------------------------------------
+
+export function publicSwitchFixture(over: Partial<AdminRoomsPublicSwitch> = {}): AdminRoomsPublicSwitch {
+  return { on: false, defaultOn: false, updatedAt: null, updatedBy: null, ...over };
+}
+
+/**
+ * GET /rooms with the phase-B fields: Moshe's room public with a gate (fast 1250+, normal up to 1400) and Hebrew;
+ * Dana's private; the switch on; 23 connections of the hard limit's 2000.
+ */
+export function publicRoomsFixture(now = Date.now()): AdminRooms {
+  const base = roomsFixture(now);
+  const [moshe, dana] = base.sessions as [AdminRooms['sessions'][number], AdminRooms['sessions'][number]];
+  return {
+    ...base,
+    counts: { ...base.counts, publicOpen: 1 },
+    connections: { used: 10, budget: 800, total: 23, hardLimit: 2000 },
+    publicSwitch: publicSwitchFixture({ on: true, updatedAt: now - DAY, updatedBy: 'moshe@example.com' }),
+    sessions: [
+      {
+        ...moshe,
+        visibility: 'public',
+        gate: [
+          { gameType: 'fast', min: 1250, max: null },
+          { gameType: 'normal', min: null, max: 1400 },
+        ],
+        language: 'he',
+      },
+      { ...dana, gate: [], language: null },
+    ],
+  };
+}
+
+/** GET /rooms/metrics: 7 days, 3 of them over both bars; most rows counted, one with nothing to count. */
+export function roomsMetricsFixture(now = Date.now()): AdminRoomsMetrics {
+  return {
+    days: 7,
+    yardstick: {
+      needPeak: 30,
+      needSessions: 20,
+      needDays: 7,
+      perDay: [6, 5, 4, 3, 2, 1, 0].map((n) => ({
+        day: daysAgo(n, now),
+        peak: n < 3 ? 35 : 12,
+        sessions: n < 3 ? 22 : 4,
+      })),
+      medianPeak: 12,
+      met: false,
+    },
+    metrics: {
+      gamesPerSession: 2.4,
+      sessions2plus: 0.25,
+      visitedShare: 0.4,
+      kicksPerSession: 0.1,
+      kicksLiftedFast: null,
+      publicMedianPeak: 3,
+      listViews: 120,
+      listJoins: 18,
+      gatedRooms: 1,
+      gateRefusals: 5,
+      roomGapAvg: 140.5,
+      rankedPerUserBefore: 3.2,
+      rankedPerUserAfter: 3.1,
+    },
+    lastSample: { at: now - 5 * 60_000, connections: 23, roomMembers: 5, publicRooms: 1, queue: 2 },
+  };
+}
+
+/** A public-rooms block of USER_A: by default the server's automatic one, in force for 7 days. */
+export function sanctionRow(over: Partial<AdminSanctionRow> = {}, now = Date.now()): AdminSanctionRow {
+  return {
+    id: 'sn-1',
+    userId: USER_A,
+    userName: 'Moshe',
+    kind: 'publicRooms',
+    level: null,
+    until: now + 6 * DAY,
+    auto: true,
+    by: null,
+    reason: null,
+    createdAt: now - DAY,
+    liftedAt: null,
+    active: true,
+    ...over,
   };
 }
 

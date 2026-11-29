@@ -19,6 +19,8 @@ describe('S15 the limits of 8.7', () => {
       codeMissesPerIp: { limit: 30, windowMs: HOUR, blockMs: HOUR },
       list: { limit: 30, windowMs: MINUTE },
       settings: { limit: 20, windowMs: 10 * MINUTE },
+      // Phase B: different rooms joined from the list, 12 an hour.
+      listJoins: { limit: 12, windowMs: HOUR },
     });
     expect(ROOM_RULES.commandLimit).toEqual({ max: 10, windowMs: 10_000 });
   });

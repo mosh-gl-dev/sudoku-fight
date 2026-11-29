@@ -1,4 +1,10 @@
-import { GAME_TYPES, type GameType, type PlayerId, type RatingOption } from '@sudoku-fight/engine';
+import {
+  GAME_TYPES,
+  type GameType,
+  type PlayerId,
+  playerLeague,
+  type RatingOption,
+} from '@sudoku-fight/engine';
 import {
   isCountryCode,
   NO_AVATAR_ID,
@@ -27,8 +33,8 @@ function gameTypeOfKey(key: string): GameType | null {
 
 /**
  * A member's card (§15: read again on every way in): avatar, flag, and the rating of each game type the
- * player has a rated game of (the best of that type's keys, as the leaderboards show it). A deleted or unknown
- * account reads as no avatar and no flag.
+ * player has a rated game of (the best of that type's keys, as the leaderboards show it), and (phase B) the league
+ * tag. A deleted or unknown account reads as no avatar and no flag.
  */
 export async function readMemberProfile(
   db: Db,
@@ -42,7 +48,7 @@ export async function readMemberProfile(
     .from(users)
     .where(and(eq(users.id, userId), isNull(users.deletedAt)));
   const rows = await db
-    .select({ key: ratings.ratingKey, rating: ratings.rating })
+    .select({ key: ratings.ratingKey, rating: ratings.rating, games: ratings.games })
     .from(ratings)
     .where(and(eq(ratings.userId, userId), inArray(ratings.ratingKey, keys), gt(ratings.games, 0)))
     .orderBy(desc(ratings.rating), desc(ratings.games), ratings.ratingKey);
@@ -57,6 +63,8 @@ export async function readMemberProfile(
     avatarId: user === undefined ? NO_AVATAR_ID : normalizeAvatarId(user.avatarId),
     country: user !== undefined && isCountryCode(user.country) ? user.country : null,
     ratings: byType,
+    // Phase B: the league tag of a public room's card (as everywhere: settled keys only).
+    league: playerLeague(rows),
   };
 }
 

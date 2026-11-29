@@ -17,7 +17,9 @@ import type { RoomEntryVia } from './rules';
  * ROOM_RULES.maxVisited rows, the oldest goes. Deleted by: a kick or a ban (that player's row), a code rotation
  * (A2: the room's `code` rows), removing it, and a deleted account (either side, by cascade). A game-wide
  * block between me and the OWNER hides the row while it lasts (nothing is deleted). The state is per viewer:
- * roomStateOf says `closed` exactly when this viewer's entry would get notOpen.
+ * roomStateOf says `closed` exactly when this viewer's entry would get notOpen. Phase B: a `list` row is `closed`
+ * unless the room is in the public list now (public with the switch on, its owner here and not blocked from
+ * public rooms), and `gated` (with the reason) when this viewer fails its rating gate.
  */
 
 export interface VisitRow {
@@ -80,7 +82,7 @@ export function visitedRoomsView(
     .filter((r) => !r.ownerBlock)
     .map((r): VisitedRoom => {
       const { state, members } = roomStateOf({ ...r.facts, via: r.via });
-      return {
+      const row: VisitedRoom = {
         roomId: r.roomId,
         owner: r.owner,
         state,
@@ -89,6 +91,9 @@ export function visitedRoomsView(
         via: r.via,
         lastVisitAt: r.lastVisitAt,
       };
+      // Phase B (8.5): a `list` row that fails the gate shows the reason, as its card in the list does.
+      if (state === 'gated' && r.facts.gate != null) row.gate = r.facts.gate;
+      return row;
     })
     .sort(compareVisitedRooms)
     .slice(0, max);

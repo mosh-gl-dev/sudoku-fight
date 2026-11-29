@@ -2,10 +2,14 @@ import { INTERFERENCE_KINDS, type PlayerId } from '@sudoku-fight/engine';
 import {
   type CurrentRoom,
   currentRoomOf,
+  gateSummary,
   isEnterableVisitedState,
+  isRoomLanguage,
   type MatchSeatReservation,
   type MyRoom,
   normalizeRoomCode,
+  type PublicRoomsQuery,
+  type PublicRoomsResponse,
   readRoomServerMessage,
   ROOM_SERVER_MESSAGE_TYPES,
   type RoomBan,
@@ -18,9 +22,9 @@ import {
   type RoomEventName,
   type RoomHost,
   type RoomHostEvent,
+  type RoomPatchMineRequest,
   type RoomsProblem,
   type RoomsResult,
-  type RoomTagline,
   type RoomTicket,
   type RoomView,
   roomViewOf,
@@ -53,8 +57,14 @@ import type { RoomsHttp } from './rooms';
  * with my entry; room_close {reason, sec, games, peakMembers} once this phone is out of the room (`left` on
  * purpose); room_game_start {players, members, waitedSec} per gameTicket; room_ready, room_lock and room_kick
  * as the commands go; rooms_visited {shown, open} per list read; room_ban_lift per ban lifted; room_settings
- * {tagline} per tagline the server took, and room_code_rotate {left} per rotation (A2); room_game_back {sec} when
- * the results' "חזרה לחדר" takes the phone back to the table (gameBack()).
+ * {tagline, visibility, limitedKeys} per settings change the server took (A2, B), and room_code_rotate {left} per
+ * rotation (A2); room_game_back {sec} when the results' "חזרה לחדר" takes the phone back to the table (gameBack()).
+ * Phase B (the public rooms): room_enter {via: 'list'} and, on a refusal, rooms_join_refused {reason} per
+ * "הצטרף" (joinPublic); rooms_list {shown, joinable} and rooms_search {results} when the Rooms tab asks for them
+ * (publicRooms' `report`). room_open carries the visibility the ticket says.
+ *
+ * My own room's entry (enterMine, and its way back) sends the app's language (`appLanguage`, a ROOM_LANGUAGES id):
+ * the room's language for the session while "שפת החדר" is automatic [R25].
  *
  * Pure: the routes, the connection, the clock and the timers come in (net/roomsDevice.ts on the phone, fakes
  * in tests).
@@ -89,6 +99,8 @@ export interface RemoteRoomHostDeps {
   track?: RoomTrack;
   /** Diagnostics: never a code, a token or a name. */
   log?: (line: string) => void;
+  /** The app's language now (i18n), sent with my own room's entry; anything not a ROOM_LANGUAGES id is left out. */
+  appLanguage?: () => string | null;
   settings?: Pick<typeof ROOMS_UI, 'returnRetryMs' | 'serverUpdateWindowMs'>;
 }
 
@@ -143,9 +155,7 @@ export class RemoteRoomHost implements RoomHost {
   // -- entering -------------------------------------------------------------------------------------------
 
   enterMine(opts: RoomEntryOptions = {}): Promise<RoomsResult<RoomTicket>> {
-    return this.enter('mine', true, (http) =>
-      http.enterMine({ interferenceKinds: this.kinds, ...leaveOf(opts) }),
-    );
+    return this.enter('mine', true, (http) => http.enterMine({ ...this.mineBody(), ...leaveOf(opts) }));
   }
 
   joinByCode(code: string, opts: RoomCodeEntryOptions = {}): Promise<RoomsResult<RoomTicket>> {
@@ -167,10 +177,18 @@ export class RemoteRoomHost implements RoomHost {
     );
   }
 
+  /** "הצטרף" on a card of the Rooms tab (phase B): by the room's id, never a code. */
+  async joinPublic(roomId: string, opts: RoomEntryOptions = {}): Promise<RoomsResult<RoomTicket>> {
+    const result = await this.enter('list', false, (http) =>
+      http.publicJoin({ roomId, interferenceKinds: this.kinds, ...leaveOf(opts) }),
+    );
+    if (!result.ok) this.track('rooms_join_refused', { reason: roomEnterResultOf(result.problem.code) });
+    return result;
+  }
+
   /** POST /v1/rooms/back with the room as the phone keeps it; my own room: mine/enter. */
   returnTo(current: RoomReturn): Promise<RoomsResult<RoomTicket>> {
-    if (current.mine)
-      return this.enter('back', true, (http) => http.enterMine({ interferenceKinds: this.kinds }));
+    if (current.mine) return this.enter('back', true, (http) => http.enterMine(this.mineBody()));
     return this.enter('back', false, (http) =>
       http.back({ roomId: current.roomId, back: current.back, interferenceKinds: this.kinds }),
     );
@@ -260,6 +278,25 @@ export class RemoteRoomHost implements RoomHost {
     return this.http((h) => h.removeVisited(roomId));
   }
 
+  /**
+   * A page of the Rooms tab's list (phase B). `report`: the tab's first page as it opens (rooms_list) or a search
+   * the server answered (rooms_search); a refresh or the next page reports nothing.
+   */
+  publicRooms(
+    query: PublicRoomsQuery = {},
+    report?: 'list' | 'search',
+  ): Promise<RoomsResult<PublicRoomsResponse>> {
+    return this.http((h) => h.publicList(query)).then((result) => {
+      if (result.ok && report === 'list')
+        this.track('rooms_list', {
+          shown: result.value.rooms.length,
+          joinable: result.value.rooms.filter((r) => r.state === 'open' || r.state === 'playing').length,
+        });
+      if (result.ok && report === 'search') this.track('rooms_search', { results: result.value.total });
+      return result;
+    });
+  }
+
   myRoom(): Promise<RoomsResult<MyRoom | null>> {
     return this.http((h) => h.mine());
   }
@@ -281,9 +318,15 @@ export class RemoteRoomHost implements RoomHost {
 
   // -- my room's settings (A2) ----------------------------------------------------------------------------
 
-  setTagline(tagline: RoomTagline | null): Promise<RoomsResult<MyRoom>> {
-    return this.http((h) => h.patchMine({ tagline })).then((result) => {
-      if (result.ok) this.track('room_settings', { tagline: result.value.tagline ?? 'none' });
+  /** My room's settings (any of them); room_settings with what the room has now (never the gate's numbers). */
+  updateMine(patch: RoomPatchMineRequest): Promise<RoomsResult<MyRoom>> {
+    return this.http((h) => h.patchMine(patch)).then((result) => {
+      if (result.ok)
+        this.track('room_settings', {
+          tagline: result.value.tagline ?? 'none',
+          visibility: result.value.visibility,
+          limitedKeys: gateSummary(result.value.gate).length,
+        });
       return result;
     });
   }
@@ -305,6 +348,19 @@ export class RemoteRoomHost implements RoomHost {
   }
 
   // -- inside ---------------------------------------------------------------------------------------------
+
+  /** mine/enter's body: the interference kinds, and the app's language when it is a room language [R25]. */
+  private mineBody(): { interferenceKinds: string[]; appLanguage?: string } {
+    let language: string | null = null;
+    try {
+      language = this.deps.appLanguage?.() ?? null;
+    } catch {
+      language = null;
+    }
+    return isRoomLanguage(language)
+      ? { interferenceKinds: this.kinds, appLanguage: language }
+      : { interferenceKinds: this.kinds };
+  }
 
   private http<T>(call: (http: RoomsHttp) => Promise<RoomsResult<T>>): Promise<RoomsResult<T>> {
     const http = this.deps.http();
@@ -328,7 +384,7 @@ export class RemoteRoomHost implements RoomHost {
     this.trackEnter(via, joined === 'ok' ? 'ok' : 'network');
     // My own room, and nobody else in it: this entry opened its session.
     if (joined === 'ok' && mine && via === 'mine' && result.value.room.members <= 1)
-      this.track('room_open', { visibility: 'private' });
+      this.track('room_open', { visibility: result.value.room.visibility });
     return joined === 'ok' ? result : failed('network');
   }
 
@@ -474,7 +530,7 @@ export class RemoteRoomHost implements RoomHost {
     const asked = r;
     const call = (http: RoomsHttp) =>
       room.mine
-        ? http.enterMine({ interferenceKinds: this.kinds })
+        ? http.enterMine(this.mineBody())
         : http.back({ roomId: room.roomId, back: room.back, interferenceKinds: this.kinds });
     void this.http(call).then(async (result) => {
       if (this.returning !== asked) return;

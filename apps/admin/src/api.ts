@@ -5,7 +5,10 @@ import {
   ADMIN_APP_VERSION_PATH,
   ADMIN_AUTH_METHODS_PATH,
   ADMIN_DEFAULT_PAGE_SIZE,
+  ADMIN_ROOMS_METRICS_PATH,
   ADMIN_ROOMS_PATH,
+  ADMIN_ROOMS_PUBLIC_SWITCH_PATH,
+  ADMIN_SANCTIONS_PATH,
   ADMIN_GOOGLE_LOGIN_PATH,
   ADMIN_LOGIN_PATH,
   ADMIN_QA_CATALOG_PATH,
@@ -22,6 +25,14 @@ import {
   type AdminRoomActionResult,
   type AdminRoomDetail,
   type AdminRooms,
+  type AdminRoomsMetrics,
+  type AdminRoomsPublicSwitch,
+  type AdminRoomsPublicSwitchRequest,
+  type AdminRoomsPublicSwitchResult,
+  type AdminPublicBlockRequest,
+  type AdminSanctionExtendRequest,
+  type AdminSanctionResult,
+  type AdminSanctions,
   type AdminGameDetail,
   type AdminGameRow,
   type AdminGoogleLoginErrorCode,
@@ -54,6 +65,10 @@ import {
   adminRoomClosePath,
   adminRoomOfOwnerPath,
   adminRoomPrivatePath,
+  adminSanctionExtendPath,
+  adminSanctionLiftPath,
+  adminUserPublicBlockPath,
+  adminUserSanctionsPath,
   type AppPlatform,
   isAdminGoogleLoginErrorCode,
   type QaCatalog,
@@ -70,7 +85,9 @@ import {
  * refuses anything else); the stealth bot's switch (stealth-bot.md §8), a POST of `{"on": …}`; and the minimum
  * app version (rooms spec §16.3), a POST of `{"platform": …, "version": …}`; the rooms' actions (A2: "סגור את
  * החדר", "הפוך לפרטי"), each a POST of `{}`. The page asks for a confirmation first. The QA module
- * (qa-module/plan.md) writes too: opening and closing a run, and a task's mark.
+ * (qa-module/plan.md) writes too: opening and closing a run, and a task's mark. The public rooms (stage 20, rooms
+ * spec §10.6, §13.3, §16.8): the `rooms.public` switch (a PUT of `{"on": …}`), "חסימת חדרים ציבוריים" (a POST of
+ * `{"durationMs": …, "reason": …}`), and lifting or extending a sanction.
  */
 
 /**
@@ -185,6 +202,21 @@ export interface AdminApi {
   closeRoom(roomId: string): Promise<AdminRoomActionResult>;
   /** "הפוך לפרטי" (A2): a public room becomes private. */
   makeRoomPrivate(roomId: string): Promise<AdminRoomActionResult>;
+  /** The `rooms.public` switch (stage 20, rooms spec §10.6) [R49]. */
+  roomsPublicSwitch(): Promise<AdminRoomsPublicSwitch>;
+  /** Turns the public rooms on or off (confirmed on the page first). */
+  setRoomsPublic(on: boolean): Promise<AdminRoomsPublicSwitchResult>;
+  /** The rows of rooms spec 18.2 and the R49 yardstick of 10.6, over `days`. */
+  roomsMetrics(days: number): Promise<AdminRoomsMetrics>;
+  /** A player's sanctions (the public-rooms blocks), newest first. */
+  userSanctions(userId: string): Promise<AdminSanctions>;
+  /** "חסימת חדרים ציבוריים" (13.3): `durationMs` null is permanent. */
+  blockPublicRooms(userId: string, request: AdminPublicBlockRequest): Promise<AdminSanctionResult>;
+  liftSanction(sanctionId: string): Promise<AdminSanctionResult>;
+  /** A new end, counted from now (null: permanent). */
+  extendSanction(sanctionId: string, durationMs: number | null): Promise<AdminSanctionResult>;
+  /** The automatic public-rooms blocks ([R52]) in force now, newest first: for review. */
+  autoSanctions(): Promise<AdminSanctions>;
   /** Reported players, the most reported first (spec §3.5). */
   reports(query: ReportListQuery): Promise<AdminPage<AdminReportedPlayer>>;
   resolveReport(reportId: string): Promise<AdminReport>;
@@ -276,7 +308,7 @@ export function createApi(options: ApiOptions = {}): AdminApi {
   const doFetch: FetchLike = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
 
   async function request<T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     { body, authCheck = true }: { body?: unknown; authCheck?: boolean } = {},
   ): Promise<T> {
@@ -352,6 +384,24 @@ export function createApi(options: ApiOptions = {}): AdminApi {
       request<AdminRoomActionResult>('POST', adminRoomClosePath(roomId), { body: ACTION_BODY }),
     makeRoomPrivate: (roomId) =>
       request<AdminRoomActionResult>('POST', adminRoomPrivatePath(roomId), { body: ACTION_BODY }),
+    roomsPublicSwitch: () => request<AdminRoomsPublicSwitch>('GET', ADMIN_ROOMS_PUBLIC_SWITCH_PATH),
+    setRoomsPublic: (on) =>
+      request<AdminRoomsPublicSwitchResult>('PUT', ADMIN_ROOMS_PUBLIC_SWITCH_PATH, {
+        body: { on } satisfies AdminRoomsPublicSwitchRequest,
+      }),
+    roomsMetrics: (days) =>
+      request<AdminRoomsMetrics>('GET', `${ADMIN_ROOMS_METRICS_PATH}${queryString({ days })}`),
+    userSanctions: (userId) => request<AdminSanctions>('GET', adminUserSanctionsPath(userId)),
+    blockPublicRooms: (userId, body) =>
+      request<AdminSanctionResult>('POST', adminUserPublicBlockPath(userId), { body }),
+    liftSanction: (sanctionId) =>
+      request<AdminSanctionResult>('POST', adminSanctionLiftPath(sanctionId), { body: ACTION_BODY }),
+    extendSanction: (sanctionId, durationMs) =>
+      request<AdminSanctionResult>('POST', adminSanctionExtendPath(sanctionId), {
+        body: { durationMs } satisfies AdminSanctionExtendRequest,
+      }),
+    autoSanctions: () =>
+      request<AdminSanctions>('GET', `${ADMIN_SANCTIONS_PATH}${queryString({ auto: 1, open: 1 })}`),
     reports: (q) =>
       request<AdminPage<AdminReportedPlayer>>(
         'GET',

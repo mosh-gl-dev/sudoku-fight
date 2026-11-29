@@ -35,7 +35,12 @@
     "disabled": "Pokoje nie są dostępne na tym serwerze.",
     "unavailable": "Serwer jest teraz niedostępny. Spróbuj ponownie za chwilę.",
     "internal": "Coś poszło nie tak. Spróbuj ponownie za chwilę.",
-    "other": "Nie możesz teraz wejść do tego pokoju."
+    "other": "Nie możesz teraz wejść do tego pokoju.",
+    "gateRefused": "Ten pokój jest otwarty tylko dla graczy z określonym rankingiem.",
+    "emailNotVerified": "Aby wejść do pokoju publicznego, potwierdź e-mail.",
+    "levelTooLow": "Aby dołączyć z listy, potrzebujesz poziomu {{level}}.",
+    "accountTooNew": "Twoje konto jest zbyt nowe. Spróbuj jutro.",
+    "publicRoomsBlocked": "Nie możesz teraz dołączać do pokojów publicznych."
   },
   "wait": {
     "seconds_one": "sekundę",
@@ -59,7 +64,8 @@
       "open": "Otwarty",
       "playing": "W grze",
       "full": "Pełny",
-      "closed": "Zamknięty"
+      "closed": "Zamknięty",
+      "gated": "Nie spełniasz progu"
     },
     "rowLabel": "Pokój gracza {{name}}, {{state}}, {{n}} z {{max}}",
     "rowLabelClosed": "Pokój gracza {{name}}, {{state}}",
@@ -75,7 +81,12 @@
     "fullToast": "Pokój jest teraz pełny.",
     "loading": "Wczytywanie pokojów, w których byłeś",
     "loadError": "Nie udało się wczytać.",
-    "retry": "Spróbuj ponownie"
+    "retry": "Spróbuj ponownie",
+    "showAllShort": "Pokaż wszystkie",
+    "closedLine_one": "{{count}} pokój, w którym byłem · teraz zamknięty",
+    "closedLine_few": "{{count}} pokoje, w których byłem · teraz zamknięte",
+    "closedLine_many": "{{count}} pokojów, w których byłem · teraz zamknięte",
+    "closedLine_other": "{{count}} pokoju, w których byłem · teraz zamknięte"
   },
   "inRoom": {
     "switchTitle": "Przejść do pokoju gracza {{name}}?",
@@ -212,7 +223,24 @@
     },
     "lockHint": "Nikt nowy nie wejdzie, dopóki nie otworzysz albo pokój się nie zamknie",
     "subtitle": "Pokój gracza {{name}}",
-    "title": "Ustawienia pokoju"
+    "title": "Ustawienia pokoju",
+    "public": {
+      "title": "Kto może wejść",
+      "private": "Prywatny",
+      "public": "Publiczny",
+      "privateHint": "Tylko osoby z kodem lub linkiem.",
+      "publicHint": "Widoczny w karcie Pokoje, gdy jesteś w środku.",
+      "locked": "Odblokuje się na poziomie {{level}}",
+      "email": "Aby otworzyć pokój dla wszystkich, potwierdź e-mail.",
+      "blocked": "Nie możesz teraz otworzyć pokoju dla wszystkich.",
+      "verify": "Potwierdź teraz",
+      "gate": "Próg rankingu",
+      "gateHint": "Działa tylko, gdy pokój jest publiczny",
+      "language": "Język pokoju",
+      "languageAuto": "Automatycznie · {{language}}",
+      "failed": "Nie udało się zapisać. Spróbuj ponownie.",
+      "needLevel": "Aby otworzyć pokój dla wszystkich, potrzebujesz poziomu {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -225,7 +253,9 @@
       "closing": "Właściciel wyszedł. Pokój zamknie się po grze.",
       "gameFailed": "Nie udało się zacząć gry. Spróbuj ponownie.",
       "lost": "Utracono połączenie. Łączenie…",
-      "serverUpdating": "Serwer się aktualizuje. Wracasz do pokoju…"
+      "serverUpdating": "Serwer się aktualizuje. Wracasz do pokoju…",
+      "public": "Twój pokój jest publiczny",
+      "makePrivate": "Zmień na prywatny"
     },
     "button": {
       "invite": "Zaproś znajomych",
@@ -363,6 +393,139 @@
       "codeRotatedA11y": "Kod pokoju został zmieniony. Poproś właściciela o nowy kod."
     },
     "shareMessage": "Zagraj ze mną w Sudoku Fight! Kod pokoju: {{code}}\n{{link}}",
-    "title": "Pokój gracza {{name}}"
+    "title": "Pokój gracza {{name}}",
+    "idle": {
+      "title": "Jesteś jeszcze?",
+      "here": "Jestem",
+      "body_one": "Bez odpowiedzi pokój stanie się prywatny za {{count}} sekundę.",
+      "body_few": "Bez odpowiedzi pokój stanie się prywatny za {{count}} sekundy.",
+      "body_many": "Bez odpowiedzi pokój stanie się prywatny za {{count}} sekund.",
+      "body_other": "Bez odpowiedzi pokój stanie się prywatny za {{count}} sekundy."
+    },
+    "notice": {
+      "title": "Twój pokój jest teraz prywatny",
+      "privateIdle": "Pokój znów jest prywatny, bo nic się w nim nie działo.",
+      "privateBlocked": "Nie możesz teraz otworzyć pokoju dla wszystkich, więc jest prywatny.",
+      "privateAdmin": "Zespół zmienił twój pokój na prywatny.",
+      "privateSwitchOff": "Pokoje publiczne są teraz niedostępne. Twój pokój jest prywatny."
+    },
+    "reset": {
+      "title": "Twój pokój jest teraz prywatny",
+      "level": "Aby otworzyć go dla wszystkich, potrzebujesz poziomu {{level}}.",
+      "email": "Aby otworzyć go dla wszystkich, potrzebujesz potwierdzonego e-maila.",
+      "blocked": "Nie możesz teraz otworzyć go dla wszystkich.",
+      "ok": "Rozumiem"
+    }
+  },
+  "gateText": {
+    "upTo": "do {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Próg rankingu",
+    "explain": "Próg dotyczy osób dołączających z listy. Kto ma kod lub link, zawsze wejdzie.",
+    "and": "i",
+    "options": {
+      "none": "Bez limitu",
+      "min": "Co najmniej",
+      "max": "Maksimum",
+      "range": "Zakres"
+    },
+    "mine": "Twój {{rating}}",
+    "league": "{{league}} i wyżej",
+    "nearMe": "Blisko mnie {{span}}",
+    "settled": "Tylko gracze ze stałym rankingiem",
+    "settledHint": "Bez graczy z tymczasowym rankingiem",
+    "summary": "Na liście: {{gate}}",
+    "error": "Minimum jest wyższe niż maksimum.",
+    "save": "Zapisz",
+    "saved": "Próg zapisany",
+    "failed": "Nie udało się zapisać progu. Spróbuj ponownie.",
+    "leave": {
+      "title": "Wyjść bez zapisywania?",
+      "keep": "Edytuj dalej",
+      "discard": "Wyjdź bez zapisywania"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Pokoje",
+    "mineClosed": "Twój pokój jest zamknięty",
+    "mineOpen": "Twój pokój jest otwarty · w środku {{n}}",
+    "minePublic": "Otwarty · publiczny · w środku {{n}}",
+    "listTitle": "Pokoje publiczne",
+    "search": "Szukaj po nazwie właściciela lub kodzie",
+    "searchLabel": "Szukaj pokojów",
+    "searchClear": "Wyczyść wyszukiwanie",
+    "codeSuggest": "Dołącz z kodem {{code}}",
+    "codeSuggestHint": "Z kodem, bez progu",
+    "all": "Wszystkie",
+    "joinable": "Tylko dostępne dla mnie",
+    "myLanguage": "Mój język",
+    "join": "Dołącz",
+    "joinHint": "Wchodzi do pokoju",
+    "state": {
+      "waiting": "Czekają",
+      "playing": "W grze",
+      "full": "Pełny",
+      "gated": "Nie spełniasz progu"
+    },
+    "card": {
+      "openToAll": "Otwarty dla wszystkich",
+      "settled": "Stały ranking",
+      "together": "Graliście razem",
+      "need": "Wymaga {{type}} {{range}}",
+      "needSettled": "Wymaga stałego rankingu: {{type}}",
+      "more": "i jeszcze {{n}}",
+      "label": "Pokój gracza {{name}}, {{type}}, {{n}} z {{max}}, {{state}}"
+    },
+    "loading": "Wczytywanie pokojów",
+    "loadError": "Nie udało się wczytać pokojów",
+    "retry": "Spróbuj ponownie",
+    "offlineTitle": "Brak połączenia z serwerem",
+    "offlineBody": "Pokoje są dostępne, gdy jest połączenie.",
+    "emptyTitle": "Teraz nie ma otwartych pokojów.",
+    "emptyBody": "Pokój pojawia się tu, gdy właściciel jest w środku, a pokój jest publiczny.",
+    "openMine": "Otwórz swój pokój dla wszystkich",
+    "openLocked": "Odblokuje się na poziomie {{level}}",
+    "playRanked": "Graj rankingowo",
+    "filterEmptyTitle": "Żaden pokój nie pasuje do filtra",
+    "clearFilter": "Wyczyść filtr",
+    "searchEmpty": "Brak aktywnego pokoju gracza, którego nazwa zaczyna się od {{q}}",
+    "searchNote": "Pokoje prywatne i zamknięte nie pojawiają się w wyszukiwaniu.",
+    "end": "To wszystko. Pokój pojawia się tu, gdy właściciel jest w środku, a pokój jest publiczny.",
+    "notAvailable": "Pokoje publiczne są teraz niedostępne.",
+    "notEligible": {
+      "title": "Próg rankingu",
+      "subtitle": "Z listy wchodzi się tylko przez próg",
+      "need": "{{type}}: wymaga {{range}}",
+      "unsettled": "Twój {{rating}} · jeszcze tymczasowy",
+      "note": "Próg dotyczy tylko wejścia z listy. Z kodem od właściciela wejdziesz zawsze.",
+      "ok": "Rozumiem",
+      "below_one": "Twój {{rating}} · brakuje {{count}} punktu",
+      "below_few": "Twój {{rating}} · brakuje {{count}} punktów",
+      "below_many": "Twój {{rating}} · brakuje {{count}} punktów",
+      "below_other": "Twój {{rating}} · brakuje {{count}} punktu",
+      "above_one": "Twój {{rating}} · {{count}} punkt powyżej",
+      "above_few": "Twój {{rating}} · {{count}} punkty powyżej",
+      "above_many": "Twój {{rating}} · {{count}} punktów powyżej",
+      "above_other": "Twój {{rating}} · {{count}} punktu powyżej"
+    },
+    "email": {
+      "title": "Potwierdź e-mail",
+      "verify": "Potwierdź teraz"
+    },
+    "searchShort_one": "Wpisz co najmniej {{count}} znak",
+    "searchShort_few": "Wpisz co najmniej {{count}} znaki",
+    "searchShort_many": "Wpisz co najmniej {{count}} znaków",
+    "searchShort_other": "Wpisz co najmniej {{count}} znaku",
+    "newRooms_one": "{{count}} nowy pokój",
+    "newRooms_few": "{{count}} nowe pokoje",
+    "newRooms_many": "{{count}} nowych pokojów",
+    "newRooms_other": "{{count}} nowego pokoju",
+    "filterEmptyBody_one": "{{count}} otwarty pokój bez filtra",
+    "filterEmptyBody_few": "{{count}} otwarte pokoje bez filtra",
+    "filterEmptyBody_many": "{{count}} otwartych pokojów bez filtra",
+    "filterEmptyBody_other": "{{count}} otwartego pokoju bez filtra"
   }
 }

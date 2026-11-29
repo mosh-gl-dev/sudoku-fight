@@ -34,7 +34,12 @@
     "disabled": "Salas não estão disponíveis neste servidor.",
     "unavailable": "O servidor não está disponível agora. Tente de novo daqui a pouco.",
     "internal": "Algo deu errado. Tente de novo daqui a pouco.",
-    "other": "Você não pode entrar nesta sala agora."
+    "other": "Você não pode entrar nesta sala agora.",
+    "gateRefused": "Esta sala está aberta só para jogadores numa faixa de pontuação.",
+    "emailNotVerified": "Para entrar numa sala pública, verifique seu e-mail.",
+    "levelTooLow": "Para entrar pela lista você precisa do nível {{level}}.",
+    "accountTooNew": "Sua conta é nova demais. Tente de novo amanhã.",
+    "publicRoomsBlocked": "Você não pode entrar em salas públicas agora."
   },
   "wait": {
     "seconds_one": "{{count}} segundo",
@@ -55,7 +60,8 @@
       "open": "Aberta",
       "playing": "Em partida",
       "full": "Cheia",
-      "closed": "Fechada"
+      "closed": "Fechada",
+      "gated": "Não atende ao filtro"
     },
     "rowLabel": "Sala de {{name}}, {{state}}, {{n}} de {{max}}",
     "rowLabelClosed": "Sala de {{name}}, {{state}}",
@@ -71,7 +77,11 @@
     "fullToast": "A sala está cheia agora.",
     "loading": "Carregando as salas em que você esteve",
     "loadError": "Não conseguimos carregar isso.",
-    "retry": "Tentar de novo"
+    "retry": "Tentar de novo",
+    "showAllShort": "Ver todas",
+    "closedLine_one": "{{count}} sala em que estive · fechada agora",
+    "closedLine_many": "{{count}} de salas em que estive · fechadas agora",
+    "closedLine_other": "{{count}} salas em que estive · fechadas agora"
   },
   "inRoom": {
     "switchTitle": "Ir para a sala de {{name}}?",
@@ -203,7 +213,24 @@
     },
     "lockHint": "Ninguém novo entra até você destrancar ou a sala fechar",
     "subtitle": "Sala de {{name}}",
-    "title": "Ajustes da sala"
+    "title": "Ajustes da sala",
+    "public": {
+      "title": "Quem pode entrar",
+      "private": "Privada",
+      "public": "Pública",
+      "privateHint": "Só quem tem o código ou o link.",
+      "publicHint": "Aparece na aba Salas enquanto você está dentro.",
+      "locked": "Libera no nível {{level}}",
+      "email": "Para abrir ao público, verifique seu e-mail.",
+      "blocked": "Você não pode abrir sua sala ao público agora.",
+      "verify": "Verificar agora",
+      "gate": "Filtro de pontuação",
+      "gateHint": "Só vale quando a sala é pública",
+      "language": "Idioma da sala",
+      "languageAuto": "Automático · {{language}}",
+      "failed": "Não conseguimos salvar. Tente de novo.",
+      "needLevel": "Para abrir ao público você precisa do nível {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -216,7 +243,9 @@
       "closing": "O dono saiu. A sala fecha no fim da partida.",
       "gameFailed": "Não deu para começar a partida. Tente de novo.",
       "lost": "Conexão perdida. Reconectando…",
-      "serverUpdating": "O servidor está atualizando. Levando você de volta à sala…"
+      "serverUpdating": "O servidor está atualizando. Levando você de volta à sala…",
+      "public": "Sua sala está aberta ao público",
+      "makePrivate": "Tornar privada"
     },
     "button": {
       "invite": "Convidar amigos",
@@ -347,6 +376,133 @@
       "codeRotatedA11y": "O código da sala foi trocado. Peça o novo código ao dono da sala."
     },
     "shareMessage": "Vem jogar Sudoku Fight comigo! Código da sala: {{code}}\n{{link}}",
-    "title": "Sala de {{name}}"
+    "title": "Sala de {{name}}",
+    "idle": {
+      "title": "Ainda está aí?",
+      "here": "Estou aqui",
+      "body_one": "Sem resposta, a sala vira privada em {{count}} segundo.",
+      "body_many": "Sem resposta, a sala vira privada em {{count}} de segundos.",
+      "body_other": "Sem resposta, a sala vira privada em {{count}} segundos."
+    },
+    "notice": {
+      "title": "Sua sala agora é privada",
+      "privateIdle": "A sala voltou a ser privada porque não houve atividade.",
+      "privateBlocked": "Você não pode abrir sua sala ao público agora, então ela é privada.",
+      "privateAdmin": "A equipe tornou sua sala privada.",
+      "privateSwitchOff": "As salas públicas não estão disponíveis agora. Sua sala é privada."
+    },
+    "reset": {
+      "title": "Sua sala agora é privada",
+      "level": "Para abri-la ao público você precisa do nível {{level}}.",
+      "email": "Para abri-la ao público você precisa de um e-mail verificado.",
+      "blocked": "Você não pode abri-la ao público agora.",
+      "ok": "Entendi"
+    }
+  },
+  "gateText": {
+    "upTo": "até {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Filtro de pontuação",
+    "explain": "O filtro vale para quem entra pela lista. Quem tem o código ou o link sempre entra.",
+    "and": "e",
+    "options": {
+      "none": "Sem limite",
+      "min": "Mínimo",
+      "max": "Máximo",
+      "range": "Faixa"
+    },
+    "mine": "A sua {{rating}}",
+    "league": "{{league}} ou mais",
+    "nearMe": "Perto de mim {{span}}",
+    "settled": "Só jogadores com pontuação fixa",
+    "settledHint": "Sem jogadores com pontuação provisória",
+    "summary": "Na lista: {{gate}}",
+    "error": "O mínimo está acima do máximo.",
+    "save": "Salvar",
+    "saved": "Filtro salvo",
+    "failed": "Não conseguimos salvar o filtro. Tente de novo.",
+    "leave": {
+      "title": "Sair sem salvar?",
+      "keep": "Continuar editando",
+      "discard": "Sair sem salvar"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Salas",
+    "mineClosed": "Sua sala está fechada",
+    "mineOpen": "Sua sala está aberta · {{n}} dentro",
+    "minePublic": "Aberta · pública · {{n}} dentro",
+    "listTitle": "Salas públicas",
+    "search": "Buscar pelo nome do dono ou código",
+    "searchLabel": "Buscar salas",
+    "searchClear": "Limpar busca",
+    "codeSuggest": "Entrar com o código {{code}}",
+    "codeSuggestHint": "Com código, sem filtro",
+    "all": "Todas",
+    "joinable": "Só as que posso entrar",
+    "myLanguage": "Meu idioma",
+    "join": "Entrar",
+    "joinHint": "Entra na sala",
+    "state": {
+      "waiting": "Aguardando",
+      "playing": "Em partida",
+      "full": "Cheia",
+      "gated": "Não atende ao filtro"
+    },
+    "card": {
+      "openToAll": "Aberta a todos",
+      "settled": "Pontuação fixa",
+      "together": "Já jogaram juntos",
+      "need": "Exige {{type}} {{range}}",
+      "needSettled": "Exige pontuação fixa em {{type}}",
+      "more": "e mais {{n}}",
+      "label": "Sala de {{name}}, {{type}}, {{n}} de {{max}}, {{state}}"
+    },
+    "loading": "Carregando as salas",
+    "loadError": "Não conseguimos carregar as salas",
+    "retry": "Tentar de novo",
+    "offlineTitle": "Sem conexão com o servidor",
+    "offlineBody": "As salas ficam disponíveis com conexão.",
+    "emptyTitle": "Nenhuma sala aberta agora.",
+    "emptyBody": "Uma sala aparece aqui quando o dono está dentro e ela está aberta ao público.",
+    "openMine": "Abra sua sala ao público",
+    "openLocked": "Libera no nível {{level}}",
+    "playRanked": "Jogar ranqueada",
+    "filterEmptyTitle": "Nenhuma sala combina com o filtro",
+    "clearFilter": "Limpar filtro",
+    "searchEmpty": "Nenhuma sala ativa de um jogador cujo nome começa com {{q}}",
+    "searchNote": "Salas privadas e fechadas não aparecem na busca.",
+    "end": "É isso. Uma sala aparece aqui quando o dono está dentro e ela está aberta ao público.",
+    "notAvailable": "As salas públicas não estão disponíveis agora.",
+    "notEligible": {
+      "title": "Filtro de pontuação",
+      "subtitle": "Pela lista, só passando pelo filtro",
+      "need": "{{type}}: exige {{range}}",
+      "unsettled": "A sua {{rating}} · ainda não é fixa",
+      "note": "O filtro só vale para quem entra pela lista. Com um código do dono você sempre entra.",
+      "ok": "Entendi",
+      "below_one": "A sua {{rating}} · falta {{count}} ponto",
+      "below_many": "A sua {{rating}} · faltam {{count}} de pontos",
+      "below_other": "A sua {{rating}} · faltam {{count}} pontos",
+      "above_one": "A sua {{rating}} · {{count}} ponto acima",
+      "above_many": "A sua {{rating}} · {{count}} de pontos acima",
+      "above_other": "A sua {{rating}} · {{count}} pontos acima"
+    },
+    "email": {
+      "title": "Verifique seu e-mail",
+      "verify": "Verificar agora"
+    },
+    "searchShort_one": "Digite pelo menos {{count}} caractere",
+    "searchShort_many": "Digite pelo menos {{count}} de caracteres",
+    "searchShort_other": "Digite pelo menos {{count}} caracteres",
+    "newRooms_one": "{{count}} sala nova",
+    "newRooms_many": "{{count}} de salas novas",
+    "newRooms_other": "{{count}} salas novas",
+    "filterEmptyBody_one": "{{count}} sala aberta sem o filtro",
+    "filterEmptyBody_many": "{{count}} de salas abertas sem o filtro",
+    "filterEmptyBody_other": "{{count}} salas abertas sem o filtro"
   }
 }

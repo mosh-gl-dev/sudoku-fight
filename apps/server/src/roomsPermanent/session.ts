@@ -4,6 +4,7 @@ import type {
   RoomClosedReason,
   RoomCommandRefusal,
   RoomGameInfo,
+  RoomGate,
   RoomLeftGuest,
   RoomMemberView,
   RoomPhase,
@@ -14,6 +15,7 @@ import type {
   RoomVisibility,
 } from '@sudoku-fight/protocol';
 
+import { PublicIdle } from './idle';
 import {
   DEFAULT_ROOM_SESSION_RULES,
   type RoomEntryVia,
@@ -52,6 +54,13 @@ import {
  * - A2: "החלף קוד" makes every guest who came in by code (here, away, in the game, or on the way in) `codeStale`:
  *   from then on they get no code ("הקוד הוחלף"), until they come in again with the new code (codeKnown). The
  *   tagline [R4] and the visibility live here too, for the copies; the admin's "סגור את החדר" is adminClose().
+ * - Phase B (stage 20): the visibility is the owner's choice (`storedVisibility`, rooms.visibility) AND whether
+ *   public rooms are allowed now (setPublicAllowed: the server's switch, and no public-rooms block of the owner):
+ *   `visibility` is the one every rule and copy uses. A change of it never takes anyone out [5.2]; an away
+ *   member's place is held by the new visibility's hold from when it went away, never ending before now (DEC-23).
+ *   The rating gate, "רק דירוג קבוע" and the room's language live here for the copies and the list. A public room
+ *   asks its owner "עדיין כאן?" after ROOM_RULES.publicIdleMs of no activity and turns private without an answer
+ *   (idle.ts, through nextDeadline/expire).
  *
  * Every change returns what it did (SessionChange): who is out and why (the caller sends them roomClosed and
  * closes their connection; a null reason means no message: they left themselves, or were not connected).
@@ -64,6 +73,10 @@ export interface SessionChange {
   closed: RoomClosedReason | null;
   /** The owner went during a game: the session closes at gameOver (§5.3). */
   closing?: true;
+  /** Phase B: ask the owner "עדיין כאן?" (§5.5); the answer is due by this server time. */
+  idleCheck?: number;
+  /** Phase B: no answer in time: the room turned private (the caller writes the row, tells the owner). */
+  idlePrivate?: true;
 }
 
 export type CommandResult<T> = { ok: true; value: T } | { ok: false; reason: RoomCommandRefusal };
@@ -109,7 +122,11 @@ export interface SessionSnapshot {
   roomId: string;
   sessionId: string;
   ownerId: PlayerId;
+  /** Now: the owner's choice, and public rooms allowed (phase B). */
   visibility: RoomVisibility;
+  /** Phase B: the rating gate (`{}`: none), and the room's language this session (null: none). */
+  gate: RoomGate;
+  language: string | null;
   locked: boolean;
   gameType: GameType;
   phase: RoomPhase;
@@ -156,10 +173,17 @@ export interface RoomSessionOptions {
   owner: RoomMemberProfile;
   gameType: GameType;
   now: () => number;
-  /** A1: always 'private'. */
+  /** rooms.visibility (the owner's choice); default 'private'. */
   visibility?: RoomVisibility;
+  /** Phase B: public rooms are allowed now (the switch on, no block of the owner); default true. */
+  publicAllowed?: boolean;
   /** rooms.tagline (A2); default none. */
   tagline?: RoomTagline | null;
+  /** Phase B: rooms.gate and rooms.settled_only; default none. */
+  gate?: RoomGate;
+  settledOnly?: boolean;
+  /** Phase B: the room's language this session (rooms.language, else the owner's app language); default none. */
+  language?: string | null;
   rules?: Partial<RoomSessionRules>;
   /**
    * The session opened right after a server update: `seats` seats are kept until `until` for the holders of a
@@ -174,6 +198,8 @@ interface Member {
   entry: RoomEntryVia;
   connected: boolean;
   awayUntil: number | null;
+  /** When the away clock started (phase B: a visibility change holds the place by the new hold from then). */
+  awaySince: number | null;
   /** A guest's lamp (the owner's is !sitOut). */
   ready: boolean;
   inResults: boolean;
@@ -210,7 +236,14 @@ export class RoomSession {
   private readonly leftList: SessionLeftGuest[] = [];
   private readonly kickedAway = new Set<PlayerId>();
   private type: GameType;
+  /** The owner's choice (rooms.visibility). */
   private vis: RoomVisibility;
+  /** Phase B: public rooms allowed now (the switch, the owner's block). */
+  private publicAllowed: boolean;
+  private gateNow: RoomGate;
+  private settledOnlyNow: boolean;
+  private languageNow: string | null;
+  private readonly idle: PublicIdle;
   private taglineNow: RoomTagline | null;
   private isLocked = false;
   private sittingOut = false;
@@ -237,6 +270,11 @@ export class RoomSession {
     this.rules = { ...DEFAULT_ROOM_SESSION_RULES, ...o.rules };
     this.type = o.gameType;
     this.vis = o.visibility ?? 'private';
+    this.publicAllowed = o.publicAllowed ?? true;
+    this.gateNow = o.gate ?? {};
+    this.settledOnlyNow = o.settledOnly ?? false;
+    this.languageNow = o.language ?? null;
+    this.idle = new PublicIdle(this.rules, o.now);
     this.taglineNow = o.tagline ?? null;
     this.restartHold = o.restartHold ?? null;
     this.openedAt = o.now();
@@ -247,6 +285,7 @@ export class RoomSession {
       entry: 'owner',
       connected: false,
       awayUntil: this.openedAt + this.rules.lastSeatHoldMs,
+      awaySince: null,
       ready: true,
       inResults: false,
       leavingKind: null,
@@ -261,8 +300,33 @@ export class RoomSession {
     return this.type;
   }
 
+  /** The visibility every rule and copy goes by: public only when the owner chose it and it is allowed now. */
   get visibility(): RoomVisibility {
+    return this.vis === 'public' && this.publicAllowed ? 'public' : 'private';
+  }
+
+  /** The owner's choice, as rooms.visibility keeps it (phase B: kept while public rooms are not allowed). */
+  get storedVisibility(): RoomVisibility {
     return this.vis;
+  }
+
+  /** Phase B: the rating gate (`{}`: none). */
+  get gate(): RoomGate {
+    return this.gateNow;
+  }
+
+  get settledOnly(): boolean {
+    return this.settledOnlyNow;
+  }
+
+  /** Phase B: the room's language this session; null: none known. */
+  get language(): string | null {
+    return this.languageNow;
+  }
+
+  /** Phase B: the deadline of the owner's open "עדיין כאן?", or null. */
+  get idleAsking(): number | null {
+    return this.idle.asking;
   }
 
   get tagline(): RoomTagline | null {
@@ -362,7 +426,7 @@ export class RoomSession {
       sessionId: this.sessionId,
       locked: this.isLocked,
       closing: this.closing,
-      visibility: this.vis,
+      visibility: this.visibility,
       ownerAway: this.ownerAway,
       phase: this.currentPhase,
       holdsSeat: this.holds(id),
@@ -388,7 +452,7 @@ export class RoomSession {
     holdsSeat: boolean;
   } {
     return {
-      visibility: this.vis,
+      visibility: this.visibility,
       locked: this.isLocked,
       closing: this.closing,
       ownerAway: this.ownerAway,
@@ -407,7 +471,9 @@ export class RoomSession {
       roomId: this.roomId,
       sessionId: this.sessionId,
       ownerId: this.ownerId,
-      visibility: this.vis,
+      visibility: this.visibility,
+      gate: this.gateNow,
+      language: this.languageNow,
       locked: this.isLocked,
       gameType: this.type,
       phase: this.currentPhase,
@@ -420,12 +486,18 @@ export class RoomSession {
     };
   }
 
-  /** The next time something runs out (an away place, a reservation); null: nothing. */
+  /**
+   * The next time something runs out (an away place, a reservation, phase B's idle question); null: nothing. The
+   * idle clock follows the session's state here: the waiting room asks this after every change (schedule()).
+   */
   nextDeadline(): number | null {
     if (this.isClosed) return null;
+    this.syncIdle();
+    const idle = this.idle.deadline();
     const times = [
       ...this.memberList.flatMap((m) => (m.awayUntil === null ? [] : [m.awayUntil])),
       ...[...this.pending.values()].map((p) => p.until),
+      ...(idle === null ? [] : [idle]),
     ];
     return times.length === 0 ? null : Math.min(...times);
   }
@@ -475,6 +547,7 @@ export class RoomSession {
       m.profile = { ...profile };
       m.connected = true;
       m.awayUntil = null;
+      m.awaySince = null;
       if (m.role === 'owner') {
         this.ownerGone = false;
         if (this.closingReason !== null && !this.closingFinal) this.closingReason = null;
@@ -495,6 +568,7 @@ export class RoomSession {
       entry: p.entry === 'owner' ? 'code' : p.entry,
       connected: true,
       awayUntil: null,
+      awaySince: null,
       ready: false,
       inResults: false,
       leavingKind: null,
@@ -504,6 +578,8 @@ export class RoomSession {
     this.removeFromLeft(id);
     this.kickedAway.delete(id);
     this.peak = Math.max(this.peak, this.memberList.length);
+    // A guest came in: activity (§5.5).
+    this.idle.activity();
     return { ok: true, takeover: false, returning: false };
   }
 
@@ -518,9 +594,11 @@ export class RoomSession {
     // already went during the game (the session closes then).
     if (this.isRunningPlayer(id, true) || (m.role === 'owner' && this.ownerGone)) {
       m.awayUntil = null;
+      m.awaySince = null;
       return null;
     }
-    m.awayUntil = this.now() + this.holdOf(m.role);
+    m.awaySince = this.now();
+    m.awayUntil = m.awaySince + this.holdOf(m.role);
     return m.awayUntil;
   }
 
@@ -564,9 +642,41 @@ export class RoomSession {
     this.taglineNow = tagline;
   }
 
-  /** The room's visibility changed (the admin's "הפוך לפרטי", A2; phase B's settings). */
+  /**
+   * The owner's choice of visibility changed (phase B's settings; the admin's "הפוך לפרטי", A2; a block or the idle
+   * question): nobody goes (5.2); the away places are held by the new hold (rebaseHolds).
+   */
   setVisibility(visibility: RoomVisibility): void {
+    const before = this.visibility;
     this.vis = visibility;
+    this.rebaseHolds(before);
+  }
+
+  /**
+   * Phase B: whether public rooms are allowed now (the server's switch on, and no public-rooms block of the owner).
+   * Off: the room is private in every rule and copy, and its stored choice is kept for when it is on again.
+   */
+  setPublicAllowed(allowed: boolean): void {
+    const before = this.visibility;
+    this.publicAllowed = allowed;
+    this.rebaseHolds(before);
+  }
+
+  /** Phase B: the gate, "רק דירוג קבוע" and the room's language changed (the settings; PATCH wrote the row first). */
+  setSettings(s: { gate?: RoomGate; settledOnly?: boolean; language?: string | null }): void {
+    if (s.gate !== undefined) this.gateNow = s.gate;
+    if (s.settledOnly !== undefined) this.settledOnlyNow = s.settledOnly;
+    if (s.language !== undefined) this.languageNow = s.language;
+  }
+
+  /**
+   * Phase B: the owner's "אני כאן" (the command stillHere) to "עדיין כאן?": the idle clock starts again. A guest's:
+   * notOwner. With no clock running (a private room, a game) nothing happens, and that is no refusal.
+   */
+  stillHere(by: PlayerId): CommandResult<boolean> {
+    const refused = this.ownerOnly(by);
+    if (refused !== null) return { ok: false, reason: refused };
+    return { ok: true, value: this.idle.answered() };
   }
 
   /**
@@ -619,7 +729,10 @@ export class RoomSession {
     return { out: [{ id, reason: null }], closed: null };
   }
 
-  /** Away places whose hold ran out and reservations that lapsed, as of now. */
+  /**
+   * Away places whose hold ran out and reservations that lapsed, as of now; and (phase B) the idle question of a
+   * public room: asked (`idleCheck`), or unanswered in time (`idlePrivate`: the room is private now).
+   */
   expire(): SessionChange {
     if (this.isClosed) return EMPTY;
     const now = this.now();
@@ -634,12 +747,20 @@ export class RoomSession {
     if (owner.awayUntil !== null && owner.awayUntil <= now) {
       if (this.game !== null) {
         owner.awayUntil = null;
+        owner.awaySince = null;
         this.ownerGone = true;
         if (this.closingReason === null) this.closingReason = 'ownerAway';
         return { out, closed: null, closing: true };
       }
       const closed = this.close('ownerAway');
       return { out: [...out, ...closed.out], closed: closed.closed };
+    }
+    this.syncIdle();
+    const idle = this.idle.expire();
+    if (idle?.type === 'check') return { out, closed: null, idleCheck: idle.deadline };
+    if (idle?.type === 'private') {
+      this.setVisibility('private');
+      return { out, closed: null, idlePrivate: true };
     }
     return { out, closed: null };
   }
@@ -819,6 +940,7 @@ export class RoomSession {
     this.currentPhase = 'playing';
     this.gamesPlayed++;
     this.gameStartedTime = this.now();
+    this.idle.activity();
   }
 
   /**
@@ -857,11 +979,16 @@ export class RoomSession {
       if (m === undefined) continue;
       if (m.role === 'guest') m.ready = false;
       m.inResults = m.connected;
-      if (!m.connected && !(m.role === 'owner' && this.ownerGone)) m.awayUntil = now + this.holdOf(m.role);
+      if (!m.connected && !(m.role === 'owner' && this.ownerGone)) {
+        m.awaySince = now;
+        m.awayUntil = now + this.holdOf(m.role);
+      }
     }
     this.game = null;
     this.currentPhase = 'waiting';
     this.gameStartedTime = null;
+    // A gameOver is activity (§5.5): the clock starts again from here once it runs (the owner back at the table).
+    this.idle.sync(false);
     return this.settleGameEnd();
   }
 
@@ -934,8 +1061,33 @@ export class RoomSession {
     };
   }
 
-  private holdOf(role: RoomRole): number {
-    return (role === 'owner' ? this.rules.ownerAwayHoldMs : this.rules.guestAwayHoldMs)[this.vis];
+  private holdOf(role: RoomRole, visibility: RoomVisibility = this.visibility): number {
+    return (role === 'owner' ? this.rules.ownerAwayHoldMs : this.rules.guestAwayHoldMs)[visibility];
+  }
+
+  /**
+   * Phase B (5.4, DEC-23): the visibility now changed from `before`: each away member's place is held by the new
+   * visibility's hold, counted from when it went away, and never ending before now.
+   */
+  private rebaseHolds(before: RoomVisibility): void {
+    const after = this.visibility;
+    if (after === before || this.isClosed) return;
+    const now = this.now();
+    for (const m of this.memberList)
+      if (m.awayUntil !== null && m.awaySince !== null)
+        m.awayUntil = Math.max(now, m.awaySince + this.holdOf(m.role, after));
+  }
+
+  /** Phase B: the idle clock runs while the room is public, its owner here, and no game starting or running. */
+  private syncIdle(): void {
+    const owner = this.memberList.find((m) => m.role === 'owner');
+    const running =
+      !this.isClosed &&
+      this.visibility === 'public' &&
+      this.currentPhase === 'waiting' &&
+      owner !== undefined &&
+      this.presence(owner) === 'here';
+    this.idle.sync(running);
   }
 
   private livePending(): PlayerId[] {
@@ -956,6 +1108,8 @@ export class RoomSession {
     const id = m.profile.id;
     this.removeFromLeft(id);
     if (m.role === 'owner' || banned) return;
+    // A guest went: activity (§5.5).
+    this.idle.activity();
     this.leftList.unshift({
       id,
       name: m.profile.name,

@@ -4,6 +4,8 @@ import {
   type CurrentRoom,
   type MatchSeatReservation,
   type MyRoom,
+  type PublicRoomsQuery,
+  type PublicRoomsResponse,
   type RoomBan,
   type RoomClosedReason,
   type RoomCommand,
@@ -12,9 +14,11 @@ import {
   type RoomEntryOptions,
   type RoomHost,
   type RoomHostEvent,
+  type RoomNotice,
+  type RoomPatchMineRequest,
   type RoomsResult,
-  type RoomTagline,
   type RoomTicket,
+  type RoomVisibilityReset,
   type RoomView,
   type VisitedRoom,
 } from '@sudoku-fight/protocol';
@@ -41,13 +45,34 @@ import type { RoomCodeEntryOptions, RoomReturn } from '../net/remoteRoomHost';
  * - A `roomClosed` that came while the room's game ran is kept (`closed.duringGame`) for the results screen,
  *   which says it in place of "חזרה לחדר" (9.6): see roomResultsOf().
  * - Back in the foreground: the host tries its way back at once (wake()).
+ * - Phase B (the public rooms): "הצטרף" from the Rooms tab (joinPublic), the list's pages (publicRooms), my room's
+ *   settings (updateMine), and what the server tells the owner of a public room: "עדיין כאן?" (`idleCheck`, answered
+ *   by stillHere()), and the notes the table says once (`notice`: the room turned private not by me, or my own
+ *   entry found it reset to private, `visibilityReset`).
  *
  * Pure: the host, the clock, the saved room and the game store come in (createRoomStore); the phone's are at
  * the bottom (useRoomStore), loaded only when a room is first used.
  */
 
 /** How the phone came to be entering a room (for the screens' spinners and analytics). */
-export type RoomEntryWay = 'mine' | 'code' | 'link' | 'visited' | 'back';
+export type RoomEntryWay = 'mine' | 'code' | 'link' | 'visited' | 'list' | 'back';
+
+/** "עדיין כאן?" (5.5 [R41], phase B): the server asked; `deadline` in server ms. */
+export interface RoomIdleCheckNote {
+  deadline: number;
+  seq: number;
+}
+
+/**
+ * What the table says once to the owner (phase B): the public room turned private not by me (roomNotice), or my
+ * own entry found it reset to private and why (the ticket's visibilityReset).
+ */
+export interface RoomOwnerNote {
+  kind: 'notice' | 'reset';
+  notice?: RoomNotice;
+  reset?: RoomVisibilityReset;
+  seq: number;
+}
 
 /** Why the phone is out of its room, until a screen has said it (ackClosed). */
 export interface RoomClosedNote {
@@ -82,6 +107,11 @@ export interface RoomStoreHost extends RoomHost {
   close(): void;
   /** room_game_back: the results' "חזרה לחדר", `sinceMs` after the game ended. */
   gameBack(sinceMs: number): void;
+  /** The list, with the tab's own reports (rooms_list, rooms_search). */
+  publicRooms(
+    query?: PublicRoomsQuery,
+    report?: 'list' | 'search',
+  ): Promise<RoomsResult<PublicRoomsResponse>>;
 }
 
 /** The room's game, for the game store (game/onlineSession.ts RoomGameRequest). */
@@ -135,6 +165,10 @@ export interface RoomStoreState {
    * other reads it once (GET bans shares the small settings limit). A lift takes its row out. Null: not read.
    */
   bansSeen: RoomBan[] | null;
+  /** "עדיין כאן?" waiting for my answer (the owner of a public room, phase B); null: none. */
+  idleCheck: RoomIdleCheckNote | null;
+  /** A note for the owner the table says once (phase B); null: none. ackNotice() when said. */
+  notice: RoomOwnerNote | null;
 
   /** "כנס לחדר": my own room (opens it, or joins its session). */
   enterMine(opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
@@ -142,6 +176,13 @@ export interface RoomStoreState {
   joinByCode(code: string, opts?: RoomCodeEntryOptions): Promise<RoomsResult<RoomTicket>>;
   /** A row of "חדרים שהייתי בהם". */
   joinVisited(roomId: string, opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
+  /** "הצטרף" on a card of the Rooms tab (phase B). */
+  joinPublic(roomId: string, opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
+  /** A page of the Rooms tab's list (phase B); `report` as RemoteRoomHost.publicRooms. */
+  publicRooms(
+    query?: PublicRoomsQuery,
+    report?: 'list' | 'search',
+  ): Promise<RoomsResult<PublicRoomsResponse>>;
   /**
    * At a start: back to the room kept on the phone, within its `until`. Null when there is none (or the phone
    * is in a room already).
@@ -170,8 +211,15 @@ export interface RoomStoreState {
   myRoom(): Promise<RoomsResult<MyRoom | null>>;
   bans(): Promise<RoomsResult<RoomBan[]>>;
   liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
-  /** "סגנון החדר" (A2): the answer is my room now; the room's next roomState carries it to everyone. */
-  setTagline(tagline: RoomTagline | null): Promise<RoomsResult<MyRoom>>;
+  /**
+   * My room's settings: "סגנון החדר" (A2), the visibility, the gate, settled only, the language (B). The answer is
+   * my room now; the room's next roomState carries it to everyone.
+   */
+  updateMine(patch: RoomPatchMineRequest): Promise<RoomsResult<MyRoom>>;
+  /** "אני כאן": the answer to "עדיין כאן?" (the command `stillHere`). */
+  stillHere(): void;
+  /** The table said the note. */
+  ackNotice(): void;
   /**
    * "החלף קוד" (A2): the new code is in the answer and in the next roomState (the owner's copy); the store keeps
    * nothing of it (16.3).
@@ -212,7 +260,11 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
     const onView = (view: RoomView | null) => {
       const current = hostOf().current();
       if (view) lastRoomId = view.roomId;
-      set({ view, current });
+      // "עדיין כאן?" is asked only of a public room that waits (5.5): a view that is neither closes it here too
+      // (the server's `idleCheck null` says so as well; this one also covers a message lost on a reconnect).
+      const idleOver =
+        get().idleCheck !== null && (!view || view.visibility !== 'public' || view.phase !== 'waiting');
+      set(idleOver ? { view, current, idleCheck: null } : { view, current });
       remember(current);
     };
 
@@ -240,6 +292,14 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
         case 'connection':
           set({ connection: event.state === 'back' ? 'ok' : event.state });
           return;
+        case 'idleCheck':
+          // `deadline: null`: the server closed the question without an answer (a guest, a game, private now).
+          set({ idleCheck: event.deadline === null ? null : { deadline: event.deadline, seq: ++seq } });
+          return;
+        case 'roomNotice':
+          // The room is private now: a question still up is answered by it.
+          set({ idleCheck: null, notice: { kind: 'notice', notice: event.notice, seq: ++seq } });
+          return;
         case 'roomClosed': {
           const roomId = get().view?.roomId ?? get().current?.roomId ?? lastRoomId ?? '';
           deps.saved.forget();
@@ -247,6 +307,7 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
             view: null,
             current: null,
             connection: 'ok',
+            idleCheck: null,
             closed: {
               reason: event.reason,
               roomId,
@@ -294,6 +355,8 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
         const current = h.current();
         set({ current, closed: null, connection: 'ok', view: h.state() });
         remember(current);
+        const reset = result.value.visibilityReset;
+        if (reset) set({ notice: { kind: 'reset', reset, seq: ++seq } });
       }
       return result;
     };
@@ -309,12 +372,18 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
       refused: null,
       gameFailed: 0,
       bansSeen: null,
+      idleCheck: null,
+      notice: null,
 
       enterMine: (opts) => enter('mine', (h) => h.enterMine(opts)),
 
       joinByCode: (code, opts) => enter(opts?.via ?? 'code', (h) => h.joinByCode(code, opts)),
 
       joinVisited: (roomId, opts) => enter('visited', (h) => h.joinVisited(roomId, opts)),
+
+      joinPublic: (roomId, opts) => enter('list', (h) => h.joinPublic(roomId, opts)),
+
+      publicRooms: (query, report) => hostOf().publicRooms(query, report),
 
       async resume() {
         if (get().view !== null || get().entering !== null) return null;
@@ -347,7 +416,15 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
         deps.saved.forget();
         // A guest who left the room with its game's results still to see: "לחדר שלי" there, no "חזרה לחדר" (9.6).
         const leftGame = get().game?.roomId ?? get().view?.roomId ?? null;
-        set({ view: null, current: null, entering: null, connection: 'ok', game: null, leftGame });
+        set({
+          view: null,
+          current: null,
+          entering: null,
+          connection: 'ok',
+          game: null,
+          leftGame,
+          idleCheck: null,
+        });
         await hostOf().leave();
       },
 
@@ -386,6 +463,8 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
           leftGame: null,
           refused: null,
           bansSeen: null,
+          idleCheck: null,
+          notice: null,
         });
       },
 
@@ -406,7 +485,15 @@ export function createRoomStore(deps: RoomStoreDeps): RoomStore {
         if (result.ok && seen) set({ bansSeen: seen.filter((b) => b.playerId !== playerId) });
         return result;
       },
-      setTagline: (tagline) => hostOf().setTagline(tagline),
+      updateMine: (patch) => hostOf().updateMine(patch),
+      stillHere() {
+        if (get().idleCheck === null) return;
+        set({ idleCheck: null });
+        hostOf().send({ type: 'stillHere' });
+      },
+      ackNotice() {
+        if (get().notice !== null) set({ notice: null });
+      },
       rotateCode: () => hostOf().rotateCode(),
       backToRoomAfterGame(endedAt) {
         hostOf().gameBack(deps.now() - endedAt);

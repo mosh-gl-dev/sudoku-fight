@@ -31,7 +31,13 @@ describe('game server', () => {
   it('answers GET /health with the engine and protocol versions it was built with', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/health`, { headers: { connection: 'close' } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, engine: ENGINE_VERSION, protocol: PROTOCOL_VERSION });
+    // Phase B (stage 20): and the switches the app must know; public rooms are off unless turned on.
+    expect(await res.json()).toEqual({
+      ok: true,
+      engine: ENGINE_VERSION,
+      protocol: PROTOCOL_VERSION,
+      features: { roomsPublic: false },
+    });
     expect(health().engine).toBe(ENGINE_VERSION);
   });
 

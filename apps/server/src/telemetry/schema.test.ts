@@ -182,7 +182,7 @@ describe('the link events (generation 3)', () => {
 });
 
 /**
- * [S29][S42] The permanent rooms' thirteen events (phases A1 and A2, generation 4; rooms spec §18.1): every value checked against
+ * [S29][S42][P15] The permanent rooms' sixteen events (phases A1, A2, B; generation 4; rooms spec §18.1): every value checked against
  * the protocol's lists and ranges, an extra key let through, never a code, an id or a name among the props.
  */
 describe('room events (phases A1, A2; generation 4) [S29][S42]', () => {
@@ -200,6 +200,9 @@ describe('room events (phases A1, A2; generation 4) [S29][S42]', () => {
     rooms_visited_remove: {},
     room_settings: { tagline: 'forFun' },
     room_code_rotate: { left: 2 },
+    rooms_list: { shown: 12, joinable: 7 },
+    rooms_search: { results: 3 },
+    rooms_join_refused: { reason: 'gateRefused' },
   };
   const roomEvent = (name: keyof RoomEventProps, props: TelemetryProps = {}) =>
     event(name, { ...(VALID[name] as unknown as TelemetryProps), ...props });
@@ -233,6 +236,14 @@ describe('room events (phases A1, A2; generation 4) [S29][S42]', () => {
       // [S42] A2: every tagline and none; the rotations left after one, 0 to 2.
       ...[...ROOM_TAGLINES, 'none'].map((tagline) => roomEvent('room_settings', { tagline })),
       ...[0, 1, 2].map((left) => roomEvent('room_code_rotate', { left })),
+      // [P15] B (stage 20): the visibility and the limited game types of the settings; the list, a search, and
+      // every refusal of "הצטרף".
+      roomEvent('room_settings', { tagline: 'none', visibility: 'public', limitedKeys: 3 }),
+      roomEvent('room_settings', { tagline: 'quiet', visibility: 'private', limitedKeys: 0 }),
+      roomEvent('rooms_list', { shown: 0, joinable: 0 }),
+      roomEvent('rooms_list', { shown: 60, joinable: 60 }),
+      roomEvent('rooms_search', { results: 0 }),
+      ...ROOM_ENTER_RESULTS.map((reason) => roomEvent('rooms_join_refused', { reason })),
     ];
     for (let i = 0; i < events.length; i += MAX_EVENTS_PER_BATCH) {
       const part = events.slice(i, i + MAX_EVENTS_PER_BATCH);
@@ -255,6 +266,11 @@ describe('room events (phases A1, A2; generation 4) [S29][S42]', () => {
     ['a visibility that is none', roomEvent('room_open', { visibility: 'friends' })],
     ['a close reason that is none', roomEvent('room_close', { reason: 'blocked' })],
     ['a negative time in the room', roomEvent('room_close', { sec: -1 })],
+    ['a visibility of the settings that is none', roomEvent('room_settings', { visibility: 'friends' })],
+    ['4 limited game types', roomEvent('room_settings', { limitedKeys: 4 })],
+    ['more cards than a page', roomEvent('rooms_list', { shown: 61 })],
+    ['a refusal that is none', roomEvent('rooms_join_refused', { reason: 'K7M4QX' })],
+    ['a negative count of results', roomEvent('rooms_search', { results: -1 })],
     ['a time over a week', roomEvent('room_close', { sec: 7 * 24 * 3600 + 1 })],
     ['5 members at once', roomEvent('room_close', { peakMembers: 5 })],
     ['a game of 1 player', roomEvent('room_game_start', { players: 1 })],

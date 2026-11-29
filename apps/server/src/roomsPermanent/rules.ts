@@ -1,4 +1,4 @@
-import type { GameType, PlayerId } from '@sudoku-fight/engine';
+import type { GameType, League, PlayerId } from '@sudoku-fight/engine';
 import {
   type AvatarId,
   type CountryCode,
@@ -27,7 +27,16 @@ import type { RateLimitRule } from '../http/rateLimiter';
  *   view.ts       each receiver's copy of roomState; who sees the code (§7.2) [S11]
  *   bans.ts       kicks and bans (§7.1) [S8]
  *   visits.ts     "חדרים שהייתי בהם" (§8.8) [S10]
- *   limits.ts     the codes that did not open, per IP, and the command limit (§8.7) [S15]
+ *   limits.ts     the codes that did not open, per IP, the command limit, and the rooms joined from the list
+ *                 (§8.7) [S15, S44]
+ *
+ * Phase B (stage 20), the public rooms:
+ *   publicList.ts the list of the Rooms tab: which rooms are active for a viewer, the order, the pages (§10)
+ *                 [S45, S46]
+ *   idle.ts       "עדיין כאן?" of a public room (§5.5) [S49]
+ *   strikes.ts    the automatic public-rooms block (§13.3) [R52] [S50]
+ *   sanctions.ts  a sanction in force at a time (§13.3)
+ *   publicSwitch.ts the server's switch `rooms.public` (§10.1, §10.6)
  *
  * And the database, rules aside (§16.5) [S16]:
  *   codeStore.ts  a free code: no room has it, not retired, or retired over ROOM_RULES.codeRetireMs ago
@@ -52,6 +61,8 @@ export interface RoomMemberProfile {
    * no games is 1200). The seat follows the room's game type.
    */
   ratings: Partial<Record<GameType, number>>;
+  /** Phase B: the league tag a public room's card shows for its owner (playerLeague; null: all provisional). */
+  league?: League | null;
 }
 
 /**
@@ -69,8 +80,13 @@ export interface RoomsLimits {
   codeMissesPerIp: RateLimitRule & { blockMs: number };
   /** GET and DELETE of "חדרים שהייתי בהם": 30 a minute per account (ROOMS_LIST_PER_MIN). */
   list: RateLimitRule;
-  /** GET and DELETE of "חסומים": 20 in 10 minutes per account (ROOMS_SETTINGS_PER_10_MIN). */
+  /** GET and DELETE of "חסומים", and every settings change: 20 in 10 minutes per account (ROOMS_SETTINGS_PER_10_MIN). */
   settings: RateLimitRule;
+  /**
+   * Phase B: different rooms joined from the list, 12 an hour per account (ROOMS_LIST_JOINS_PER_HOUR); a room
+   * joined again within the hour does not count again (limits.ts ListJoinCounter). The list itself shares `list`.
+   */
+  listJoins: RateLimitRule;
 }
 
 const MINUTE = 60_000;
@@ -83,6 +99,7 @@ export const DEFAULT_ROOMS_LIMITS: RoomsLimits = {
   codeMissesPerIp: { limit: 30, windowMs: HOUR, blockMs: HOUR },
   list: { limit: 30, windowMs: MINUTE },
   settings: { limit: 20, windowMs: 10 * MINUTE },
+  listJoins: { limit: ROOM_RULES.listJoinsPerHour, windowMs: HOUR },
 };
 
 /** The numbers a session runs by (ROOM_RULES; a test may shrink them). */
@@ -95,6 +112,9 @@ export interface RoomSessionRules {
   maxLeft: number;
   ownerAwayHoldMs: { private: number; public: number };
   guestAwayHoldMs: { private: number; public: number };
+  /** Phase B: a public room's idle time before "עדיין כאן?", and the time to answer it (§5.5). */
+  publicIdleMs: number;
+  idleAnswerMs: number;
 }
 
 export const DEFAULT_ROOM_SESSION_RULES: RoomSessionRules = {
@@ -104,4 +124,26 @@ export const DEFAULT_ROOM_SESSION_RULES: RoomSessionRules = {
   maxLeft: ROOM_RULES.maxLeft,
   ownerAwayHoldMs: ROOM_RULES.ownerAwayHoldMs,
   guestAwayHoldMs: ROOM_RULES.guestAwayHoldMs,
+  publicIdleMs: ROOM_RULES.publicIdleMs,
+  idleAnswerMs: ROOM_RULES.idleAnswerMs,
+};
+
+/**
+ * The account conditions of the public rooms (§4) [R2, R13]: ROOM_RULES's, unless ROOMS_PUBLIC_RULES (config.ts;
+ * refused in production) lowers them for a load test.
+ */
+export interface PublicRoomsRules {
+  publicLevel: number;
+  publicNeedsVerifiedEmail: boolean;
+  listJoinLevel: number;
+  listJoinAccountAgeMs: number;
+  publicJoinNeedsVerifiedEmail: boolean;
+}
+
+export const DEFAULT_PUBLIC_ROOMS_RULES: PublicRoomsRules = {
+  publicLevel: ROOM_RULES.publicLevel,
+  publicNeedsVerifiedEmail: ROOM_RULES.publicNeedsVerifiedEmail,
+  listJoinLevel: ROOM_RULES.listJoinLevel,
+  listJoinAccountAgeMs: ROOM_RULES.listJoinAccountAgeMs,
+  publicJoinNeedsVerifiedEmail: ROOM_RULES.publicJoinNeedsVerifiedEmail,
 };

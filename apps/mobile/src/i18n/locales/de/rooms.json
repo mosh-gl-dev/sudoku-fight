@@ -33,7 +33,12 @@
     "disabled": "Räume sind auf diesem Server nicht verfügbar.",
     "unavailable": "Der Server ist gerade nicht erreichbar. Versuch es gleich noch mal.",
     "internal": "Etwas ist schiefgelaufen. Versuch es gleich noch mal.",
-    "other": "Du kannst diesen Raum gerade nicht betreten."
+    "other": "Du kannst diesen Raum gerade nicht betreten.",
+    "gateRefused": "Dieser Raum ist nur für Spieler in einem bestimmten Wertungsbereich offen.",
+    "emailNotVerified": "Bestätige deine E-Mail, um einem öffentlichen Raum beizutreten.",
+    "levelTooLow": "Für den Beitritt über die Liste brauchst du Stufe {{level}}.",
+    "accountTooNew": "Dein Konto ist zu neu. Versuch es morgen wieder.",
+    "publicRoomsBlocked": "Du kannst gerade keinen öffentlichen Räumen beitreten."
   },
   "wait": {
     "seconds_one": "einer Sekunde",
@@ -51,7 +56,8 @@
       "open": "Offen",
       "playing": "Im Spiel",
       "full": "Voll",
-      "closed": "Geschlossen"
+      "closed": "Geschlossen",
+      "gated": "Nicht zugelassen"
     },
     "rowLabel": "Raum von {{name}}, {{state}}, {{n}} von {{max}}",
     "rowLabelClosed": "Raum von {{name}}, {{state}}",
@@ -67,7 +73,10 @@
     "fullToast": "Der Raum ist gerade voll.",
     "loading": "Räume, in denen du warst, werden geladen",
     "loadError": "Laden hat nicht geklappt.",
-    "retry": "Noch mal"
+    "retry": "Noch mal",
+    "showAllShort": "Alle zeigen",
+    "closedLine_one": "{{count}} Raum, in dem ich war · gerade geschlossen",
+    "closedLine_other": "{{count}} Räume, in denen ich war · gerade geschlossen"
   },
   "inRoom": {
     "switchTitle": "In den Raum von {{name}} wechseln?",
@@ -194,7 +203,24 @@
     },
     "lockHint": "Niemand Neues kommt rein, bis du öffnest oder der Raum schließt",
     "subtitle": "Raum von {{name}}",
-    "title": "Raumeinstellungen"
+    "title": "Raumeinstellungen",
+    "public": {
+      "title": "Wer reinkommt",
+      "private": "Privat",
+      "public": "Öffentlich",
+      "privateHint": "Nur wer den Code oder den Link hat.",
+      "publicHint": "Im Tab Räume sichtbar, solange du drin bist.",
+      "locked": "Ab Stufe {{level}}",
+      "email": "Bestätige deine E-Mail, um den Raum öffentlich zu machen.",
+      "blocked": "Du kannst deinen Raum gerade nicht öffentlich machen.",
+      "verify": "Jetzt bestätigen",
+      "gate": "Wertungsschranke",
+      "gateHint": "Gilt nur, wenn der Raum öffentlich ist",
+      "language": "Sprache des Raums",
+      "languageAuto": "Automatisch · {{language}}",
+      "failed": "Speichern fehlgeschlagen. Versuch es noch mal.",
+      "needLevel": "Um den Raum öffentlich zu machen, brauchst du Stufe {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -207,7 +233,9 @@
       "closing": "Der Besitzer ist gegangen. Der Raum schließt nach dem Spiel.",
       "gameFailed": "Das Spiel konnte nicht starten. Versuch es noch mal.",
       "lost": "Verbindung verloren. Verbinde neu…",
-      "serverUpdating": "Der Server wird aktualisiert. Du kommst gleich zurück in den Raum…"
+      "serverUpdating": "Der Server wird aktualisiert. Du kommst gleich zurück in den Raum…",
+      "public": "Dein Raum ist öffentlich",
+      "makePrivate": "Privat machen"
     },
     "button": {
       "invite": "Freunde einladen",
@@ -331,6 +359,127 @@
       "codeRotatedA11y": "Der Raumcode wurde geändert. Frag den Raumbesitzer nach dem neuen Code."
     },
     "shareMessage": "Spiel mit mir Sudoku Fight! Raumcode: {{code}}\n{{link}}",
-    "title": "Raum von {{name}}"
+    "title": "Raum von {{name}}",
+    "idle": {
+      "title": "Noch da?",
+      "here": "Ich bin da",
+      "body_one": "Ohne Antwort wird der Raum in {{count}} Sekunde privat.",
+      "body_other": "Ohne Antwort wird der Raum in {{count}} Sekunden privat."
+    },
+    "notice": {
+      "title": "Dein Raum ist jetzt privat",
+      "privateIdle": "Der Raum ist wieder privat, weil darin nichts passiert ist.",
+      "privateBlocked": "Du kannst deinen Raum gerade nicht öffentlich machen, daher ist er privat.",
+      "privateAdmin": "Das Team hat deinen Raum privat gemacht.",
+      "privateSwitchOff": "Öffentliche Räume sind gerade nicht verfügbar. Dein Raum ist privat."
+    },
+    "reset": {
+      "title": "Dein Raum ist jetzt privat",
+      "level": "Um ihn öffentlich zu machen, brauchst du Stufe {{level}}.",
+      "email": "Um ihn öffentlich zu machen, brauchst du eine bestätigte E-Mail.",
+      "blocked": "Du kannst ihn gerade nicht öffentlich machen.",
+      "ok": "Verstanden"
+    }
+  },
+  "gateText": {
+    "upTo": "bis {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Wertungsschranke",
+    "explain": "Die Schranke gilt für alle, die über die Liste beitreten. Wer den Code oder Link hat, kommt immer rein.",
+    "and": "und",
+    "options": {
+      "none": "Ohne Grenze",
+      "min": "Mindestens",
+      "max": "Höchstens",
+      "range": "Bereich"
+    },
+    "mine": "Deine {{rating}}",
+    "league": "{{league}} und höher",
+    "nearMe": "Nah an mir {{span}}",
+    "settled": "Nur Spieler mit fester Wertung",
+    "settledHint": "Keine Spieler mit vorläufiger Wertung",
+    "summary": "In der Liste: {{gate}}",
+    "error": "Das Minimum liegt über dem Maximum.",
+    "save": "Speichern",
+    "saved": "Die Schranke ist gespeichert",
+    "failed": "Die Schranke konnte nicht gespeichert werden. Versuch es noch mal.",
+    "leave": {
+      "title": "Ohne Speichern verlassen?",
+      "keep": "Weiter bearbeiten",
+      "discard": "Ohne Speichern verlassen"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Räume",
+    "mineClosed": "Dein Raum ist geschlossen",
+    "mineOpen": "Dein Raum ist offen · {{n}} drin",
+    "minePublic": "Offen · öffentlich · {{n}} drin",
+    "listTitle": "Öffentliche Räume",
+    "search": "Nach Besitzername oder Code suchen",
+    "searchLabel": "Räume suchen",
+    "searchClear": "Suche leeren",
+    "codeSuggest": "Mit Code {{code}} beitreten",
+    "codeSuggestHint": "Mit Code, ohne Schranke",
+    "all": "Alle",
+    "joinable": "Nur beitretbare",
+    "myLanguage": "Meine Sprache",
+    "join": "Beitreten",
+    "joinHint": "Betritt den Raum",
+    "state": {
+      "waiting": "Wartet",
+      "playing": "Im Spiel",
+      "full": "Voll",
+      "gated": "Nicht zugelassen"
+    },
+    "card": {
+      "openToAll": "Offen für alle",
+      "settled": "Feste Wertung",
+      "together": "Zusammen gespielt",
+      "need": "Braucht {{type}} {{range}}",
+      "needSettled": "Braucht eine feste Wertung in {{type}}",
+      "more": "und {{n}} weitere",
+      "label": "Raum von {{name}}, {{type}}, {{n}} von {{max}}, {{state}}"
+    },
+    "loading": "Räume werden geladen",
+    "loadError": "Die Räume konnten nicht geladen werden",
+    "retry": "Noch mal",
+    "offlineTitle": "Keine Verbindung zum Server",
+    "offlineBody": "Räume gibt es, wenn du online bist.",
+    "emptyTitle": "Gerade ist kein Raum offen.",
+    "emptyBody": "Ein Raum erscheint hier, wenn sein Besitzer drin ist und er öffentlich ist.",
+    "openMine": "Deinen Raum öffentlich machen",
+    "openLocked": "Ab Stufe {{level}}",
+    "playRanked": "Gewertet spielen",
+    "filterEmptyTitle": "Kein Raum passt zum Filter",
+    "clearFilter": "Filter löschen",
+    "searchEmpty": "Kein aktiver Raum eines Spielers, dessen Name mit {{q}} beginnt",
+    "searchNote": "Private und geschlossene Räume erscheinen nicht in der Suche.",
+    "end": "Das ist alles. Ein Raum erscheint hier, wenn sein Besitzer drin ist und er öffentlich ist.",
+    "notAvailable": "Öffentliche Räume sind gerade nicht verfügbar.",
+    "notEligible": {
+      "title": "Wertungsschranke",
+      "subtitle": "Über die Liste nur durch die Schranke",
+      "need": "{{type}}: braucht {{range}}",
+      "unsettled": "Deine {{rating}} · noch nicht fest",
+      "note": "Die Schranke gilt nur für den Beitritt über die Liste. Mit einem Code vom Besitzer kommst du immer rein.",
+      "ok": "Verstanden",
+      "below_one": "Deine {{rating}} · {{count}} Punkt zu wenig",
+      "below_other": "Deine {{rating}} · {{count}} Punkte zu wenig",
+      "above_one": "Deine {{rating}} · {{count}} Punkt darüber",
+      "above_other": "Deine {{rating}} · {{count}} Punkte darüber"
+    },
+    "email": {
+      "title": "E-Mail bestätigen",
+      "verify": "Jetzt bestätigen"
+    },
+    "searchShort_one": "Gib mindestens {{count}} Zeichen ein",
+    "searchShort_other": "Gib mindestens {{count}} Zeichen ein",
+    "newRooms_one": "{{count}} neuer Raum",
+    "newRooms_other": "{{count}} neue Räume",
+    "filterEmptyBody_one": "{{count}} offener Raum ohne Filter",
+    "filterEmptyBody_other": "{{count}} offene Räume ohne Filter"
   }
 }

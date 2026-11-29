@@ -268,6 +268,22 @@ export interface AdminOverview {
    * older fixtures still type-check.
    */
   stealth?: AdminStealthOverview;
+  /**
+   * The permanent rooms now (phase B, rooms spec 16.8): open sessions private and public, people in rooms, and the
+   * `rooms.public` switch. This server always sends it; optional only so older fixtures still type-check.
+   */
+  rooms?: AdminOverviewRooms;
+}
+
+/** AdminOverview.rooms. */
+export interface AdminOverviewRooms {
+  /** Live sessions, by their visibility now (with the switch off, all of them private). */
+  privateOpen: number;
+  publicOpen: number;
+  /** People in rooms now (away included). */
+  members: number;
+  /** The `rooms.public` switch is on. */
+  publicSwitch: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -445,7 +461,26 @@ export interface AdminAppVersionResult {
 //        · 403 googleRequired. rooms.visibility and the live session's become private; already private: nothing
 //        written, `audit: null`.
 // Like the moderation actions: a JSON `{}` body, a Google session where Google sign-in is offered, one admin_audit
-// row (`roomClose`, `roomPrivate`) per action that changed something. "חסימת חדרים ציבוריים" comes with phase B.
+// row (`roomClose`, `roomPrivate`) per action that changed something.
+//
+// Phase B (stage 20; rooms spec 10.6, 13.3, 16.8, 18.2) [R49, R52]:
+//   GET  /admin/api/rooms/public-switch                 → AdminRoomsPublicSwitch
+//   PUT  /admin/api/rooms/public-switch  { on }         → AdminRoomsPublicSwitchResult · 403 googleRequired. In
+//        server_settings (`rooms_public`), at once, no restart; audit `roomsPublicSwitch { from, to }`. Off: every
+//        live public session is private at once (its row keeps the choice), the list and public join answer
+//        503 notAvailable, and the apps show four tabs at their next /health.
+//   GET  /admin/api/rooms/metrics?days=7                → AdminRoomsMetrics (18.2; the R49 yardstick)
+//   GET  /admin/api/users/:id/sanctions                 → AdminSanctions (the player's public-rooms blocks)
+//   POST /admin/api/users/:id/sanctions/public-rooms  { durationMs: number | null, reason } → AdminSanctionResult
+//        "חסימת חדרים ציבוריים": durationMs one of ADMIN_PUBLIC_BLOCK_DURATIONS, null permanent; a live public
+//        room of that owner turns private at once. 409 notOpen: one is in force already (extend it instead)
+//   POST /admin/api/sanctions/:id/lift   {}             → AdminSanctionResult · 409 notOpen (lifted or over)
+//   POST /admin/api/sanctions/:id/extend { durationMs: number | null } → AdminSanctionResult (the new end counts
+//        from now; null: permanent) · 409 notOpen
+//   GET  /admin/api/sanctions?auto=1&open=1             → AdminSanctions (the automatic blocks to review, newest
+//        first; `open`: in force now)
+// Every action: a Google session where Google sign-in is offered, an admin_audit row (`roomsPublicSwitch`,
+// `publicRoomsBlock`, `sanctionLift`, `sanctionExtend`), no codes, no names.
 
 export const ADMIN_ROOMS_PATH = '/rooms';
 /** A player's room, by its owner (the admin's "search a room by player"), under ADMIN_API_PREFIX. */
@@ -457,6 +492,152 @@ export const ADMIN_ROOM_PRIVATE_PATH = '/rooms/:roomId/private';
 export const adminRoomClosePath = (roomId: string): string => `/rooms/${encodeURIComponent(roomId)}/close`;
 export const adminRoomPrivatePath = (roomId: string): string =>
   `/rooms/${encodeURIComponent(roomId)}/private`;
+
+export const ADMIN_ROOMS_PUBLIC_SWITCH_PATH = '/rooms/public-switch';
+export const ADMIN_ROOMS_METRICS_PATH = '/rooms/metrics';
+export const ADMIN_SANCTIONS_PATH = '/sanctions';
+export const ADMIN_USER_SANCTIONS_PATH = '/users/:id/sanctions';
+export const ADMIN_USER_PUBLIC_BLOCK_PATH = '/users/:id/sanctions/public-rooms';
+export const ADMIN_SANCTION_LIFT_PATH = '/sanctions/:id/lift';
+export const ADMIN_SANCTION_EXTEND_PATH = '/sanctions/:id/extend';
+export const adminUserSanctionsPath = (userId: string): string =>
+  `/users/${encodeURIComponent(userId)}/sanctions`;
+export const adminUserPublicBlockPath = (userId: string): string =>
+  `/users/${encodeURIComponent(userId)}/sanctions/public-rooms`;
+export const adminSanctionLiftPath = (id: string): string => `/sanctions/${encodeURIComponent(id)}/lift`;
+export const adminSanctionExtendPath = (id: string): string => `/sanctions/${encodeURIComponent(id)}/extend`;
+
+/** The `rooms.public` switch (10.6) [R49]: on in staging for testing; production at Moshe's word. */
+export interface AdminRoomsPublicSwitch {
+  /** On now. */
+  on: boolean;
+  /** ROOMS_PUBLIC_DEFAULT of the server's settings: what it is when never turned on the admin site. */
+  defaultOn: boolean;
+  /** When and by whom it was last turned on the admin site; null: never (the default). */
+  updatedAt: number | null;
+  updatedBy: string | null;
+}
+
+/** PUT /admin/api/rooms/public-switch. */
+export interface AdminRoomsPublicSwitchRequest {
+  on: boolean;
+}
+
+export interface AdminRoomsPublicSwitchResult {
+  switch: AdminRoomsPublicSwitch;
+  /** null when it was so already. */
+  audit: AdminAuditEntry | null;
+}
+
+/** The kinds of user_sanctions (13.3): voice comes with C1. */
+export const ADMIN_SANCTION_KINDS = ['voice', 'publicRooms'] as const;
+export type AdminSanctionKind = (typeof ADMIN_SANCTION_KINDS)[number];
+
+/** "חסימת חדרים ציבוריים" lengths offered: 24 h, 7 d, 30 d (and null: permanent). */
+export const ADMIN_PUBLIC_BLOCK_DURATIONS = [86_400_000, 7 * 86_400_000, 30 * 86_400_000] as const;
+/** A reason, at most this long (an admin's note; never shown to the player). */
+export const ADMIN_SANCTION_REASON_MAX = 300;
+
+/** A sanction (user_sanctions). */
+export interface AdminSanctionRow {
+  id: string;
+  userId: string;
+  userName: string;
+  kind: AdminSanctionKind;
+  /** 'listenOnly' | 'none' for voice (C1); null otherwise. */
+  level: string | null;
+  /** When it ends; null: until lifted. */
+  until: number | null;
+  /** Made by the server ([R52]: 3 owners in 7 days), not by an admin. */
+  auto: boolean;
+  /** The admin who made it (null for an automatic one). */
+  by: string | null;
+  reason: string | null;
+  createdAt: number;
+  liftedAt: number | null;
+  /** In force now: not lifted, and not past `until`. */
+  active: boolean;
+}
+
+export interface AdminSanctions {
+  /** Newest first. */
+  sanctions: AdminSanctionRow[];
+}
+
+/** POST …/public-rooms. `durationMs` null: permanent. */
+export interface AdminPublicBlockRequest {
+  durationMs: number | null;
+  reason: string;
+}
+
+/** POST /sanctions/:id/extend: a new end, from now (null: permanent). */
+export interface AdminSanctionExtendRequest {
+  durationMs: number | null;
+}
+
+export interface AdminSanctionResult {
+  sanction: AdminSanctionRow;
+  audit: AdminAuditEntry;
+}
+
+/**
+ * The rows of 18.2 the page shows (ADMIN_ROOMS_METRIC_IDS, each a number or null when there is nothing to count):
+ * - gamesPerSession: games per closed session (mean); sessions2plus: share of closed sessions with 2+ games (0–1);
+ * - visitedShare: share of the entries into someone else's room that came from "חדרים שהייתי בהם" (room_enter);
+ * - kicksPerSession: kicks and bans per closed session; kicksLiftedFast: share of them lifted within an hour
+ *   (room_ban_lift events over room_kick events: the rows do not keep a lift);
+ * - publicMedianPeak: the median over the days of each day's most public rooms at once (server_samples);
+ * - listViews, listJoins: rooms_list events, and room_enter {via:'list', result:'ok'};
+ * - gatedRooms: live public sessions with a gate now; gateRefusals: rooms_join_refused {reason:'gateRefused'};
+ * - roomGapAvg: the mean rating gap (highest − lowest rating before, of the seats) of public rooms' games;
+ * - rankedPerUserBefore, rankedPerUserAfter: ranked games per player who played one, in the window before this
+ *   one and in this one.
+ */
+export const ADMIN_ROOMS_METRIC_IDS = [
+  'gamesPerSession',
+  'sessions2plus',
+  'visitedShare',
+  'kicksPerSession',
+  'kicksLiftedFast',
+  'publicMedianPeak',
+  'listViews',
+  'listJoins',
+  'gatedRooms',
+  'gateRefusals',
+  'roomGapAvg',
+  'rankedPerUserBefore',
+  'rankedPerUserAfter',
+] as const;
+export type AdminRoomsMetricId = (typeof ADMIN_ROOMS_METRIC_IDS)[number];
+
+/**
+ * GET /admin/api/rooms/metrics?days= (18.2, from server_samples, room_sessions, games, game_players and app_events)
+ * [R49]. `yardstick` is the threshold of 10.6 over the last 7 days: each day's peak of connected players (the
+ * busiest sample's connections) and its private sessions with 2+ players (room_sessions not public, peak ≥ 2);
+ * `met` when every one of the 7 days reached both. A day without samples counts as 0.
+ */
+export interface AdminRoomsMetrics {
+  days: number;
+  yardstick: {
+    /** 10.6: 30 connected at the peak, 20 private sessions with 2+ a day, 7 days in a row. */
+    needPeak: number;
+    needSessions: number;
+    needDays: number;
+    /** Oldest first. */
+    perDay: { day: string; peak: number; sessions: number }[];
+    medianPeak: number;
+    met: boolean;
+  };
+  metrics: Record<AdminRoomsMetricId, number | null>;
+  /** The latest server sample (null: none yet). */
+  lastSample: {
+    at: number;
+    connections: number;
+    roomMembers: number;
+    publicRooms: number;
+    queue: number;
+  } | null;
+}
 
 /** What "סגור את החדר" and "הפוך לפרטי" answer: the room now, and the audit entry (null: nothing changed). */
 export interface AdminRoomActionResult {
@@ -477,8 +658,12 @@ export interface AdminRoomSessionRow {
   sessionId: string;
   ownerId: string;
   ownerName: string;
-  /** A1: always 'private'. */
+  /** Now (with the switch off: always 'private'). */
   visibility: 'private' | 'public';
+  /** Phase B: the gate's limited categories (rooms.ts gateSummary); `[]`: none. Always sent (optional for fixtures). */
+  gate?: { gameType: 'fast' | 'normal' | 'hard'; min: number | null; max: number | null }[];
+  /** Phase B: the room's language this session (rooms.ts ROOM_LANGUAGES), or null. Always sent. */
+  language?: string | null;
   phase: 'waiting' | 'starting' | 'playing';
   locked: boolean;
   /** "נסגר בסוף המשחק". */
@@ -500,6 +685,8 @@ export interface AdminRoomSessionRow {
 export interface AdminRoomCounts {
   /** Live sessions. */
   open: number;
+  /** Phase B: of them, public now. Always sent (optional for fixtures). */
+  publicOpen?: number;
   waiting: number;
   /** Starting (the countdown) or playing. */
   playing: number;
@@ -512,13 +699,21 @@ export interface AdminRoomCounts {
 /** The rooms' connection budget (16.7) [R45]: each member counts as ROOM_RULES.connectionsPerMember. */
 export interface AdminRoomConnections {
   used: number;
-  /** ROOM_RULES.maxRoomConnections. */
+  /** ROOM_RULES.maxRoomConnections (ROOMS_MAX_CONNECTIONS). */
   budget: number;
+  /**
+   * Phase B (16.7): every WebSocket connection of the server now, and Fly's hard_limit (CONNECTIONS_HARD_LIMIT).
+   * Always sent (optional for fixtures).
+   */
+  total?: number;
+  hardLimit?: number;
 }
 
 export interface AdminRooms {
   counts: AdminRoomCounts;
   connections: AdminRoomConnections;
+  /** Phase B: the `rooms.public` switch. Always sent (optional for fixtures). */
+  publicSwitch?: AdminRoomsPublicSwitch;
   /** The live sessions, the oldest open first. */
   sessions: AdminRoomSessionRow[];
   days: number;
@@ -914,6 +1109,10 @@ export const ADMIN_AUDIT_ACTIONS = [
   'minAppVersion',
   'roomClose',
   'roomPrivate',
+  'roomsPublicSwitch',
+  'publicRoomsBlock',
+  'sanctionLift',
+  'sanctionExtend',
 ] as const;
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
@@ -929,6 +1128,11 @@ export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
  * - roomClose (rooms A2): `{ roomId, sessionId, phase, members }`, the session as it was (`phase` 'waiting': it
  *   closed now; else at the end of its game); the player is the room's owner. Never the code, never names;
  * - roomPrivate (rooms A2): `{ roomId, from }`, the visibility before; the player is the room's owner.
+ * - roomsPublicSwitch (rooms B): `{ from, to }`, the `rooms.public` switch; no player;
+ * - publicRoomsBlock (rooms B): `{ sanctionId, until }` (until null: permanent); the player blocked. The reason
+ *   stays on the sanction, not here;
+ * - sanctionLift (rooms B): `{ sanctionId, kind, auto }`; sanctionExtend: `{ sanctionId, kind, from, to }` (the
+ *   ends, null: permanent). The player is the sanction's.
  */
 export interface AdminAuditEntry {
   id: string;

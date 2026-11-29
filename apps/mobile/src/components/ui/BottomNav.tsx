@@ -10,13 +10,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useRoomsPublic } from '../../state/serverFeatures';
 import { appTypeface, color, radius, size, space, text, tokens, uiFont } from '../../theme';
 import { motion, useReduceMotion } from '../../theme/motion';
 import { Icon, type IconName } from '../Icon';
 import { curve } from './motion';
 import { Text } from './Text';
 
-export type NavTab = 'home' | 'leaderboard' | 'history' | 'achievements';
+export type NavTab = 'home' | 'rooms' | 'leaderboard' | 'history' | 'achievements';
 
 /** Start → end: "בית" · "טבלת מובילים" · "היסטוריה" · "הישגים" (Dir-C-Home). In Hebrew "בית" is rightmost. */
 export const NAV_TABS: readonly { key: NavTab; icon: IconName }[] = [
@@ -26,9 +27,32 @@ export const NAV_TABS: readonly { key: NavTab; icon: IconName }[] = [
   { key: 'achievements', icon: 'trophy' },
 ];
 
+/**
+ * With the public rooms on (the server's `rooms.public`, stage 20, rooms spec 10.1 [R19]): five tabs, "חדרים"
+ * second (the door). Their labels are `nav.tabs5.*`, so the four tabs keep theirs exactly (Hebrew's "מובילים" in
+ * place of "טבלת מובילים" only here; any language too long for a fifth gets its short label there, D124).
+ */
+export const NAV_TABS_5: readonly { key: NavTab; icon: IconName }[] = [
+  { key: 'home', icon: 'home' },
+  { key: 'rooms', icon: 'door' },
+  { key: 'leaderboard', icon: 'leaderboard' },
+  { key: 'history', icon: 'history' },
+  { key: 'achievements', icon: 'trophy' },
+];
+
+/** The tabs and their labels' keys: four (the switch off: phase A as it was) or five. */
+export function navTabsOf(roomsPublic: boolean): {
+  tabs: readonly { key: NavTab; icon: IconName }[];
+  labels: 'nav.tabs' | 'nav.tabs5';
+} {
+  return roomsPublic ? { tabs: NAV_TABS_5, labels: 'nav.tabs5' } : { tabs: NAV_TABS, labels: 'nav.tabs' };
+}
+
 export interface BottomNavProps {
   active: NavTab;
   onSelect: (tab: NavTab) => void;
+  /** A tab with a dot (the Rooms tab's, ROOMS_UI.tabDot, DEC-31); none by default. */
+  dot?: NavTab | null;
   testID?: string;
 }
 
@@ -46,9 +70,10 @@ export const NAV_LABEL_FIT = { adjustsFontSizeToFit: true, minimumFontScale: 0.7
  * Height is 64 plus the real bottom safe area (the design draws 20). The active tab (VIS-10) has a pill behind
  * its icon and a bold label as well as the gold; a pressed tab shows the pressed overlay's pill.
  */
-export function BottomNav({ active, onSelect, testID }: BottomNavProps) {
+export function BottomNav({ active, onSelect, dot = null, testID }: BottomNavProps) {
   const { t } = useTranslation('ui');
   const { bottom } = useSafeAreaInsets();
+  const { tabs, labels } = navTabsOf(useRoomsPublic());
   return (
     <View
       accessibilityRole="tablist"
@@ -56,9 +81,9 @@ export function BottomNav({ active, onSelect, testID }: BottomNavProps) {
       testID={testID}
       style={[styles.bar, { height: size.navBar - size.navBarBottomInset + bottom, paddingBottom: bottom }]}
     >
-      {NAV_TABS.map(({ key, icon }) => {
+      {tabs.map(({ key, icon }) => {
         const selected = key === active;
-        const label = t(`nav.tabs.${key}`);
+        const label = labels === 'nav.tabs5' ? t(`nav.tabs5.${key}`) : t(`nav.tabs.${key}`);
         const tabID = testID && `${testID}-${key}`;
         return (
           <Pressable
@@ -81,6 +106,7 @@ export function BottomNav({ active, onSelect, testID }: BottomNavProps) {
                       <View style={[styles.pill, styles.pillPressed]} />
                     ) : null}
                     <Icon name={icon} size={size.icon.nav} color={tint} />
+                    {dot === key ? <View style={styles.dot} testID={tabID && `${tabID}-dot`} /> : null}
                   </View>
                   <Text
                     style={[styles.label, selected && styles.labelActive, { color: tint }]}
@@ -160,6 +186,15 @@ const styles = StyleSheet.create({
   },
   pillActive: {
     backgroundColor: color.nav.activePill,
+  },
+  dot: {
+    position: 'absolute',
+    top: space[1],
+    end: space[5],
+    width: space[4],
+    height: space[4],
+    borderRadius: radius.pill,
+    backgroundColor: color.accent,
   },
   pillPressed: {
     backgroundColor: color.pressedOverlay,

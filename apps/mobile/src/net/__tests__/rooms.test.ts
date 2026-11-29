@@ -136,6 +136,12 @@ describe('M20 net/rooms.ts: the settings of my room (A2)', () => {
     maxMembers: 4,
     tagline: 'forFun',
     rotations: { left: 2, max: 3, nextAt: 9_000 },
+    // Phase B (stage 20): what GET mine has since; the switch off here.
+    visibility: 'private',
+    gate: {},
+    settledOnly: false,
+    language: null,
+    publicCheck: { ok: false, missing: 'switchOff', xp: 0, needXp: 600, level: 1, needLevel: 3 },
   };
 
   it('PATCH mine with { tagline } (null for none); POST mine/code with no body; each answers my room', async () => {

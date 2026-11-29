@@ -439,6 +439,12 @@ describe('the permanent rooms (A1) on the real server', () => {
         members: 1,
         maxMembers: 4,
         rotations: { left: 3, max: 3, nextAt: null },
+        // Phase B (stage 20): private, no gate, automatic language; public rooms are off on this server.
+        visibility: 'private',
+        gate: {},
+        settledOnly: false,
+        language: null,
+        publicCheck: { ok: false, missing: 'switchOff', xp: 0, needXp: 600, level: 1, needLevel: 3 },
       },
     });
 
@@ -1192,8 +1198,8 @@ describe('the room settings and the admin actions (A2) on the real server', () =
       .from(rooms)
       .where(eq(rooms.ownerId, idOf('Xia')));
     expect([row?.tagline, row?.codeSetAt]).toEqual([null, null]);
-    // A body that is not a tagline: 400, field tagline.
-    for (const body of [{}, { tagline: 'party' }, { tagline: 7 }]) {
+    // A body that is not a tagline: 400, field tagline (phase B: an empty body is 400 field body, below).
+    for (const body of [{ tagline: 'party' }, { tagline: 7 }]) {
       const r = await send<RoomsError>('PATCH', 'Xia', ROOMS_PATHS.mine, body);
       expect([r.status, r.body.error, r.body.field, r.body.rooms]).toEqual([
         400,
@@ -1202,6 +1208,8 @@ describe('the room settings and the admin actions (A2) on the real server', () =
         true,
       ]);
     }
+    const empty = await send<RoomsError>('PATCH', 'Xia', ROOMS_PATHS.mine, {});
+    expect([empty.status, empty.body.error, empty.body.field]).toEqual([400, 'badRequest', 'body']);
   });
 
   it('[S40] the tagline: each of the 6 and none are kept, and every member of a live room sees it at once', async () => {

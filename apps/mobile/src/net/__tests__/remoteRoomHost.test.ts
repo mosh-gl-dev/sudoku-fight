@@ -422,17 +422,21 @@ describe('M1 RemoteRoomHost: the lists', () => {
 });
 
 describe('M20 RemoteRoomHost: the settings of my room (A2); M22 their analytics', () => {
-  it('setTagline: PATCH mine; room_settings with the id, or none', async () => {
+  it('updateMine (the tagline): PATCH mine; room_settings with the id, or none (M32: replaces setTagline)', async () => {
     const { server, host, track } = setup();
     server.myRoomValue = myRoomOf();
-    const out = await host.setTagline('forFun');
+    const out = await host.updateMine({ tagline: 'forFun' });
     expect(out).toEqual({ ok: true, value: myRoomOf({ tagline: 'forFun' }) });
-    await host.setTagline(null);
+    await host.updateMine({ tagline: null });
     expect(server.calls).toEqual([
       { route: 'patchMine', body: { tagline: 'forFun' } },
       { route: 'patchMine', body: { tagline: null } },
     ]);
-    expect(tracked(track, 'room_settings')).toEqual([{ tagline: 'forFun' }, { tagline: 'none' }]);
+    expect(tracked(track, 'room_settings')).toEqual([
+      { tagline: 'forFun', visibility: 'private', limitedKeys: 0 },
+      { tagline: 'none', visibility: 'private', limitedKeys: 0 },
+    ]);
+    expect('setTagline' in host).toBe(false);
   });
 
   it('rotateCode: POST mine/code; room_code_rotate with the rotations left, never the code', async () => {
@@ -459,7 +463,7 @@ describe('M20 RemoteRoomHost: the settings of my room (A2); M22 their analytics'
       ok: false,
       problem: { code: 'tooManyRequests', cap: 'codeRotations', retryAfterSec: 3600 },
     });
-    expect(await host.setTagline('quiet')).toEqual({ ok: false, problem: { code: 'notOpen' } });
+    expect(await host.updateMine({ tagline: 'quiet' })).toEqual({ ok: false, problem: { code: 'notOpen' } });
     expect(tracked(track, 'room_code_rotate')).toEqual([]);
     expect(tracked(track, 'room_settings')).toEqual([]);
   });
@@ -475,7 +479,10 @@ describe('M20 RemoteRoomHost: the settings of my room (A2); M22 their analytics'
     const server = new FakeRoomsServer();
     const { host } = fakeRoomHost(server, { http: () => null });
     expect(await host.rotateCode()).toEqual({ ok: false, problem: { code: 'unauthorized' } });
-    expect(await host.setTagline('quiet')).toEqual({ ok: false, problem: { code: 'unauthorized' } });
+    expect(await host.updateMine({ tagline: 'quiet' })).toEqual({
+      ok: false,
+      problem: { code: 'unauthorized' },
+    });
     expect(server.calls).toEqual([]);
   });
 });

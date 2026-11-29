@@ -67,8 +67,9 @@ function props(o: Partial<RoomSettingsScreenProps> = {}): RoomSettingsScreenProp
     loadMine: jest.fn(async () => ok<MyRoom | null>(myRoomOf({ open: true, members: 1 }))),
     loadBans: jest.fn(async () => ok<RoomBan[]>([])),
     bans: [],
-    setTagline: jest.fn(async (tagline: RoomTagline | null) =>
-      ok(tagline === null ? myRoomOf() : myRoomOf({ tagline })),
+    // Stage 20: the tagline goes through updateMine (setTagline is gone).
+    updateMine: jest.fn(async ({ tagline }: { tagline?: RoomTagline | null }) =>
+      ok(tagline == null ? myRoomOf() : myRoomOf({ tagline })),
     ),
     rotateCode: jest.fn(async () =>
       ok(myRoomOf({ code: 'P3W8NT', rotations: { left: 2, max: 3, nextAt: NOW + 30 * DAY } })),
@@ -179,13 +180,13 @@ describe('M17 "סגנון החדר"', () => {
     const { p } = await show();
     await press('room-settings-tagline');
     await press('tagline-sheet-forFun');
-    expect(p.setTagline).toHaveBeenCalledWith('forFun');
+    expect(p.updateMine).toHaveBeenCalledWith({ tagline: 'forFun' });
     expect(screen.getByTestId('room-settings-tagline-value')).toHaveTextContent('בשביל הכיף');
     // Back to none.
     await press('room-settings-tagline');
     expect(screen.getByTestId('tagline-sheet-forFun')).toHaveProp('accessibilityState', { checked: true });
     await press('tagline-sheet-none');
-    expect(p.setTagline).toHaveBeenLastCalledWith(null);
+    expect(p.updateMine).toHaveBeenLastCalledWith({ tagline: null });
     expect(screen.getByTestId('room-settings-tagline-value')).toHaveTextContent('ללא');
   });
 
@@ -194,13 +195,13 @@ describe('M17 "סגנון החדר"', () => {
     expect(screen.getByTestId('room-settings-tagline-value')).toHaveTextContent('בלי דיבורים');
     await press('room-settings-tagline');
     await press('tagline-sheet-quiet');
-    expect(p.setTagline).not.toHaveBeenCalled();
+    expect(p.updateMine).not.toHaveBeenCalled();
   });
 
   it('a refusal: the toast, and the old value back', async () => {
     const { p } = await show({
       loadMine: async () => ok(myRoomOf({ tagline: 'serious' })),
-      setTagline: async () => ({ ok: false, problem: { code: 'network' } }),
+      updateMine: async () => ({ ok: false, problem: { code: 'network' } }),
     });
     await press('room-settings-tagline');
     await press('tagline-sheet-beginners');

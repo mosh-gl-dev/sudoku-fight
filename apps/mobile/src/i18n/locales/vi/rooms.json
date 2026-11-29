@@ -32,7 +32,12 @@
     "disabled": "Máy chủ này không có phòng.",
     "unavailable": "Máy chủ hiện không khả dụng. Hãy thử lại sau giây lát.",
     "internal": "Đã có lỗi xảy ra. Hãy thử lại sau giây lát.",
-    "other": "Hiện bạn không thể vào phòng này."
+    "other": "Hiện bạn không thể vào phòng này.",
+    "gateRefused": "Phòng này chỉ mở cho người chơi trong một khoảng điểm nhất định.",
+    "emailNotVerified": "Để vào phòng công khai, hãy xác minh email.",
+    "levelTooLow": "Để tham gia từ danh sách, bạn cần cấp {{level}}.",
+    "accountTooNew": "Tài khoản quá mới. Hãy thử lại vào ngày mai.",
+    "publicRoomsBlocked": "Hiện bạn không thể vào phòng công khai."
   },
   "wait": {
     "seconds_other": "{{count}} giây",
@@ -47,7 +52,8 @@
       "open": "Đang mở",
       "playing": "Đang chơi",
       "full": "Đầy",
-      "closed": "Đã đóng"
+      "closed": "Đã đóng",
+      "gated": "Không đủ điều kiện"
     },
     "rowLabel": "Phòng của {{name}}, {{state}}, {{n}} trên {{max}}",
     "rowLabelClosed": "Phòng của {{name}}, {{state}}",
@@ -63,7 +69,9 @@
     "fullToast": "Phòng hiện đã đầy.",
     "loading": "Đang tải các phòng bạn từng vào",
     "loadError": "Không tải được.",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "showAllShort": "Xem tất cả",
+    "closedLine_other": "{{count}} phòng tôi từng vào · đang đóng"
   },
   "inRoom": {
     "switchTitle": "Chuyển sang phòng của {{name}}?",
@@ -185,7 +193,24 @@
     },
     "lockHint": "Không ai mới vào được cho đến khi bạn mở hoặc phòng đóng",
     "subtitle": "Phòng của {{name}}",
-    "title": "Cài đặt phòng"
+    "title": "Cài đặt phòng",
+    "public": {
+      "title": "Ai được vào",
+      "private": "Riêng tư",
+      "public": "Công khai",
+      "privateHint": "Chỉ người có mã hoặc liên kết.",
+      "publicHint": "Hiện trong thẻ Phòng khi bạn ở trong phòng.",
+      "locked": "Mở khóa ở cấp {{level}}",
+      "email": "Để mở công khai, hãy xác minh email.",
+      "blocked": "Hiện bạn không thể mở phòng công khai.",
+      "verify": "Xác minh ngay",
+      "gate": "Ngưỡng điểm",
+      "gateHint": "Chỉ áp dụng khi phòng công khai",
+      "language": "Ngôn ngữ phòng",
+      "languageAuto": "Tự động · {{language}}",
+      "failed": "Không lưu được. Hãy thử lại.",
+      "needLevel": "Để mở công khai, bạn cần cấp {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -198,7 +223,9 @@
       "closing": "Chủ phòng đã rời đi. Phòng sẽ đóng khi ván kết thúc.",
       "gameFailed": "Không bắt đầu được ván. Hãy thử lại.",
       "lost": "Mất kết nối. Đang kết nối lại…",
-      "serverUpdating": "Máy chủ đang cập nhật. Đang đưa bạn về phòng…"
+      "serverUpdating": "Máy chủ đang cập nhật. Đang đưa bạn về phòng…",
+      "public": "Phòng của bạn đang công khai",
+      "makePrivate": "Chuyển riêng tư"
     },
     "button": {
       "invite": "Mời bạn bè",
@@ -252,7 +279,7 @@
       "starting": "Ván đang bắt đầu",
       "waitOwner": "Đang chờ chủ phòng"
     },
-    "leave": "Rời phòng",
+    "leave": "Thoát",
     "leaveQuestion": {
       "confirm": "Đóng phòng",
       "stay": "Ở lại",
@@ -315,6 +342,121 @@
       "codeRotatedA11y": "Mã phòng đã được đổi. Hãy xin mã mới từ chủ phòng."
     },
     "shareMessage": "Chơi Sudoku Fight với mình nhé! Mã phòng: {{code}}\n{{link}}",
-    "title": "Phòng của {{name}}"
+    "title": "Phòng của {{name}}",
+    "idle": {
+      "title": "Bạn còn đó không?",
+      "here": "Tôi ở đây",
+      "body_other": "Nếu không trả lời, phòng sẽ thành riêng tư sau {{count}} giây."
+    },
+    "notice": {
+      "title": "Phòng của bạn giờ là riêng tư",
+      "privateIdle": "Phòng trở lại riêng tư vì không có hoạt động.",
+      "privateBlocked": "Hiện bạn không thể mở phòng công khai, nên phòng là riêng tư.",
+      "privateAdmin": "Đội ngũ đã chuyển phòng của bạn sang riêng tư.",
+      "privateSwitchOff": "Phòng công khai hiện không khả dụng. Phòng của bạn là riêng tư."
+    },
+    "reset": {
+      "title": "Phòng của bạn giờ là riêng tư",
+      "level": "Để mở công khai, bạn cần cấp {{level}}.",
+      "email": "Để mở công khai, bạn cần email đã xác minh.",
+      "blocked": "Hiện bạn không thể mở công khai.",
+      "ok": "Đã hiểu"
+    }
+  },
+  "gateText": {
+    "upTo": "đến {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Ngưỡng điểm",
+    "explain": "Ngưỡng áp dụng cho người vào từ danh sách. Ai có mã hoặc liên kết luôn vào được.",
+    "and": "và",
+    "options": {
+      "none": "Không giới hạn",
+      "min": "Tối thiểu",
+      "max": "Tối đa",
+      "range": "Khoảng"
+    },
+    "mine": "Của bạn {{rating}}",
+    "league": "{{league}} trở lên",
+    "nearMe": "Gần tôi {{span}}",
+    "settled": "Chỉ người chơi có điểm ổn định",
+    "settledHint": "Không có người chơi điểm còn tạm thời",
+    "summary": "Trong danh sách: {{gate}}",
+    "error": "Mức tối thiểu cao hơn mức tối đa.",
+    "save": "Lưu",
+    "saved": "Đã lưu ngưỡng",
+    "failed": "Không lưu được ngưỡng. Hãy thử lại.",
+    "leave": {
+      "title": "Thoát mà không lưu?",
+      "keep": "Tiếp tục sửa",
+      "discard": "Thoát không lưu"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Phòng",
+    "mineClosed": "Phòng của bạn đang đóng",
+    "mineOpen": "Phòng của bạn đang mở · {{n}} người",
+    "minePublic": "Mở · công khai · {{n}} người",
+    "listTitle": "Phòng công khai",
+    "search": "Tìm theo tên chủ phòng hoặc mã",
+    "searchLabel": "Tìm phòng",
+    "searchClear": "Xóa tìm kiếm",
+    "codeSuggest": "Tham gia bằng mã {{code}}",
+    "codeSuggestHint": "Bằng mã, không qua ngưỡng",
+    "all": "Tất cả",
+    "joinable": "Chỉ phòng tôi vào được",
+    "myLanguage": "Ngôn ngữ của tôi",
+    "join": "Tham gia",
+    "joinHint": "Vào phòng",
+    "state": {
+      "waiting": "Đang chờ",
+      "playing": "Đang chơi",
+      "full": "Đầy",
+      "gated": "Không đủ điều kiện"
+    },
+    "card": {
+      "openToAll": "Mở cho mọi người",
+      "settled": "Điểm ổn định",
+      "together": "Đã chơi cùng",
+      "need": "Cần {{type}} {{range}}",
+      "needSettled": "Cần điểm {{type}} ổn định",
+      "more": "và {{n}} mục khác",
+      "label": "Phòng của {{name}}, {{type}}, {{n}} trên {{max}}, {{state}}"
+    },
+    "loading": "Đang tải phòng",
+    "loadError": "Không tải được phòng",
+    "retry": "Thử lại",
+    "offlineTitle": "Không có kết nối máy chủ",
+    "offlineBody": "Phòng sẵn sàng khi có kết nối.",
+    "emptyTitle": "Hiện chưa có phòng nào mở.",
+    "emptyBody": "Phòng hiện ở đây khi chủ phòng có mặt và phòng mở công khai.",
+    "openMine": "Mở phòng của bạn công khai",
+    "openLocked": "Mở khóa ở cấp {{level}}",
+    "playRanked": "Chơi xếp hạng",
+    "filterEmptyTitle": "Không có phòng hợp bộ lọc",
+    "clearFilter": "Xóa bộ lọc",
+    "searchEmpty": "Không có phòng đang hoạt động của người chơi có tên bắt đầu bằng {{q}}",
+    "searchNote": "Phòng riêng tư và phòng đóng không hiện trong tìm kiếm.",
+    "end": "Hết rồi. Phòng hiện ở đây khi chủ phòng có mặt và phòng mở công khai.",
+    "notAvailable": "Phòng công khai hiện không khả dụng.",
+    "notEligible": {
+      "title": "Ngưỡng điểm",
+      "subtitle": "Vào từ danh sách phải qua ngưỡng",
+      "need": "{{type}}: cần {{range}}",
+      "unsettled": "Của bạn {{rating}} · chưa ổn định",
+      "note": "Ngưỡng chỉ áp dụng khi vào từ danh sách. Có mã từ chủ phòng thì luôn vào được.",
+      "ok": "Đã hiểu",
+      "below_other": "Của bạn {{rating}} · thiếu {{count}} điểm",
+      "above_other": "Của bạn {{rating}} · cao hơn {{count}} điểm"
+    },
+    "email": {
+      "title": "Xác minh email",
+      "verify": "Xác minh ngay"
+    },
+    "searchShort_other": "Nhập ít nhất {{count}} ký tự",
+    "newRooms_other": "{{count}} phòng mới",
+    "filterEmptyBody_other": "{{count}} phòng đang mở nếu bỏ bộ lọc"
   }
 }

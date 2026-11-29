@@ -144,3 +144,35 @@ function isHttpsUrl(value: unknown): value is string {
 export function isAppTooOldSignal(code: unknown, message: unknown): boolean {
   return code === APP_TOO_OLD_STATUS || (typeof message === 'string' && message.startsWith(APP_TOO_OLD));
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// GET /health's answer (APP_VERSION_CHECK_PATH): the app already asks it at start and on every return to the
+// foreground, so the server's switches the app must know ride along (rooms spec §10.1, stage 20).
+
+/**
+ * What this server has on now, for the app:
+ * - `roomsPublic` (phase B, `rooms.public` in server_settings; ROOMS_PUBLIC_DEFAULT): the public rooms. Off: the
+ *   app shows the four tabs of phase A, and no public setting anywhere.
+ */
+export interface ServerFeatures {
+  roomsPublic: boolean;
+}
+
+/** GET /health → 200. */
+export interface HealthReport {
+  ok: true;
+  engine: string;
+  protocol: number;
+  features: ServerFeatures;
+}
+
+/** Every switch off: an answer with no `features`, or one the app can't read. */
+export const NO_SERVER_FEATURES: ServerFeatures = { roomsPublic: false };
+
+/** The features of a /health answer; anything but an explicit true is off. */
+export function readServerFeatures(body: unknown): ServerFeatures {
+  if (typeof body !== 'object' || body === null) return { ...NO_SERVER_FEATURES };
+  const features = (body as { features?: unknown }).features;
+  if (typeof features !== 'object' || features === null) return { ...NO_SERVER_FEATURES };
+  return { roomsPublic: (features as { roomsPublic?: unknown }).roomsPublic === true };
+}

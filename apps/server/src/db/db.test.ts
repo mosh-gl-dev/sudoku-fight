@@ -56,14 +56,17 @@ describe('database', () => {
       'retired_names',
       'room_bans',
       'room_codes_retired',
+      'room_list_strikes',
       'room_sessions',
       'room_visits',
       'rooms',
+      'server_samples',
       'server_settings',
       'suspended_sign_ins',
       'user_achievements',
       'user_blocks',
       'user_levels',
+      'user_sanctions',
       'users',
       'xp',
     ]);
@@ -930,6 +933,109 @@ describe('migration 0014: rooms A2 (docs/05-ROOMS-SPEC.md §3.2, §3.4, §16.5) 
         sql`select indexdef as def from pg_indexes where indexname = 'room_codes_retired_room_idx'`,
       );
       expect(index?.def).toMatch(/\(room_id, retired_at DESC[^)]*\) WHERE \(room_id IS NOT NULL\)/);
+    });
+  });
+});
+
+describe('migration 0015: the public rooms (docs/05-ROOMS-SPEC.md §9.4, §13.3, §16.5, §18.2) [S52]', () => {
+  it('runs on a database that has 0014 with rooms and recent opponents: nothing existing changes', async () => {
+    const migrations = foldersBefore(15);
+    const dataDir = mkdtempSync(path.join(os.tmpdir(), 'sudoku-pglite-'));
+    try {
+      const before = await createDb(
+        { database: { kind: 'pglite', dataDir } },
+        { migrationsFolder: migrations },
+      );
+      await insertOldUsers(before.db, [
+        { id: 'ana', avatarId: null },
+        { id: 'ben', avatarId: null },
+      ]);
+      await before.db.execute(sql`insert into rooms (id, owner_id, code, visibility)
+                                  values ('c0ffee00-0000-4000-8000-000000000001', 'ana', 'K7M4QX', 'public')`);
+      await before.db.execute(sql`insert into opponent_history (user_id, opponent_id, game_type)
+                                  values ('ana', 'ben', 'fast')`);
+      await before.close();
+
+      const after = await createDb({ database: { kind: 'pglite', dataDir } });
+      try {
+        expect(await queryRows(after.db, sql`select code, visibility from rooms`)).toEqual([
+          { code: 'K7M4QX', visibility: 'public' },
+        ]);
+        expect(
+          await queryRows(after.db, sql`select user_id, opponent_id, room_played_at from opponent_history`),
+        ).toEqual([{ user_id: 'ana', opponent_id: 'ben', room_played_at: null }]);
+        for (const table of ['user_sanctions', 'room_list_strikes', 'server_samples'])
+          expect(
+            await queryRows(after.db, sql`select count(*)::int as n from ${sql.identifier(table)}`),
+          ).toEqual([{ n: 0 }]);
+      } finally {
+        await after.close();
+      }
+    } finally {
+      rmSync(migrations, { recursive: true, force: true });
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  describe('on an empty database', () => {
+    let t: TestDb;
+    beforeAll(async () => {
+      t = await createTestDb();
+    }, 30_000);
+    beforeEach(async () => {
+      await t.reset();
+      await insertOldUsers(t.db, [
+        { id: 'ana', avatarId: null },
+        { id: 'ben', avatarId: null },
+      ]);
+    });
+    afterAll(() => t.close());
+
+    it('a sanction is voice or publicRooms; its open rows have their partial index', async () => {
+      await t.db.execute(
+        sql`insert into user_sanctions (id, user_id, kind) values ('s1', 'ana', 'publicRooms')`,
+      );
+      await t.db.execute(
+        sql`insert into user_sanctions (id, user_id, kind, level) values ('s2', 'ana', 'voice', 'none')`,
+      );
+      await expect(
+        t.db.execute(sql`insert into user_sanctions (id, user_id, kind) values ('s3', 'ana', 'chat')`),
+      ).rejects.toThrow();
+      await expect(
+        t.db.execute(sql`insert into user_sanctions (id, user_id, kind) values ('s4', 'nobody', 'voice')`),
+      ).rejects.toThrow();
+      const [index] = await queryRows<{ def: string }>(
+        t.db,
+        sql`select indexdef as def from pg_indexes where indexname = 'user_sanctions_open_idx'`,
+      );
+      expect(index?.def).toMatch(/\(user_id, kind\) WHERE \(lifted_at IS NULL\)/);
+    });
+
+    it('a strike: one per guest and owner; the cascades of a users row cover both new tables', async () => {
+      await t.db.execute(
+        sql`insert into room_list_strikes (user_id, owner_id, at) values ('ben', 'ana', now())`,
+      );
+      await expect(
+        t.db.execute(sql`insert into room_list_strikes (user_id, owner_id, at) values ('ben', 'ana', now())`),
+      ).rejects.toThrow();
+      await t.db.execute(
+        sql`insert into user_sanctions (id, user_id, kind, auto) values ('s1', 'ben', 'publicRooms', true)`,
+      );
+      await t.db.execute(sql`delete from users where id = 'ana'`);
+      expect(await queryRows(t.db, sql`select count(*)::int as n from room_list_strikes`)).toEqual([
+        { n: 0 },
+      ]);
+      await t.db.execute(sql`delete from users where id = 'ben'`);
+      expect(await queryRows(t.db, sql`select count(*)::int as n from user_sanctions`)).toEqual([{ n: 0 }]);
+    });
+
+    it('a sample per moment (its time is the key)', async () => {
+      await t.db.execute(sql`insert into server_samples (at, connections, room_members, public_rooms,
+                             private_sessions_2plus, queue) values ('2026-11-29T10:00:00Z', 5, 2, 1, 0, 1)`);
+      await expect(
+        t.db.execute(sql`insert into server_samples (at, connections, room_members, public_rooms,
+                         private_sessions_2plus, queue) values ('2026-11-29T10:00:00Z', 6, 2, 1, 0, 1)`),
+      ).rejects.toThrow();
     });
   });
 });

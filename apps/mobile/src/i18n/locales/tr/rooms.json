@@ -33,7 +33,12 @@
     "disabled": "Bu sunucuda odalar kullanılamıyor.",
     "unavailable": "Sunucu şu an kullanılamıyor. Birazdan tekrar dene.",
     "internal": "Bir şeyler ters gitti. Birazdan tekrar dene.",
-    "other": "Şu an bu odaya giremezsin."
+    "other": "Şu an bu odaya giremezsin.",
+    "gateRefused": "Bu oda yalnızca belirli bir puan aralığındaki oyunculara açık.",
+    "emailNotVerified": "Herkese açık bir odaya girmek için e-postanı doğrula.",
+    "levelTooLow": "Listeden katılmak için {{level}}. seviye gerekiyor.",
+    "accountTooNew": "Hesabın çok yeni. Yarın tekrar dene.",
+    "publicRoomsBlocked": "Şu an herkese açık odalara katılamazsın."
   },
   "wait": {
     "seconds_one": "bir saniye",
@@ -51,7 +56,8 @@
       "open": "Açık",
       "playing": "Oyunda",
       "full": "Dolu",
-      "closed": "Kapalı"
+      "closed": "Kapalı",
+      "gated": "Şartı karşılamıyor"
     },
     "rowLabel": "{{name}} adlı oyuncunun odası, {{state}}, {{n}} / {{max}}",
     "rowLabelClosed": "{{name}} adlı oyuncunun odası, {{state}}",
@@ -67,7 +73,10 @@
     "fullToast": "Oda şu an dolu.",
     "loading": "Bulunduğun odalar yükleniyor",
     "loadError": "Yükleyemedik.",
-    "retry": "Tekrar dene"
+    "retry": "Tekrar dene",
+    "showAllShort": "Tümünü göster",
+    "closedLine_one": "Bulunduğum {{count}} oda · şu an kapalı",
+    "closedLine_other": "Bulunduğum {{count}} oda · şu an kapalı"
   },
   "inRoom": {
     "switchTitle": "{{name}} adlı oyuncunun odasına geçilsin mi?",
@@ -194,7 +203,24 @@
     },
     "lockHint": "Sen açana ya da oda kapanana kadar yeni kimse giremez",
     "subtitle": "{{name}} adlı oyuncunun odası",
-    "title": "Oda ayarları"
+    "title": "Oda ayarları",
+    "public": {
+      "title": "Kimler girebilir",
+      "private": "Özel",
+      "public": "Herkese açık",
+      "privateHint": "Yalnızca kodu veya bağlantısı olanlar.",
+      "publicHint": "Sen içerideyken Odalar sekmesinde görünür.",
+      "locked": "{{level}}. seviyede açılır",
+      "email": "Herkese açmak için e-postanı doğrula.",
+      "blocked": "Odanı şu an herkese açamazsın.",
+      "verify": "Şimdi doğrula",
+      "gate": "Puan şartı",
+      "gateHint": "Yalnızca oda herkese açıkken geçerli",
+      "language": "Oda dili",
+      "languageAuto": "Otomatik · {{language}}",
+      "failed": "Kaydedilemedi. Tekrar dene.",
+      "needLevel": "Herkese açmak için {{level}}. seviye gerekiyor."
+    }
   },
   "table": {
     "badge": {
@@ -207,7 +233,9 @@
       "closing": "Oda sahibi çıktı. Oda oyun bitince kapanacak.",
       "gameFailed": "Oyun başlatılamadı. Tekrar dene.",
       "lost": "Bağlantı koptu. Yeniden bağlanıyor…",
-      "serverUpdating": "Sunucu güncelleniyor. Seni odaya geri götürüyoruz…"
+      "serverUpdating": "Sunucu güncelleniyor. Seni odaya geri götürüyoruz…",
+      "public": "Odan herkese açık",
+      "makePrivate": "Özel yap"
     },
     "button": {
       "invite": "Arkadaş davet et",
@@ -331,6 +359,127 @@
       "codeRotatedA11y": "Oda kodu değişti. Yeni kodu oda sahibinden iste."
     },
     "shareMessage": "Benimle Sudoku Fight oyna! Oda kodu: {{code}}\n{{link}}",
-    "title": "{{name}} adlı oyuncunun odası"
+    "title": "{{name}} adlı oyuncunun odası",
+    "idle": {
+      "title": "Hâlâ burada mısın?",
+      "here": "Buradayım",
+      "body_one": "Yanıt gelmezse oda {{count}} saniye içinde özel olur.",
+      "body_other": "Yanıt gelmezse oda {{count}} saniye içinde özel olur."
+    },
+    "notice": {
+      "title": "Odan artık özel",
+      "privateIdle": "Odada hareket olmadığı için oda yeniden özel oldu.",
+      "privateBlocked": "Odanı şu an herkese açamazsın, bu yüzden özel.",
+      "privateAdmin": "Ekip odanı özel yaptı.",
+      "privateSwitchOff": "Herkese açık odalar şu an kullanılamıyor. Odan özel."
+    },
+    "reset": {
+      "title": "Odan artık özel",
+      "level": "Herkese açmak için {{level}}. seviye gerekiyor.",
+      "email": "Herkese açmak için doğrulanmış bir e-posta gerekiyor.",
+      "blocked": "Odanı şu an herkese açamazsın.",
+      "ok": "Anladım"
+    }
+  },
+  "gateText": {
+    "upTo": "{{max}} ve altı",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Puan şartı",
+    "explain": "Şart, listeden katılanlar için geçerli. Kodu veya bağlantısı olan herkes her zaman girer.",
+    "and": "ve",
+    "options": {
+      "none": "Sınır yok",
+      "min": "En az",
+      "max": "En çok",
+      "range": "Aralık"
+    },
+    "mine": "Seninki {{rating}}",
+    "league": "{{league}} ve üstü",
+    "nearMe": "Bana yakın {{span}}",
+    "settled": "Yalnızca puanı kesinleşmiş oyuncular",
+    "settledHint": "Puanı hâlâ geçici olanlar giremez",
+    "summary": "Listede: {{gate}}",
+    "error": "En az değeri en çok değerinden büyük.",
+    "save": "Kaydet",
+    "saved": "Şart kaydedildi",
+    "failed": "Şart kaydedilemedi. Tekrar dene.",
+    "leave": {
+      "title": "Kaydetmeden çıkılsın mı?",
+      "keep": "Düzenlemeye devam et",
+      "discard": "Kaydetmeden çık"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Odalar",
+    "mineClosed": "Odan kapalı",
+    "mineOpen": "Odan açık · içeride {{n}}",
+    "minePublic": "Açık · herkese açık · içeride {{n}}",
+    "listTitle": "Herkese açık odalar",
+    "search": "Oda sahibinin adıyla veya kodla ara",
+    "searchLabel": "Oda ara",
+    "searchClear": "Aramayı temizle",
+    "codeSuggest": "{{code}} koduyla katıl",
+    "codeSuggestHint": "Kodla, şartsız",
+    "all": "Tümü",
+    "joinable": "Yalnızca girebildiklerim",
+    "myLanguage": "Benim dilim",
+    "join": "Katıl",
+    "joinHint": "Odaya girer",
+    "state": {
+      "waiting": "Bekliyor",
+      "playing": "Oyunda",
+      "full": "Dolu",
+      "gated": "Şartı karşılamıyor"
+    },
+    "card": {
+      "openToAll": "Herkese açık",
+      "settled": "Kesin puan",
+      "together": "Birlikte oynadınız",
+      "need": "Gerekli: {{type}} {{range}}",
+      "needSettled": "Gerekli: kesin {{type}} puanı",
+      "more": "ve {{n}} tane daha",
+      "label": "{{name}} adlı oyuncunun odası, {{type}}, {{n}}/{{max}}, {{state}}"
+    },
+    "loading": "Odalar yükleniyor",
+    "loadError": "Odalar yüklenemedi",
+    "retry": "Tekrar dene",
+    "offlineTitle": "Sunucuya bağlantı yok",
+    "offlineBody": "Odalar bağlantı olduğunda kullanılabilir.",
+    "emptyTitle": "Şu an açık oda yok.",
+    "emptyBody": "Bir oda, sahibi içerideyken ve herkese açıkken burada görünür.",
+    "openMine": "Odanı herkese aç",
+    "openLocked": "{{level}}. seviyede açılır",
+    "playRanked": "Dereceli oyna",
+    "filterEmptyTitle": "Filtreye uyan oda yok",
+    "clearFilter": "Filtreyi temizle",
+    "searchEmpty": "Adı {{q}} ile başlayan bir oyuncunun aktif odası yok",
+    "searchNote": "Özel ve kapalı odalar aramada görünmez.",
+    "end": "Hepsi bu. Bir oda, sahibi içerideyken ve herkese açıkken burada görünür.",
+    "notAvailable": "Herkese açık odalar şu an kullanılamıyor.",
+    "notEligible": {
+      "title": "Puan şartı",
+      "subtitle": "Listeden yalnızca şartla girilir",
+      "need": "{{type}}: gerekli {{range}}",
+      "unsettled": "Seninki {{rating}} · henüz kesin değil",
+      "note": "Şart yalnızca listeden katılırken geçerli. Oda sahibinden alınan kodla her zaman girersin.",
+      "ok": "Anladım",
+      "below_one": "Seninki {{rating}} · {{count}} puan eksik",
+      "below_other": "Seninki {{rating}} · {{count}} puan eksik",
+      "above_one": "Seninki {{rating}} · {{count}} puan fazla",
+      "above_other": "Seninki {{rating}} · {{count}} puan fazla"
+    },
+    "email": {
+      "title": "E-postanı doğrula",
+      "verify": "Şimdi doğrula"
+    },
+    "searchShort_one": "En az {{count}} karakter yaz",
+    "searchShort_other": "En az {{count}} karakter yaz",
+    "newRooms_one": "{{count}} yeni oda",
+    "newRooms_other": "{{count}} yeni oda",
+    "filterEmptyBody_one": "Filtre olmadan {{count}} açık oda",
+    "filterEmptyBody_other": "Filtre olmadan {{count}} açık oda"
   }
 }

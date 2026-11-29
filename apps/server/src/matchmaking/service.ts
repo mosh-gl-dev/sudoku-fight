@@ -429,6 +429,13 @@ export class MatchmakingService implements RankedRooms {
     return this.matches.size;
   }
 
+  /** Accounts searching now (not yet in a match): the rooms' server samples (rooms spec 18.2). */
+  get searching(): number {
+    let n = 0;
+    for (const entry of this.entries.values()) if (entry.phase !== 'matched') n++;
+    return n;
+  }
+
   /** The player's ranked game runs (from GO until it is over): a search is refused meanwhile. */
   isPlaying(userId: string): boolean {
     return this.playing.has(userId);

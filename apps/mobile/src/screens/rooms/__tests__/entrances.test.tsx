@@ -82,6 +82,11 @@ describe('M9 "החדר שלי": its line', () => {
     members: 0,
     maxMembers: 4,
     rotations: { left: 3, max: 3, nextAt: null },
+    visibility: 'private',
+    gate: {},
+    settledOnly: false,
+    language: null,
+    publicCheck: { ok: false, missing: 'switchOff', xp: 0, needXp: 600, level: 1, needLevel: 3 },
     ...o,
   });
 
@@ -127,6 +132,11 @@ describe('M9 Home: "עוד סיבוב" and "החדר שלי" share one row', () 
       members: 2,
       maxMembers: 4,
       rotations: { left: 3, max: 3, nextAt: null },
+      visibility: 'private',
+      gate: {},
+      settledOnly: false,
+      language: null,
+      publicCheck: { ok: false, missing: 'switchOff', xp: 0, needXp: 600, level: 1, needLevel: 3 },
     });
     await renderApp('/', ROUTES);
     const mine = await screen.findByTestId('home-my-room');

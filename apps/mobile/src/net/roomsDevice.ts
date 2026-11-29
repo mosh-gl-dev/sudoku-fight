@@ -2,6 +2,7 @@ import { type MatchSeatReservation, type RoomEventName, TELEMETRY_EVENT_NAMES } 
 
 import { serverEndpoint } from '../config/server';
 import { systemClock } from '../game/clock';
+import i18n from '../i18n';
 import { type AnalyticsEventName, type AnalyticsProps, track } from '../services/analytics';
 import { crashReporter } from '../services/crashlytics';
 import { onlineErrorOf } from './errors';
@@ -83,5 +84,7 @@ export function deviceRoomHost(): RemoteRoomHost {
     now: () => systemClock.now(),
     track: roomTrack,
     log: roomsLog,
+    // The room's language while "שפת החדר" is automatic [R25] (a pseudo language is not one: left out).
+    appLanguage: () => i18n.language ?? null,
   });
 }

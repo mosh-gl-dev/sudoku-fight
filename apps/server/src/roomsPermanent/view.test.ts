@@ -225,6 +225,8 @@ describe('the RoomTicket room', () => {
       members: 3,
       maxMembers: 4,
       phase: 'waiting',
+      // Phase B: the visibility now (a test session is private).
+      visibility: 'private',
     });
     expect(JSON.stringify(room)).not.toContain('K7M4QX');
   });

@@ -33,7 +33,12 @@
     "disabled": "Kamers zijn niet beschikbaar op deze server.",
     "unavailable": "De server is nu niet bereikbaar. Probeer het zo opnieuw.",
     "internal": "Er ging iets mis. Probeer het zo opnieuw.",
-    "other": "Je kunt deze kamer nu niet in."
+    "other": "Je kunt deze kamer nu niet in.",
+    "gateRefused": "Deze kamer is alleen open voor spelers binnen een bepaalde rating.",
+    "emailNotVerified": "Bevestig je e-mail om een openbare kamer binnen te gaan.",
+    "levelTooLow": "Om via de lijst mee te doen heb je niveau {{level}} nodig.",
+    "accountTooNew": "Je account is te nieuw. Probeer het morgen opnieuw.",
+    "publicRoomsBlocked": "Je kunt nu niet meedoen in openbare kamers."
   },
   "wait": {
     "seconds_one": "een seconde",
@@ -51,7 +56,8 @@
       "open": "Geopend",
       "playing": "In een spel",
       "full": "Vol",
-      "closed": "Dicht"
+      "closed": "Dicht",
+      "gated": "Niet toegelaten"
     },
     "rowLabel": "Kamer van {{name}}, {{state}}, {{n}} van {{max}}",
     "rowLabelClosed": "Kamer van {{name}}, {{state}}",
@@ -67,7 +73,10 @@
     "fullToast": "De kamer is nu vol.",
     "loading": "Kamers waar je was worden geladen",
     "loadError": "Laden lukte niet.",
-    "retry": "Opnieuw"
+    "retry": "Opnieuw",
+    "showAllShort": "Alles tonen",
+    "closedLine_one": "{{count}} kamer waar ik was · nu dicht",
+    "closedLine_other": "{{count}} kamers waar ik was · nu dicht"
   },
   "inRoom": {
     "switchTitle": "Naar de kamer van {{name}}?",
@@ -194,7 +203,24 @@
     },
     "lockHint": "Niemand nieuw komt binnen tot je opent of de kamer sluit",
     "subtitle": "Kamer van {{name}}",
-    "title": "Kamerinstellingen"
+    "title": "Kamerinstellingen",
+    "public": {
+      "title": "Wie mag binnen",
+      "private": "Privé",
+      "public": "Openbaar",
+      "privateHint": "Alleen wie de code of de link heeft.",
+      "publicHint": "Te zien in het tabblad Kamers zolang je binnen bent.",
+      "locked": "Vanaf niveau {{level}}",
+      "email": "Bevestig je e-mail om hem openbaar te maken.",
+      "blocked": "Je kunt je kamer nu niet openbaar maken.",
+      "verify": "Nu bevestigen",
+      "gate": "Ratingdrempel",
+      "gateHint": "Geldt alleen als de kamer openbaar is",
+      "language": "Taal van de kamer",
+      "languageAuto": "Automatisch · {{language}}",
+      "failed": "Opslaan mislukt. Probeer het opnieuw.",
+      "needLevel": "Om hem openbaar te maken heb je niveau {{level}} nodig."
+    }
   },
   "table": {
     "badge": {
@@ -207,7 +233,9 @@
       "closing": "De eigenaar is weg. De kamer sluit na het spel.",
       "gameFailed": "Het spel kon niet starten. Probeer het opnieuw.",
       "lost": "Verbinding kwijt. Opnieuw verbinden…",
-      "serverUpdating": "De server wordt bijgewerkt. Je gaat zo terug naar de kamer…"
+      "serverUpdating": "De server wordt bijgewerkt. Je gaat zo terug naar de kamer…",
+      "public": "Je kamer is openbaar",
+      "makePrivate": "Privé maken"
     },
     "button": {
       "invite": "Vrienden uitnodigen",
@@ -331,6 +359,127 @@
       "codeRotatedA11y": "De kamercode is gewijzigd. Vraag de eigenaar om de nieuwe code."
     },
     "shareMessage": "Speel Sudoku Fight met me! Kamercode: {{code}}\n{{link}}",
-    "title": "Kamer van {{name}}"
+    "title": "Kamer van {{name}}",
+    "idle": {
+      "title": "Nog daar?",
+      "here": "Ik ben er",
+      "body_one": "Zonder antwoord wordt de kamer over {{count}} seconde privé.",
+      "body_other": "Zonder antwoord wordt de kamer over {{count}} seconden privé."
+    },
+    "notice": {
+      "title": "Je kamer is nu privé",
+      "privateIdle": "De kamer is weer privé omdat er niets gebeurde.",
+      "privateBlocked": "Je kunt je kamer nu niet openbaar maken, dus hij is privé.",
+      "privateAdmin": "Het team heeft je kamer privé gemaakt.",
+      "privateSwitchOff": "Openbare kamers zijn nu niet beschikbaar. Je kamer is privé."
+    },
+    "reset": {
+      "title": "Je kamer is nu privé",
+      "level": "Om hem openbaar te maken heb je niveau {{level}} nodig.",
+      "email": "Om hem openbaar te maken heb je een bevestigd e-mailadres nodig.",
+      "blocked": "Je kunt hem nu niet openbaar maken.",
+      "ok": "Begrepen"
+    }
+  },
+  "gateText": {
+    "upTo": "tot {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Ratingdrempel",
+    "explain": "De drempel geldt voor wie via de lijst meedoet. Wie de code of link heeft, komt altijd binnen.",
+    "and": "en",
+    "options": {
+      "none": "Geen grens",
+      "min": "Minimaal",
+      "max": "Maximaal",
+      "range": "Bereik"
+    },
+    "mine": "Jouw {{rating}}",
+    "league": "{{league}} en hoger",
+    "nearMe": "Dicht bij mij {{span}}",
+    "settled": "Alleen spelers met een vaste rating",
+    "settledHint": "Geen spelers met een voorlopige rating",
+    "summary": "In de lijst: {{gate}}",
+    "error": "Het minimum ligt boven het maximum.",
+    "save": "Opslaan",
+    "saved": "De drempel is opgeslagen",
+    "failed": "De drempel kon niet worden opgeslagen. Probeer het opnieuw.",
+    "leave": {
+      "title": "Weggaan zonder opslaan?",
+      "keep": "Verder bewerken",
+      "discard": "Weg zonder opslaan"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Kamers",
+    "mineClosed": "Je kamer is dicht",
+    "mineOpen": "Je kamer is open · {{n}} binnen",
+    "minePublic": "Open · openbaar · {{n}} binnen",
+    "listTitle": "Openbare kamers",
+    "search": "Zoek op naam van eigenaar of code",
+    "searchLabel": "Kamers zoeken",
+    "searchClear": "Zoekopdracht wissen",
+    "codeSuggest": "Meedoen met code {{code}}",
+    "codeSuggestHint": "Met code, zonder drempel",
+    "all": "Alle",
+    "joinable": "Alleen waar ik in kan",
+    "myLanguage": "Mijn taal",
+    "join": "Meedoen",
+    "joinHint": "Gaat de kamer in",
+    "state": {
+      "waiting": "Wacht",
+      "playing": "In een spel",
+      "full": "Vol",
+      "gated": "Niet toegelaten"
+    },
+    "card": {
+      "openToAll": "Open voor iedereen",
+      "settled": "Vaste rating",
+      "together": "Samen gespeeld",
+      "need": "Vereist {{type}} {{range}}",
+      "needSettled": "Vereist een vaste rating in {{type}}",
+      "more": "en nog {{n}}",
+      "label": "Kamer van {{name}}, {{type}}, {{n}} van {{max}}, {{state}}"
+    },
+    "loading": "Kamers laden",
+    "loadError": "De kamers konden niet worden geladen",
+    "retry": "Opnieuw",
+    "offlineTitle": "Geen verbinding met de server",
+    "offlineBody": "Kamers zijn er als je online bent.",
+    "emptyTitle": "Er zijn nu geen kamers open.",
+    "emptyBody": "Een kamer verschijnt hier als de eigenaar binnen is en hij openbaar is.",
+    "openMine": "Maak je kamer openbaar",
+    "openLocked": "Vanaf niveau {{level}}",
+    "playRanked": "Gerankt spelen",
+    "filterEmptyTitle": "Geen kamer past bij het filter",
+    "clearFilter": "Filter wissen",
+    "searchEmpty": "Geen actieve kamer van een speler wiens naam begint met {{q}}",
+    "searchNote": "Privé en gesloten kamers verschijnen niet in de zoekresultaten.",
+    "end": "Dat is alles. Een kamer verschijnt hier als de eigenaar binnen is en hij openbaar is.",
+    "notAvailable": "Openbare kamers zijn nu niet beschikbaar.",
+    "notEligible": {
+      "title": "Ratingdrempel",
+      "subtitle": "Via de lijst alleen door de drempel",
+      "need": "{{type}}: vereist {{range}}",
+      "unsettled": "Jouw {{rating}} · nog niet vast",
+      "note": "De drempel geldt alleen voor meedoen via de lijst. Met een code van de eigenaar kom je altijd binnen.",
+      "ok": "Begrepen",
+      "below_one": "Jouw {{rating}} · {{count}} punt te weinig",
+      "below_other": "Jouw {{rating}} · {{count}} punten te weinig",
+      "above_one": "Jouw {{rating}} · {{count}} punt erboven",
+      "above_other": "Jouw {{rating}} · {{count}} punten erboven"
+    },
+    "email": {
+      "title": "Bevestig je e-mail",
+      "verify": "Nu bevestigen"
+    },
+    "searchShort_one": "Typ minstens {{count}} teken",
+    "searchShort_other": "Typ minstens {{count}} tekens",
+    "newRooms_one": "{{count}} nieuwe kamer",
+    "newRooms_other": "{{count}} nieuwe kamers",
+    "filterEmptyBody_one": "{{count}} open kamer zonder filter",
+    "filterEmptyBody_other": "{{count}} open kamers zonder filter"
   }
 }

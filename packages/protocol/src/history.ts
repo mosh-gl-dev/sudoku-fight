@@ -117,6 +117,11 @@ export interface HistoryGame {
    * friends: true. Absent: false.
    */
   friends?: boolean;
+  /**
+   * Phase B (rooms spec 9.4): a room's game whose session was public when it started (games.room_public): the app
+   * labels it "בחדר · בלי דירוג". Only with `friends: true`; absent: not public.
+   */
+  publicRoom?: true;
 }
 
 export interface HistoryPage {
@@ -209,6 +214,7 @@ export function isHistoryGame(v: unknown): v is HistoryGame {
     (v.endReason === null || END_REASONS.includes(v.endReason as EndReason)) &&
     isNum(v.mySeat) &&
     (v.friends === undefined || typeof v.friends === 'boolean') &&
+    (v.publicRoom === undefined || (v.publicRoom === true && v.friends === true)) &&
     Array.isArray(v.players) &&
     v.players.every(isHistoryPlayer) &&
     v.players.some((p: HistoryPlayer) => p.seat === v.mySeat)

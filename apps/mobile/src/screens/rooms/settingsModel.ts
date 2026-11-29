@@ -1,11 +1,20 @@
+import type { GameType } from '@sudoku-fight/engine';
 import {
+  gateSummary,
+  type MyRoom,
+  ROOM_LANGUAGES,
   ROOM_RULES,
   ROOM_TAGLINES,
   type RoomBan,
   type RoomCodeRotations,
+  type RoomGate,
+  type RoomGateLimit,
   type RoomTagline,
 } from '@sudoku-fight/protocol';
 
+import { ltr } from '../../components/player/format';
+import { LANGUAGE_NAMES, isLanguage } from '../../i18n/languages';
+import { groupDigits } from '../player/playerCardModel';
 import type { RoomsT } from './roomsModel';
 
 /**
@@ -64,3 +73,110 @@ export function cappedRotationsOf(
 
 /** "חסומים · N": every row in force, kicks included (the server drops expired kicks before it answers). */
 export const bansInForce = (bans: readonly RoomBan[]): number => bans.length;
+
+// ---------------------------------------------------------------------------------------------------------
+// Phase B (stage 20): "מי יכול להיכנס", the rating gate's words, the room's language (rooms spec 4, 8.2, [R25])
+
+/** "מהיר", "רגיל", "קשה". */
+export const gameTypeName = (t: RoomsT, type: GameType): string => t(`game:type.${type}`);
+
+/** A limit's numbers, left to right in any language: "⁦1100–1400⁩", "⁦1250+⁩", "עד ⁦1400⁩". */
+export function gateRangeText(t: RoomsT, limit: Pick<RoomGateLimit, 'min' | 'max'>): string {
+  if (limit.min !== null && limit.max !== null) return ltr(`${limit.min}–${limit.max}`);
+  if (limit.min !== null) return ltr(`${limit.min}+`);
+  if (limit.max !== null) return t('gateText.upTo', { max: ltr(String(limit.max)) });
+  return t('gate.options.none');
+}
+
+/** One limited category: "מהיר ⁦1100–1400⁩". */
+export const gateLimitText = (t: RoomsT, limit: RoomGateLimit): string =>
+  t('gateText.limit', { type: gameTypeName(t, limit.gameType), range: gateRangeText(t, limit) });
+
+/** The gate in one line: "מהיר ⁦1100–1400⁩ · רגיל עד ⁦1400⁩", or "ללא הגבלה". */
+export function gateSummaryText(t: RoomsT, gate: RoomGate | readonly RoomGateLimit[]): string {
+  const limits = Array.isArray(gate) ? (gate as readonly RoomGateLimit[]) : gateSummary(gate as RoomGate);
+  if (limits.length === 0) return t('gate.options.none');
+  return limits.map((l) => gateLimitText(t, l)).join(t('player:sep'));
+}
+
+/** "עברית" (a room language in its own name); an id this app does not know: the id. */
+export const roomLanguageName = (id: string): string => (isLanguage(id) ? LANGUAGE_NAMES[id] : id);
+
+/** A card's short language mark: "HE", "PT", "ZH" (pt-BR, zh-Hans and zh-Hant by their first part). */
+export const roomLanguageMark = (id: string): string => (id.split('-')[0] ?? id).toUpperCase();
+
+/** The language sheet's rows: automatic first, then the 19 (ROOM_LANGUAGES order). */
+export const LANGUAGE_CHOICES: readonly (string | null)[] = [null, ...ROOM_LANGUAGES];
+
+/** "שפת החדר"'s value: the language, or "אוטומטי · עברית" (the app's own now). */
+export const roomLanguageValueOf = (t: RoomsT, language: string | null, appLanguage: string): string =>
+  language === null
+    ? t('settings.public.languageAuto', { language: roomLanguageName(appLanguage) })
+    : roomLanguageName(language);
+
+/**
+ * The "מי יכול להיכנס" card (stage 20; board "Room settings · Stage 20"): whether "ציבורי" can be chosen now, and
+ * if not, the one line that says why (in the server's order: blocked, email, level). `xp`: the level's bar.
+ */
+export interface PublicCardModel {
+  visibility: 'private' | 'public';
+  /** "ציבורי" can be picked (the room is public already, or nothing is missing). */
+  canOpen: boolean;
+  missing: 'blocked' | 'email' | 'level' | null;
+  /** Under the level: "נפתח ברמה ⁦3⁩" and "⁦420 / 600 XP⁩" with the bar's fill (0–1). */
+  level: { title: string; xp: string; fill: number } | null;
+  /** The line under the switch. */
+  line: string;
+  /** "שער הדירוג" is dimmed while private (still editable: it is kept for when the room is public). */
+  gateDim: boolean;
+}
+
+export function publicCardOf(t: RoomsT, room: Pick<MyRoom, 'visibility' | 'publicCheck'>): PublicCardModel {
+  const check = room.publicCheck;
+  const missing = check.missing === 'switchOff' ? null : check.missing;
+  const isPublic = room.visibility === 'public' && check.missing !== 'switchOff';
+  const level =
+    missing === 'level'
+      ? {
+          title: t('settings.public.locked', { level: ltr(String(check.needLevel)) }),
+          xp: ltr(
+            t('progress:common.xpOf', { into: groupDigits(check.xp), total: groupDigits(check.needXp) }),
+          ),
+          fill: check.needXp > 0 ? Math.max(0, Math.min(1, check.xp / check.needXp)) : 0,
+        }
+      : null;
+  const line =
+    missing === 'blocked'
+      ? t('settings.public.blocked')
+      : missing === 'email'
+        ? t('settings.public.email')
+        : isPublic
+          ? t('settings.public.publicHint')
+          : t('settings.public.privateHint');
+  return {
+    visibility: isPublic ? 'public' : 'private',
+    canOpen: isPublic || check.ok,
+    missing: isPublic ? null : missing,
+    level: isPublic ? null : level,
+    line: isPublic ? t('settings.public.publicHint') : line,
+    gateDim: !isPublic,
+  };
+}
+
+/** The words of a refused settings change (PATCH mine): the opening's own refusals, else "לא הצלחנו לשמור". */
+export function settingsRefusalText(t: RoomsT, problem: { code: string; need?: { level: number } }): string {
+  switch (problem.code) {
+    case 'levelTooLow':
+      return t('settings.public.needLevel', {
+        level: ltr(String(problem.need?.level ?? ROOM_RULES.publicLevel)),
+      });
+    case 'emailNotVerified':
+      return t('settings.public.email');
+    case 'publicRoomsBlocked':
+      return t('settings.public.blocked');
+    case 'notAvailable':
+      return t('tab.notAvailable');
+    default:
+      return t('settings.public.failed');
+  }
+}

@@ -2,12 +2,13 @@ import { GAME_TYPES } from '@sudoku-fight/engine';
 import type { MyProgress, RatingEntry } from '@sudoku-fight/protocol';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { leagueRating, ratingsByType } from '../../api/me';
 import { AVATAR_STAGES, type AvatarIdOrNone } from '../../avatars';
 import { Icon } from '../../components/Icon';
 import { Avatar, countryName, Flag, LeagueBadge, leagueFor, ltr, Rating } from '../../components/player';
+import { metrics } from '../../components/player/metrics';
 import { PressableCard } from '../../components/ui/tactile';
 import { Text } from '../../components/ui/Text';
 import { percent as percentText } from '../../i18n/compose';
@@ -16,6 +17,7 @@ import { type ProgressT, xpText } from '../player/playerCardModel';
 import { ProgressBar } from '../progress/parts';
 import { levelView } from '../progress/progressModel';
 import { percentOf } from './homeModel';
+import { profileCardFitOf, statLabelText } from './profileCardFit';
 
 const HOME = tokens.layout.home;
 
@@ -48,7 +50,8 @@ export interface ProfileCardProps {
  * shows once a key is settled [D9]. Without an account profile they show their "no rating yet" state. Stage
  * 12: my level and XP bar, and the server's league, from my progress; the numbers from my player card (the
  * ranked games), or from the games saved on this phone before it came. Pressing the card opens my player
- * card.
+ * card. On a narrow screen (a large display size) it takes its narrow layout (profileCardFit.ts): a smaller
+ * avatar, no chevron, the name on two lines, the XP under its bar and the ratings as rows.
  */
 export function ProfileCard({
   name,
@@ -63,6 +66,7 @@ export function ProfileCard({
 }: ProfileCardProps) {
   const { t, i18n } = useTranslation('home');
   const { t: tProgress } = useTranslation('progress');
+  const fit = profileCardFitOf(useWindowDimensions().width);
   const byType = ratings ? ratingsByType(ratings) : null;
   // The server's league when its progress came [D9]; else the one the ratings give.
   const league = progress ? progress.leagueRating : ratings ? leagueRating(ratings) : null;
@@ -120,17 +124,17 @@ export function ProfileCard({
 
   const content: ReactNode = (
     <>
-      <View style={styles.identity}>
+      <View style={[styles.identity, { gap: fit.gap }]}>
         <Avatar
           avatarId={avatarId}
-          size="home"
+          size={fit.avatar}
           colorIndex={0}
           backdrop={color.surface}
           idle={AVATAR_STAGES.home}
         />
         <View style={styles.names}>
           <View style={styles.nameRow}>
-            <Text style={styles.name} numberOfLines={1} testID="profile-name">
+            <Text style={styles.name} numberOfLines={fit.nameLines} testID="profile-name">
               {name}
             </Text>
             <Flag country={country} size="home" decorative />
@@ -149,45 +153,81 @@ export function ProfileCard({
             </Text>
           )}
           {level ? (
-            <View style={styles.xp} testID="profile-xp">
-              <ProgressBar share={level.share} style={styles.xpBar} />
+            <View style={fit.xp === 'under' ? styles.xpUnder : styles.xp} testID="profile-xp">
+              <ProgressBar
+                share={level.share}
+                style={fit.xp === 'under' ? styles.xpBarUnder : styles.xpBar}
+              />
               <Text style={styles.xpText} numberOfLines={1}>
                 {xp}
               </Text>
             </View>
           ) : null}
         </View>
-        {onPress ? <Icon name="chevronForward" size={size.icon.chevron} color={color.textMuted} /> : null}
+        {onPress && fit.chevron ? (
+          <Icon name="chevronForward" size={size.icon.chevron} color={color.textMuted} />
+        ) : null}
       </View>
 
       <View style={styles.divider}>
         <Text style={styles.dividerLabel}>{t('profile.ratingTitle')}</Text>
         <View style={styles.rule} />
       </View>
-      <View style={styles.columns}>
-        {GAME_TYPES.map((type, i) => {
-          const r = byType?.[type];
-          return (
-            <Fragment key={type}>
-              {i > 0 ? <View style={styles.columnRule} /> : null}
-              <View style={styles.column} testID={`rating-${type}`}>
-                <Text style={styles.columnLabel}>{t(`gameTypes.${type}.name`)}</Text>
+      {fit.ratings === 'rows' ? (
+        <View style={styles.rows} testID="rating-rows">
+          {GAME_TYPES.map((type) => {
+            const r = byType?.[type];
+            return (
+              <View key={type} style={styles.ratingRow} testID={`rating-${type}`}>
+                <Text style={[styles.columnLabel, styles.rowLabel]} numberOfLines={2}>
+                  {t(`gameTypes.${type}.name`)}
+                </Text>
                 {r ? (
                   <Rating
                     value={r.rating}
-                    size="home"
+                    size="homeRow"
                     provisional={r.provisional}
                     decorative
+                    // The chip beside the number while both fit; else under it.
+                    wrap
+                    style={styles.rowRating}
                     testID={`rating-${type}-value`}
                   />
                 ) : (
-                  <Text style={styles.noRating}>{t('profile.none')}</Text>
+                  <View style={styles.rowRating}>
+                    <Text style={styles.noRatingRow}>{t('profile.none')}</Text>
+                  </View>
                 )}
               </View>
-            </Fragment>
-          );
-        })}
-      </View>
+            );
+          })}
+        </View>
+      ) : (
+        <View style={styles.columns}>
+          {GAME_TYPES.map((type, i) => {
+            const r = byType?.[type];
+            return (
+              <Fragment key={type}>
+                {i > 0 ? <View style={styles.columnRule} /> : null}
+                <View style={styles.column} testID={`rating-${type}`}>
+                  <Text style={styles.columnLabel}>{t(`gameTypes.${type}.name`)}</Text>
+                  {r ? (
+                    <Rating
+                      value={r.rating}
+                      size="home"
+                      provisional={r.provisional}
+                      decorative
+                      testID={`rating-${type}-value`}
+                    />
+                  ) : (
+                    <Text style={styles.noRating}>{t('profile.none')}</Text>
+                  )}
+                </View>
+              </Fragment>
+            );
+          })}
+        </View>
+      )}
 
       <View style={styles.stats}>
         {stats.map((s, i) => (
@@ -195,7 +235,7 @@ export function ProfileCard({
             {i > 0 ? <View style={styles.statRule} /> : null}
             <View style={styles.stat} testID={`stat-${s.key}`}>
               <Text style={styles.statValue}>{s.value}</Text>
-              <Text style={styles.statLabel} numberOfLines={2}>
+              <Text style={styles.statLabel} {...statLabelText(s.label, fit)}>
                 {s.label}
               </Text>
             </View>
@@ -213,7 +253,7 @@ export function ProfileCard({
         accessibilityLabel={label}
         accessibilityHint={tProgress('leaderboard.openHint')}
         onPress={onPress}
-        style={styles.cardPadding}
+        style={{ padding: fit.padding }}
         testID="profile-card"
       >
         {content}
@@ -225,7 +265,7 @@ export function ProfileCard({
       accessible
       accessibilityRole="summary"
       accessibilityLabel={label}
-      style={styles.card}
+      style={[styles.card, { padding: fit.padding }]}
       testID="profile-card"
     >
       {content}
@@ -242,8 +282,6 @@ const styles = StyleSheet.create({
     borderWidth: tokens.border.hairline,
     borderColor: color.border,
   },
-  // The pressable card's own part: the surface comes from PressableCard.
-  cardPadding: { padding: HOME.profileCardPadding },
   identity: { flexDirection: 'row', alignItems: 'center', gap: HOME.profileCardGap },
   names: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: space[4] },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: space[4], maxWidth: '100%' },
@@ -251,6 +289,9 @@ const styles = StyleSheet.create({
   league: { ...text('body'), color: color.textMuted },
   xp: { flexDirection: 'row', alignItems: 'center', gap: space[4], alignSelf: 'stretch' },
   xpBar: { flex: 1, width: undefined },
+  // Narrow: the bar takes the line, the number under it.
+  xpUnder: { alignSelf: 'stretch', gap: space[3] },
+  xpBarUnder: { alignSelf: 'stretch', width: undefined },
   xpText: { ...text('micro'), color: color.textMuted },
   divider: {
     flexDirection: 'row',
@@ -272,6 +313,12 @@ const styles = StyleSheet.create({
     backgroundColor: color.border,
   },
   noRating: { ...text('rating'), color: color.textMuted },
+  // Narrow: a row a game type, its name at the start and the number with its chip at the end.
+  rows: { marginTop: HOME.ratingRowTop, gap: space[4] },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
+  rowLabel: { flexShrink: 1 },
+  rowRating: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
+  noRatingRow: { ...metrics.rating.homeRowStyle, color: color.textMuted },
   stats: {
     flexDirection: 'row',
     alignItems: 'center',

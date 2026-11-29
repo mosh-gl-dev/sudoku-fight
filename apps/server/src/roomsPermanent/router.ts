@@ -1,13 +1,17 @@
-import type { PlayerId } from '@sudoku-fight/engine';
+import { isGameType, type PlayerId } from '@sudoku-fight/engine';
 import {
   APP_TOO_OLD_STATUS,
   type AppTooOldBody,
   isRoomId,
+  isRoomLanguage,
   isRoomTagline,
+  isRoomVisibility,
   normalizeRoomCode,
   parseDeclaredInterferenceKinds,
   PLAYER_ID_PATTERN,
+  readRoomGate,
   ROOM_BACK_MAX_LENGTH,
+  ROOM_RULES,
   ROOMS_ERROR_STATUS,
   ROOMS_PATHS,
   type RoomPatchMineRequest,
@@ -31,6 +35,7 @@ import { clientKey } from '../http/clientKey';
 import { errorForLog } from '../http/errors';
 import { RateLimiter, type RateLimitRule } from '../http/rateLimiter';
 import { reportError } from '../monitoring/report';
+import { decodeCursor, type ListQuery } from './publicList';
 import type { EntryRequest, EntryResult, MyRoomResult, RoomsCaller, RoomsService } from './service';
 
 /**
@@ -46,6 +51,14 @@ import type { EntryRequest, EntryResult, MyRoomResult, RoomsCaller, RoomsService
  *   GET    /v1/rooms/visited                                                       → 200 VisitedRoomsResponse
  *   POST   /v1/rooms/visited/join        { roomId, interferenceKinds?, leaveRoom? } → 200 RoomTicket
  *   DELETE /v1/rooms/visited/:roomId                                               → 204
+ * Phase B (stage 20; the switch `rooms.public` off: 503 notAvailable):
+ *   GET    /v1/rooms/public?type=&q=&lang=&joinable=&together=&cursor=&limit=       → 200 PublicRoomsResponse
+ *   POST   /v1/rooms/public/join         { roomId, interferenceKinds?, leaveRoom? } → 200 RoomTicket
+ *   PATCH  /v1/rooms/mine                any of { tagline, visibility, gate, settledOnly, language }
+ *   POST   /v1/rooms/mine/enter          + { appLanguage? } (the room's language while "שפת החדר" is automatic)
+ * The list shares the visited list's limit (30 a minute per account); public/join the joins' limits, and the
+ * rooms joined from the list (12 different an hour; a 429 tooManyRequests with Retry-After). A query that is not
+ * one (an unknown type or language, a bad cursor, a limit out of 1…60) is 400 badRequest field 'query'.
  *
  * Each request passes, in order: a per-IP flood limit (before the token: checking one costs); the accounts
  * switch (503 `disabled`); the token (401 `unauthorized`); the limits of §8.7 (429 with Retry-After); the body
@@ -89,6 +102,8 @@ interface FailDetails {
   cap?: RoomsError['cap'];
   place?: RoomsError['place'];
   target?: RoomsError['target'];
+  need?: RoomsError['need'];
+  gate?: RoomsError['gate'];
 }
 
 const retryAfterSecOf = (ms: number | undefined): number => Math.max(1, Math.ceil((ms ?? 1000) / 1000));
@@ -104,6 +119,8 @@ export function sendRoomsError(res: Response, error: RoomsErrorCode, details: Fa
   }
   if (details.place !== undefined) body.place = details.place;
   if (details.target !== undefined) body.target = details.target;
+  if (error === 'levelTooLow' && details.need !== undefined) body.need = details.need;
+  if (error === 'gateRefused' && details.gate !== undefined) body.gate = details.gate;
   res.status(ROOMS_ERROR_STATUS[error]).json(body);
 }
 
@@ -189,7 +206,12 @@ export function parseEnterMine(raw: unknown): Parsed<EntryRequest> {
   if (body === null) return bad('body', 'expected a JSON object (Content-Type: application/json)');
   const common = parseCommon(body, true);
   if (!common.ok) return common;
-  return { ok: true, value: { route: 'mine', ...common.value } };
+  // Phase B [R25]: the app's language (the room's while "שפת החדר" is automatic).
+  if (body.appLanguage !== undefined && !isRoomLanguage(body.appLanguage))
+    return bad('appLanguage', 'one of the app languages');
+  const value: EntryRequest = { route: 'mine', ...common.value };
+  if (typeof body.appLanguage === 'string') value.appLanguage = body.appLanguage;
+  return { ok: true, value };
 }
 
 /** The code as typed (any form normalizeRoomCode reads); anything else is badRequest, field code. */
@@ -220,13 +242,108 @@ export function parseBack(raw: unknown): Parsed<EntryRequest> {
   return { ok: true, value };
 }
 
-/** PATCH /v1/rooms/mine (A2): `{ tagline }`, one of ROOM_TAGLINES or null; other keys are left out. */
+/**
+ * PATCH /v1/rooms/mine (A2, B): any of `tagline` (ROOM_TAGLINES or null), `visibility`, `gate` (readRoomGate: steps
+ * of 50 in 800–2400, min ≤ max, game types only), `settledOnly`, `language` (ROOM_LANGUAGES or null); at least one.
+ * Other keys are left out.
+ */
 export function parsePatchMine(raw: unknown): Parsed<RoomPatchMineRequest> {
   const body = objectOf(raw, false);
   if (body === null) return bad('body', 'expected a JSON object (Content-Type: application/json)');
-  if (!('tagline' in body) || !(body.tagline === null || isRoomTagline(body.tagline)))
-    return bad('tagline', 'one of the room taglines, or null');
-  return { ok: true, value: { tagline: body.tagline } };
+  const value: RoomPatchMineRequest = {};
+  if ('tagline' in body) {
+    if (!(body.tagline === null || isRoomTagline(body.tagline)))
+      return bad('tagline', 'one of the room taglines, or null');
+    value.tagline = body.tagline;
+  }
+  if ('visibility' in body) {
+    if (!isRoomVisibility(body.visibility)) return bad('visibility', "'private' or 'public'");
+    value.visibility = body.visibility;
+  }
+  if ('gate' in body) {
+    const gate = readRoomGate(body.gate);
+    if (gate === null)
+      return bad('gate', 'by game type: { min?, max? }, steps of 50 between 800 and 2400, min not above max');
+    value.gate = gate;
+  }
+  if ('settledOnly' in body) {
+    if (typeof body.settledOnly !== 'boolean') return bad('settledOnly', 'true or false');
+    value.settledOnly = body.settledOnly;
+  }
+  if ('language' in body) {
+    if (!(body.language === null || isRoomLanguage(body.language)))
+      return bad('language', 'one of the app languages, or null (automatic)');
+    value.language = body.language;
+  }
+  if (Object.keys(value).length === 0)
+    return bad('body', 'one of tagline, visibility, gate, settledOnly, language');
+  return { ok: true, value };
+}
+
+/** POST /v1/rooms/public/join (phase B): `{ roomId }` and the entry's common fields. */
+export function parsePublicJoin(raw: unknown): Parsed<EntryRequest> {
+  const body = objectOf(raw, false);
+  if (body === null) return bad('body', 'expected a JSON object (Content-Type: application/json)');
+  if (!isRoomId(body.roomId)) return bad('roomId', 'a room id');
+  const common = parseCommon(body, true);
+  if (!common.ok) return common;
+  return { ok: true, value: { route: 'list', roomId: body.roomId, ...common.value } };
+}
+
+/** The longest search the list takes (a display name is 16 at most; room for typing around it). */
+export const PUBLIC_QUERY_MAX = 64;
+
+/**
+ * GET /v1/rooms/public's query (DEC-15): each key once, as a string. `q` shorter than ROOM_RULES.searchMinChars
+ * (after trimming) searches nothing (the whole list); anything malformed is badRequest field 'query'.
+ */
+export function parsePublicQuery(query: Record<string, unknown>): Parsed<ListQuery> {
+  const one = (key: string): string | undefined | null => {
+    const v = query[key];
+    if (v === undefined) return undefined;
+    return typeof v === 'string' ? v : null;
+  };
+  const flag = (v: string | undefined): boolean | null =>
+    v === undefined || v === '0' || v === 'false' ? false : v === '1' || v === 'true' ? true : null;
+  const type = one('type');
+  const q = one('q');
+  const lang = one('lang');
+  const joinable = one('joinable');
+  const together = one('together');
+  const cursor = one('cursor');
+  const limit = one('limit');
+  if ([type, q, lang, joinable, together, cursor, limit].some((v) => v === null))
+    return bad('query', 'each parameter once');
+  const value: ListQuery = { after: null, limit: ROOM_RULES.listPageSize };
+  if (type !== undefined && type !== null) {
+    if (!isGameType(type)) return bad('query', 'type: fast, normal or hard');
+    value.type = type;
+  }
+  if (q !== undefined && q !== null) {
+    if (q.length > PUBLIC_QUERY_MAX) return bad('query', `q: at most ${PUBLIC_QUERY_MAX} characters`);
+    if (q.trim().length >= ROOM_RULES.searchMinChars) value.q = q.trim();
+  }
+  if (lang !== undefined && lang !== null) {
+    if (!isRoomLanguage(lang)) return bad('query', 'lang: one of the app languages');
+    value.lang = lang;
+  }
+  const joinableOn = flag(joinable ?? undefined);
+  const togetherOn = flag(together ?? undefined);
+  if (joinableOn === null || togetherOn === null) return bad('query', 'joinable, together: 1 or 0');
+  if (joinableOn) value.joinable = true;
+  if (togetherOn) value.together = true;
+  if (cursor !== undefined && cursor !== null) {
+    const after = decodeCursor(cursor);
+    if (after === null) return bad('query', 'cursor: the nextCursor of a page');
+    value.after = after;
+  }
+  if (limit !== undefined && limit !== null) {
+    const n = /^\d{1,3}$/.test(limit) ? Number(limit) : NaN;
+    if (!Number.isInteger(n) || n < 1 || n > ROOM_RULES.listPageMax)
+      return bad('query', `limit: 1 to ${ROOM_RULES.listPageMax}`);
+    value.limit = n;
+  }
+  return { ok: true, value };
 }
 
 export function parseVisitedJoin(raw: unknown): Parsed<EntryRequest> {
@@ -283,6 +400,8 @@ const OWN_PATHS = [
   ROOMS_PATHS.visited,
   ROOMS_PATHS.visitedJoin,
   ROOMS_PATHS.visitedRoom,
+  ROOMS_PATHS.publicList,
+  ROOMS_PATHS.publicJoin,
 ];
 
 export function createRoomsRouter({
@@ -338,7 +457,12 @@ export function createRoomsRouter({
       sendRoomsError(res, 'notRegistered', { message: 'no account: register' });
       return undefined;
     }
-    return { userId: user.id, name: user.displayName, suspended: user.suspendedAt !== null };
+    return {
+      userId: user.id,
+      name: user.displayName,
+      suspended: user.suspendedAt !== null,
+      emailVerified: tokenOf(res).emailVerified,
+    };
   }
 
   /** The room an entry asks for, if it is live (the 426 exception needs it). */
@@ -387,8 +511,8 @@ export function createRoomsRouter({
         return;
       }
       if (result.countsAsMiss) l.codeMisses.miss(ip);
-      const { error, message, place, target } = result;
-      sendRoomsError(res, error, { message, place, target });
+      const { error, message, place, target, need, gate, retryAfterMs } = result;
+      sendRoomsError(res, error, { message, place, target, need, gate, retryAfterMs });
     };
 
   const router = Router();
@@ -405,18 +529,33 @@ export function createRoomsRouter({
   router.post(ROOMS_PATHS.codeJoin, judgeEntry, ...before, ...joins, body, entry(parseCodeJoin));
   router.post(ROOMS_PATHS.back, judgeEntry, ...before, ...joins, body, entry(parseBack));
   router.post(ROOMS_PATHS.visitedJoin, judgeEntry, ...before, ...joins, body, entry(parseVisitedJoin));
+  router.post(ROOMS_PATHS.publicJoin, judgeEntry, ...before, ...joins, body, entry(parsePublicJoin));
 
   router.get(ROOMS_PATHS.mine, ...before, limit(l.list, accountKey), async (_req, res) => {
     const caller = await callerOf(res);
     if (caller === undefined) return;
-    res.json(await rooms.myRoom(caller.userId));
+    res.json(await rooms.myRoom(caller));
+  });
+
+  // Phase B: the Rooms tab's list. Shares the visited list's limit (30 a minute per account).
+  router.get(ROOMS_PATHS.publicList, ...before, limit(l.list, accountKey), async (req, res) => {
+    const parsed = parsePublicQuery(req.query);
+    if (!parsed.ok) return sendRoomsError(res, parsed.error, parsed);
+    const caller = await callerOf(res);
+    if (caller === undefined) return;
+    const result = await rooms.publicList(caller, parsed.value);
+    if (result.ok) {
+      res.json(result.list);
+      return;
+    }
+    sendRoomsError(res, result.error, { message: result.message });
   });
 
   /** A settings answer: the room, or the refusal (the cap with its own Retry-After). */
   const sendMyRoom = (res: Response, result: MyRoomResult) => {
     if (result.ok) return res.status(200).json(result.room);
-    const { error, message, cap, retryAfterMs } = result;
-    sendRoomsError(res, error, { message, cap, retryAfterMs });
+    const { error, message, cap, retryAfterMs, need } = result;
+    sendRoomsError(res, error, { message, cap, retryAfterMs, need });
   };
   /** The owner of the request, for a settings change: a live account, not suspended. */
   async function ownerOf(res: Response): Promise<RoomsCaller | undefined> {
@@ -434,13 +573,13 @@ export function createRoomsRouter({
     if (!parsed.ok) return sendRoomsError(res, parsed.error, parsed);
     const caller = await ownerOf(res);
     if (caller === undefined) return;
-    sendMyRoom(res, await rooms.patchMine(caller.userId, parsed.value));
+    sendMyRoom(res, await rooms.updateMine(caller, parsed.value));
   });
 
   router.post(ROOMS_PATHS.mineCode, ...before, limit(l.settings, accountKey), async (_req, res) => {
     const caller = await ownerOf(res);
     if (caller === undefined) return;
-    sendMyRoom(res, await rooms.rotateCode(caller.userId));
+    sendMyRoom(res, await rooms.rotateCode(caller.userId, caller));
   });
 
   router.get(ROOMS_PATHS.mineBans, ...before, limit(l.settings, accountKey), async (_req, res) => {

@@ -28,6 +28,19 @@ export interface RoomsUiSettings {
   listRefreshMs: number;
   /** 8.8: how far a row slides to show "הסר" (dp). */
   visitedSwipeReveal: number;
+  /** 8.8 [R64], the Rooms tab: the one line when no visited room is open ("סגורים כרגע · הצג הכל", dp). */
+  visitedClosedLineHeight: number;
+  /** 10.3 [R57]: a card of the public list, three lines (dp). */
+  cardHeight: number;
+  /** 10.4: the search by the owner's name waits this long after the last key (ms). */
+  searchDebounceMs: number;
+  /** 4 [R42], DEC-21: "החדר שלך פתוח לציבור" stays on the table this long, unless closed first (ms). */
+  publicNoticeMs: number;
+  /**
+   * 10.1, DEC-31: a dot on the Rooms tab when a room of someone I played with is open. Off: no extra call. On:
+   * Home asks the list (`together=1&limit=1`) once a minute while it shows.
+   */
+  tabDot: boolean;
   /**
    * 15: the room connection dropped, or the server is updating: the way back (POST /v1/rooms/back, or
    * mine/enter for my own room) is tried after these waits, the last one repeating, until the place is gone.
@@ -65,7 +78,10 @@ export interface RoomsUiSettings {
      */
     card: { width: number; height: number; edge: number; minFontScale: number };
     countdownSize: number;
-    /** The header's "החדר של Dana" shrinks this far before it is cut, and then in the middle (T10). */
+    /**
+     * The header's "החדר של Dana" shrinks this far; past it the name alone shows (shrinking as far), and only a name
+     * wider than that is cut, in the middle (T10; tableModel titleFitOf).
+     */
     titleMinFontScale: number;
     /** The sign's code shrinks this far before it could reach copy (T10, a very large display size). */
     codeMinFontScale: number;
@@ -87,6 +103,11 @@ export const ROOMS_UI: RoomsUiSettings = {
   visitedTitleHeight: 28,
   listRefreshMs: 10_000,
   visitedSwipeReveal: 88,
+  visitedClosedLineHeight: 48,
+  cardHeight: 120,
+  searchDebounceMs: 400,
+  publicNoticeMs: 15_000,
+  tabDot: false,
   returnRetryMs: [0, 1_000, 2_000, 4_000, 8_000],
   serverUpdateWindowMs: 90_000,
   keepAwakeIdleMs: 20 * 60_000,
@@ -120,5 +141,9 @@ export const MY_ROOM_ROUTE = { pathname: '/room', params: { enter: 'mine' } } as
 export const ROOM_SETTINGS_ROUTE = '/room/settings';
 /** "חסומים" and "היו כאן במפגש הזה", a screen of their own since A2 (7.1; the owner's only). */
 export const ROOM_BANS_ROUTE = '/room/bans';
+/** The rooms' "שער הדירוג" (8.2; the owner's only, from the settings; stage 20). */
+export const ROOM_GATE_ROUTE = '/room/gate';
+/** The Rooms tab (10.1; only with the public rooms on, stage 20). */
+export const ROOMS_TAB_ROUTE = '/rooms';
 /** "הצטרף עם קוד" (app/friends/join.tsx). */
 export const JOIN_CODE_ROUTE = '/friends/join';

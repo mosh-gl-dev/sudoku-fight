@@ -22,6 +22,10 @@
  *   app's table: in by the code, its lamp on, the owner's game, out of the room after it.
  * - A2 [M21]: "סגנון החדר" reaching a guest; "החלף קוד": the guest in by the old code keeps the seat without a
  *   code ("הקוד הוחלף"), the old code answers as one that does not exist, the new one lets a third in.
+ * - B, the public rooms [M33] (stage 20; the server's switch on here): the owner opens the room to the public with
+ *   updateMine; a second account finds it in the list and joins from it, and never sees the code; the owner sees
+ *   it came from the list (`via: 'list'`); the owner goes private and the guest still has no code; the rating gate
+ *   refused round trip (a gated card, then gateRefused with its refusal).
  *
  * Its own file: Colyseus's matchmaker is one per process (one per Jest worker).
  */
@@ -49,7 +53,11 @@ import { type AppStateLike, RemoteGameHost } from '../../mobile/src/net/remoteGa
 import { type RoomConnection, RemoteRoomHost } from '../../mobile/src/net/remoteRoomHost';
 import { createRoomsHttp } from '../../mobile/src/net/rooms';
 import { createHistoryApi } from '../../mobile/src/screens/history/historyApi';
+import { eq } from 'drizzle-orm';
+
 import { createAppServer } from '../src/app';
+import { users, xp } from '../src/db/schema';
+import { dbRoomsPublicSwitchStore, RoomsPublicSwitch } from '../src/roomsPermanent/publicSwitch';
 import { DEFAULT_ROOMS_LIMITS, type RoomsLimits } from '../src/roomsPermanent/rules';
 import { parseBatch } from '../src/telemetry/schema';
 import { createTestDb, NEARLY_DONE, quietLog, testConfig, testPuzzles, type TestDb } from '../src/testing';
@@ -92,6 +100,13 @@ beforeAll(async () => {
         Object.entries(DEFAULT_ROOMS_LIMITS).map(([k, rule]) => [k, { ...rule, limit: 10_000 }]),
       ) as unknown as RoomsLimits,
       floodLimit: { limit: 10_000, windowMs: 60_000 },
+      // Phase B [M33]: the public rooms on (off by default; the A1/A2 rooms stay private either way).
+      publicSwitch: new RoomsPublicSwitch({
+        defaultOn: true,
+        store: dbRoomsPublicSwitchStore(t.db),
+        now: Date.now,
+        log,
+      }),
     },
   });
   await server.listen(0);
@@ -110,6 +125,12 @@ beforeAll(async () => {
     });
     expect(res.status).toBe(201);
     accounts.set(name, { token, me: res.body });
+    // Phase B's conditions (rooms spec 4): level 3 to open to the public, an account a day old for the list.
+    await t.db.insert(xp).values({ userId: res.body.id, xp: 700, level: 1 });
+    await t.db
+      .update(users)
+      .set({ createdAt: new Date(Date.now() - 2 * 86_400_000) })
+      .where(eq(users.id, res.body.id));
   }
 }, 30_000);
 
@@ -336,6 +357,13 @@ describe("the app's permanent rooms on the real server (A1) [M14]", () => {
         maxMembers: 4,
         // A2: the rotations left ("החלף קוד"); no tagline until one is set.
         rotations: { left: 3, max: 3, nextAt: null },
+        // Phase B (stage 20): private, no gate, automatic language; the switch is on on this server (M33's setup).
+        visibility: 'private',
+        gate: {},
+        settledOnly: false,
+        language: null,
+        // The switch on here, and every account at level 3 (phase B's setup above).
+        publicCheck: { ok: true, missing: null, xp: 700, needXp: 600, level: 3, needLevel: 3 },
       },
     });
 
@@ -643,7 +671,7 @@ describe("the app's room settings on the real server (A2) [M21]", () => {
     await viewWhere(ben, (v) => v.code === oldCode, 'Ben with the code');
 
     // The tagline: the answer is my room, and the next roomState carries it to everyone.
-    const styled = await dan.rooms.setTagline('forFun');
+    const styled = await dan.rooms.updateMine({ tagline: 'forFun' });
     expect(styled.ok && styled.value.tagline).toBe('forFun');
     await viewWhere(ben, (v) => v.tagline === 'forFun', 'the tagline at Ben');
     await viewWhere(dan, (v) => v.tagline === 'forFun', 'the tagline at Dan');
@@ -671,11 +699,98 @@ describe("the app's room settings on the real server (A2) [M21]", () => {
     expect(again.ok && again.value).toMatchObject({ code: newCode, tagline: 'forFun' });
 
     // The analytics: both events pass the server's own check, and carry no code.
-    expect(named(dan, 'room_settings')).toEqual([{ tagline: 'forFun' }]);
+    expect(named(dan, 'room_settings')).toEqual([
+      { tagline: 'forFun', visibility: 'private', limitedKeys: 0 },
+    ]);
     expect(named(dan, 'room_code_rotate')).toEqual([{ left: rotated.value.rotations.left }]);
     expect(serverTakes(dan)).toMatchObject({ ok: true, ignored: 0 });
     const json = JSON.stringify(dan.tracked);
     expect(json).not.toContain(oldCode);
     expect(json).not.toContain(newCode);
+  }, 30_000);
+});
+
+describe("the app's public rooms on the real server (B) [M33]", () => {
+  it('open to the public; joined from the list without the code; the owner sees "מהרשימה"; private again, still no code', async () => {
+    const ana = phone('Ana');
+    const ben = phone('Ben');
+    expect((await ana.rooms.enterMine()).ok).toBe(true);
+    const mine = await viewWhere(ana, (v) => v.code !== undefined, 'my room');
+
+    const opened = await ana.rooms.updateMine({ visibility: 'public' });
+    if (!opened.ok) throw new Error(`updateMine: ${opened.problem.code}`);
+    expect(opened.value.visibility).toBe('public');
+    expect(opened.value.publicCheck.ok).toBe(true);
+    await viewWhere(ana, (v) => v.visibility === 'public', 'public at Ana');
+
+    // A room in my visited rows is not repeated in the list (DEC-14): Ben was here by code before; "הסר".
+    expect((await ben.rooms.removeVisited(mine.roomId)).ok).toBe(true);
+    // Ben finds it in the list (never a code on a card) and joins from it.
+    const page = await ben.rooms.publicRooms({}, 'list');
+    if (!page.ok) throw new Error(`publicRooms: ${page.problem.code}`);
+    const card = page.value.rooms.find((c) => c.roomId === mine.roomId);
+    expect(card).toMatchObject({ state: 'open', members: 1, owner: { name: 'Ana_Pal' } });
+    expect(JSON.stringify(page.value)).not.toContain(mine.code!);
+    const joined = await ben.rooms.joinPublic(mine.roomId);
+    if (!joined.ok) throw new Error(`joinPublic: ${joined.problem.code}`);
+    expect(joined.value.room.visibility).toBe('public');
+    const seen = await viewWhere(ben, (v) => v.members.length === 2, 'Ben at the table');
+    expect(seen.code).toBeUndefined();
+    const fromList = await viewWhere(
+      ana,
+      (v) => memberOf(v, ben)?.via === 'list',
+      'Ben from the list at Ana',
+    );
+    expect(fromList.code).toBe(mine.code);
+
+    // Private again: Ben stays, still without the code.
+    const closed = await ana.rooms.updateMine({ visibility: 'private' });
+    expect(closed.ok && closed.value.visibility).toBe('private');
+    const after = await viewWhere(ben, (v) => v.visibility === 'private', 'private at Ben');
+    expect(after.code).toBeUndefined();
+    expect(memberOf(after, ben)).toMatchObject({ presence: 'here' });
+    const gone = await ben.rooms.publicRooms();
+    expect(gone.ok && gone.value.rooms.some((c) => c.roomId === mine.roomId)).toBe(false);
+
+    // The analytics pass the server's own check, and carry no code or id.
+    expect(named(ben, 'room_enter')).toContainEqual({ via: 'list', result: 'ok' });
+    expect(named(ben, 'rooms_list')).toEqual([expect.objectContaining({ shown: expect.any(Number) })]);
+    expect(named(ana, 'room_settings')).toEqual([
+      { tagline: 'none', visibility: 'public', limitedKeys: 0 },
+      { tagline: 'none', visibility: 'private', limitedKeys: 0 },
+    ]);
+    for (const p of [ana, ben]) {
+      expect(serverTakes(p)).toMatchObject({ ok: true, ignored: 0 });
+      const json = JSON.stringify(p.tracked);
+      expect(json).not.toContain(mine.code!);
+      expect(json).not.toContain(mine.roomId);
+    }
+  }, 30_000);
+
+  it('the rating gate: a gated card with its reason, then gateRefused with the same refusal', async () => {
+    const dan = phone('Dan');
+    const cy = phone('Cy');
+    expect((await dan.rooms.enterMine()).ok).toBe(true);
+    const mine = await viewWhere(dan, (v) => v.code !== undefined, 'my room');
+    const set = await dan.rooms.updateMine({ visibility: 'public', gate: { fast: { min: 2400 } } });
+    if (!set.ok) throw new Error(`updateMine: ${set.problem.code}`);
+    expect(set.value.gate).toEqual({ fast: { min: 2400 } });
+    await viewWhere(dan, (v) => v.gate?.[0]?.min === 2400, 'the gate on the table');
+
+    expect((await cy.rooms.removeVisited(mine.roomId)).ok).toBe(true);
+    const page = await cy.rooms.publicRooms();
+    if (!page.ok) throw new Error(`publicRooms: ${page.problem.code}`);
+    const card = page.value.rooms.find((c) => c.roomId === mine.roomId);
+    expect(card).toMatchObject({
+      state: 'gated',
+      gate: [{ gameType: 'fast', min: 2400, max: null }],
+      refusal: { gameType: 'fast', min: 2400, max: null, rating: 1200, more: 0 },
+    });
+    const refused = await cy.rooms.joinPublic(mine.roomId);
+    expect(refused).toEqual({ ok: false, problem: { code: 'gateRefused', gate: card!.refusal } });
+    expect(named(cy, 'rooms_join_refused')).toEqual([{ reason: 'gateRefused' }]);
+    // With the code a gate never applies.
+    expect((await cy.rooms.joinByCode(mine.code!)).ok).toBe(true);
+    expect(serverTakes(cy)).toMatchObject({ ok: true, ignored: 0 });
   }, 30_000);
 });

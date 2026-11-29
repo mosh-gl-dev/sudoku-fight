@@ -125,8 +125,23 @@ export const EVENT_DETAILS_VI: Record<TelemetryEventName, [string, string]> = {
     'Có bao nhiêu phòng trong danh sách và bạn có thể vào bao nhiêu phòng ngay bây giờ',
   ],
   rooms_visited_remove: ['Một phòng bị xóa khỏi "Phòng tôi đã vào"', '—'],
-  room_settings: ['Chủ phòng thay đổi cài đặt phòng', 'Phong cách phòng đã chọn (hoặc không có)'],
+  room_settings: [
+    'Chủ phòng thay đổi cài đặt phòng',
+    'Kiểu phòng đã chọn (hoặc không có), phòng là riêng tư hay công khai, và có bao nhiêu loại trận có giới hạn điểm xếp hạng (không phải các con số)',
+  ],
   room_code_rotate: ['Chủ phòng đổi mã phòng', 'Còn lại bao nhiêu lần đổi trong 30 ngày (không phải mã)'],
+  rooms_list: [
+    'Danh sách phòng công khai được hiển thị',
+    'Có bao nhiêu phòng được hiển thị, và bạn có thể vào bao nhiêu phòng trong số đó',
+  ],
+  rooms_search: [
+    'Tìm trong danh sách phòng theo tên chủ phòng',
+    'Có bao nhiêu phòng được tìm thấy (không phải nội dung bạn tìm)',
+  ],
+  rooms_join_refused: [
+    'Việc vào phòng từ danh sách bị từ chối',
+    'Lý do (ví dụ giới hạn điểm xếp hạng hoặc cấp độ quá thấp)',
+  ],
 };
 
 const eventRows = () =>
@@ -185,7 +200,7 @@ export const PRIVACY_VI: LegalDoc = {
         {
           list: [
             '**Trận đấu xếp hạng** (lưu trên máy chủ): bảng, mọi nước đi kèm thời điểm của nó, các đòn phá rối và biểu cảm bạn đã gửi, điểm, số lỗi, thứ hạng, điểm xếp hạng trước và sau trận của bạn, và trận đấu kết thúc như thế nào. Từ đó tạo nên lịch sử, phần xem lại và thống kê của bạn.',
-            '**Trận đấu với bạn bè** (trong một phòng có mã; được lưu trên máy chủ như trận đấu xếp hạng, nhưng không có điểm xếp hạng): cùng các thông tin đó, trừ điểm xếp hạng. Chúng xuất hiện trong lịch sử và phần xem lại của bạn, và những người chơi đã chơi cùng bạn xuất hiện trong mục “Đối thủ gần đây của bạn”. Mã và cài đặt phòng của bạn, những người chơi bạn đã đưa ra khỏi phòng hoặc chặn khỏi phòng (cho đến khi bạn hủy) và danh sách “Phòng tôi từng vào” của bạn (tối đa 20 phòng, mỗi phòng kèm thời điểm và cách bạn vào lần gần nhất; bạn có thể xóa một phòng khỏi danh sách) được lưu trên máy chủ cho đến khi bạn xóa tài khoản, còn ai đang ở trong phòng lúc này chỉ được giữ trong bộ nhớ của máy chủ.',
+            '**Trận đấu với bạn bè** (trong một phòng có mã; được lưu trên máy chủ như trận đấu xếp hạng, nhưng không có điểm xếp hạng): cùng các thông tin đó, trừ điểm xếp hạng. Chúng xuất hiện trong lịch sử và phần xem lại của bạn, và những người chơi đã chơi cùng bạn xuất hiện trong mục “Đối thủ gần đây của bạn”. Mã và cài đặt phòng của bạn, những người chơi bạn đã đưa ra khỏi phòng hoặc chặn khỏi phòng (cho đến khi bạn hủy) và danh sách “Phòng tôi từng vào” của bạn (tối đa 20 phòng, mỗi phòng kèm thời điểm và cách bạn vào lần gần nhất; bạn có thể xóa một phòng khỏi danh sách) được lưu trên máy chủ cho đến khi bạn xóa tài khoản, còn ai đang ở trong phòng lúc này chỉ được giữ trong bộ nhớ của máy chủ. Nếu bạn mở phòng của mình cho mọi người, tên, ảnh đại diện, quốc gia, giải đấu và điểm xếp hạng của bạn, cùng số người chơi trong phòng, sẽ hiện trong danh sách phòng công khai khi bạn còn ở trong phòng. Lệnh chặn phòng công khai (do đội ngũ đặt, hoặc tự động sau nhiều lần bị đưa ra khỏi phòng) được lưu trên máy chủ cho đến khi hết hạn hoặc khi bạn xóa tài khoản.',
             '**Điểm xếp hạng, XP, cấp độ và thành tích.**',
             '**Bạn đã chơi những câu đố nào, và với ai:** để bạn không gặp lại cùng một câu đố hay cùng một đối thủ hết lần này đến lần khác.',
             '**Nhịp độ của bạn:** khi mỗi trận đấu xếp hạng kết thúc, chúng tôi tính từ các nước đi của bạn thời gian trung bình bạn dùng cho mỗi nước đi (có tính đến độ khó của từng ô), và lưu nó cùng trận đấu, kèm số nước đi đã được dùng để đo. Dựa vào nhịp độ đó, tỷ lệ lỗi của bạn và kết quả của bạn khi đấu với các đối thủ do máy điều khiển, chúng tôi đặt nhịp độ cho một đối thủ do máy điều khiển khi không có người chơi nào sẵn sàng (xem [Điều khoản sử dụng](terms)). Nhịp độ của bạn không được hiển thị cho người chơi khác.',

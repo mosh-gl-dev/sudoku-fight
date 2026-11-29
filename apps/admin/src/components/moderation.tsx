@@ -172,6 +172,8 @@ export interface Moderation {
   dialog: ReactNode;
   /** The outcome of the last action: render it under the page's heading. */
   notice: ReactNode;
+  /** Says an outcome there of an action this hook did not run (a public-rooms block from its own dialog). */
+  say: (outcome: ReactNode) => void;
 }
 
 /**
@@ -238,7 +240,7 @@ export function useModeration({ reload, loading }: { reload: () => void; loading
     </div>
   );
 
-  return { ask: setPending, dialog, notice: noticeNode };
+  return { ask: setPending, dialog, notice: noticeNode, say: setNotice };
 }
 
 /**

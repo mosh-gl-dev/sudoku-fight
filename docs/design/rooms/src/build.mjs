@@ -1,11 +1,14 @@
 // Builds docs/design/rooms/rooms-mockups.html: one static, self-contained file (no web fonts, no frameworks).
+// Run with tsx, from the repo root: npx tsx docs/design/rooms/src/build.mjs docs/design/rooms/rooms-mockups.html
+// (frames5.mjs draws the real avatars of packages/avatars, which are TypeScript).
 import { writeFileSync } from 'node:fs';
 import { css } from './css.mjs';
 import { ic, gl, L, ST } from './lib.mjs';
 import { sec0, sec1, sec2 } from './frames1.mjs';
-import { sec3, sec4 } from './frames2.mjs';
+import { sec3 } from './frames2.mjs';
 import { sec5, sec6, sec7 } from './frames3.mjs';
 import { sec8 } from './frames4.mjs';
+import { sec4, css5, fitJs } from './frames5.mjs';
 
 const out = process.argv[2];
 /** Isolate what would flip inside Hebrew: sizes (360×800), ranges (3–4, 20.1–20.2) and § references. */
@@ -63,7 +66,7 @@ const html = `<!doctype html>
   Hebrew sits in an LTR isolate; the room code and its keypad are LTR too (<bdi dir="ltr">, the app's ltr()). Every animation stops under prefers-reduced-motion.
   Where a board and the spec differ, the spec wins. README.md beside this file lists the screens and the open design questions.
 -->
-<style>${css}
+<style>${css}${css5}
 .rmdemo .av.spk::after{animation:none !important}
 </style>
 </head>
@@ -107,7 +110,7 @@ ${iso(s.boards.join('\n'))}
 </section>`,
   )
   .join('\n')}
-<script>${js}</script>
+<script>${fitJs}${js}</script>
 </body>
 </html>
 `;

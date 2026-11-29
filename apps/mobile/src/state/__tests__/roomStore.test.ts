@@ -360,7 +360,7 @@ describe('M2 roomStore: the settings of my room (A2)', () => {
   it('the tagline and "החלף קוד" go to the host; the store keeps no code of its own', async () => {
     const { store, server } = setup();
     server.myRoomValue = myRoomOf();
-    expect(await store.getState().setTagline('quiet')).toEqual({
+    expect(await store.getState().updateMine({ tagline: 'quiet' })).toEqual({
       ok: true,
       value: myRoomOf({ tagline: 'quiet' }),
     });

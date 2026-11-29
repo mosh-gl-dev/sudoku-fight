@@ -224,7 +224,10 @@ const SESSION_KEYS = [
   'closing',
   'gameStartedAt',
   'games',
+  // Phase B (stage 20): the gate's summary and the room's language.
+  'gate',
   'inVoice',
+  'language',
   'locked',
   'maxMembers',
   'members',

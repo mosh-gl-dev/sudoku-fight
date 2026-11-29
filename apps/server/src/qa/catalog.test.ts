@@ -235,10 +235,10 @@ describe('the shipped catalog (apps/server/data/qa-catalog.json)', () => {
     );
   });
 
-  it('[D7] stage 18: version 11, the rooms-settings tasks, and no task of an old app or the 1.0.4 room', () => {
+  it('[D7] stage 18: version 11 or later, the rooms-settings tasks, and no task of an old app or the 1.0.4 room', () => {
     const result = parseQaCatalog(bundledQaCatalog());
     if (!result.ok) throw new Error(result.problems.join('\n'));
-    expect(result.catalog.catalogVersion).toBe(11);
+    expect(result.catalog.catalogVersion).toBeGreaterThanOrEqual(11);
     const subcategories = result.catalog.categories.flatMap((c) => c.subcategories);
     const settings = subcategories.find((s) => s.id === 'rooms-settings');
     expect(settings?.tasks.map((t) => t.id)).toEqual([
@@ -272,6 +272,57 @@ describe('the shipped catalog (apps/server/data/qa-catalog.json)', () => {
       for (const line of [...t.steps, ...t.expected])
         if (line.includes('צור חדר'))
           expect({ id: t.id, dev: devScreen.test(line) }).toEqual({ id: t.id, dev: true });
+  });
+
+  it('[D10] stage 20: version 12, with rooms-public, rooms-gate and rooms-list after rooms-settings', () => {
+    const result = parseQaCatalog(bundledQaCatalog());
+    if (!result.ok) throw new Error(result.problems.join('\n'));
+    expect(result.catalog.catalogVersion).toBe(12);
+    const rooms = result.catalog.categories.find((c) => c.id === 'rooms');
+    expect(rooms?.subcategories.map((s) => s.id)).toEqual([
+      'rooms-own',
+      'rooms-join',
+      'rooms-visited',
+      'rooms-bans',
+      'rooms-settings',
+      'rooms-public',
+      'rooms-gate',
+      'rooms-list',
+      'rooms-more',
+    ]);
+    const group = (id: string) => rooms?.subcategories.find((s) => s.id === id)?.tasks ?? [];
+    expect(group('rooms-public').map((t) => t.id)).toEqual([
+      'rooms-public-open',
+      'rooms-public-join',
+      'rooms-public-idle',
+      'rooms-public-switch',
+      'rooms-public-block',
+      'rooms-public-history',
+    ]);
+    expect(group('rooms-gate').map((t) => t.id)).toEqual([
+      'rooms-gate-edit',
+      'rooms-gate-refusal',
+      'rooms-gate-language',
+    ]);
+    expect(group('rooms-list').map((t) => t.id)).toEqual([
+      'rooms-list-tab',
+      'rooms-list-search',
+      'rooms-list-refresh',
+      'rooms-list-visited',
+      'rooms-list-nav',
+    ]);
+    for (const t of ['rooms-public', 'rooms-gate', 'rooms-list'].flatMap(group)) {
+      // Merged by screen (one session each): more than one step and one result; and where it comes from.
+      expect({ id: t.id, steps: t.steps.length > 1, expected: t.expected.length > 1 }).toEqual({
+        id: t.id,
+        steps: true,
+        expected: true,
+      });
+      expect({ id: t.id, source: /D1(69|[7-9]\d)/.test(t.source ?? '') }).toEqual({ id: t.id, source: true });
+    }
+    // The code is never shown to a list entrant: the task that checks it says so.
+    const join = group('rooms-public').find((t) => t.id === 'rooms-public-join');
+    expect(join?.expected.join('\n')).toContain('הקוד מוצג רק למוזמנים');
   });
 
   it('opens a run for each tester: every run choice finds tasks', () => {

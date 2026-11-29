@@ -497,7 +497,29 @@ describe('production and staging are separate apps', () => {
     expect(production('app')).toMatch(/^"[a-z0-9-]+"$/);
     expect(production('app')).not.toBe(staging('app'));
     expect(production('RATING_OPTION')).toMatch(/^"[AB]"$/);
-    for (const key of ['kill_signal', 'kill_timeout', 'size', 'memory', 'soft_limit', 'interval'])
+    // Memory and the connection limits differ since stage 20 (staging carries the public rooms for testing).
+    for (const key of ['kill_signal', 'kill_timeout', 'size', 'interval'])
       expect({ key, value: production(key) }).toEqual({ key, value: staging(key) });
+  });
+
+  it('public rooms (stage 20; rooms spec 10.6, 16.7) [R49]: on by default in staging only, with its memory and limits', () => {
+    const staging = flyValue('fly.toml');
+    const production = flyValue('fly.production.toml');
+    // D201 (Moshe 29.11.2026): on by default everywhere; neither file turns it off. The admin site is the off-switch.
+    expect(staging('ROOMS_PUBLIC_DEFAULT')).toBe('"on"');
+    expect(production('ROOMS_PUBLIC_DEFAULT')).not.toBe('"off"');
+    // 16.7: the room budget of 800 only after the local load test passed; memory and hard_limit go up together.
+    expect(staging('ROOMS_MAX_CONNECTIONS')).toBe('"800"');
+    expect(production('ROOMS_MAX_CONNECTIONS')).toBeUndefined();
+    expect(staging('memory')).toBe('"1gb"');
+    expect([staging('soft_limit'), staging('hard_limit')]).toEqual(['1600', '2000']);
+    expect([production('memory'), production('soft_limit'), production('hard_limit')]).toEqual([
+      '"512mb"',
+      '800',
+      '1000',
+    ]);
+    // The admin site's "all connections vs hard_limit" reads CONNECTIONS_HARD_LIMIT (default 1000): equal to Fly's.
+    for (const value of [staging, production])
+      expect(JSON.parse(value('CONNECTIONS_HARD_LIMIT') ?? '"1000"')).toBe(value('hard_limit'));
   });
 });

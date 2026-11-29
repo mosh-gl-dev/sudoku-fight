@@ -34,7 +34,12 @@
     "disabled": "Le stanze non sono disponibili su questo server.",
     "unavailable": "Il server ora non è disponibile. Riprova tra un momento.",
     "internal": "Qualcosa è andato storto. Riprova tra un momento.",
-    "other": "Ora non puoi entrare in questa stanza."
+    "other": "Ora non puoi entrare in questa stanza.",
+    "gateRefused": "Questa stanza è aperta solo ai giocatori in una certa fascia di punteggio.",
+    "emailNotVerified": "Per entrare in una stanza pubblica, verifica la tua email.",
+    "levelTooLow": "Per entrare dalla lista serve il livello {{level}}.",
+    "accountTooNew": "Il tuo account è troppo nuovo. Riprova domani.",
+    "publicRoomsBlocked": "Per ora non puoi entrare nelle stanze pubbliche."
   },
   "wait": {
     "seconds_one": "{{count}} secondo",
@@ -55,7 +60,8 @@
       "open": "Aperta",
       "playing": "In partita",
       "full": "Piena",
-      "closed": "Chiusa"
+      "closed": "Chiusa",
+      "gated": "Non ammesso"
     },
     "rowLabel": "La stanza di {{name}}, {{state}}, {{n}} di {{max}}",
     "rowLabelClosed": "La stanza di {{name}}, {{state}}",
@@ -71,7 +77,11 @@
     "fullToast": "La stanza ora è piena.",
     "loading": "Caricamento delle stanze in cui sei stato",
     "loadError": "Non siamo riusciti a caricare.",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "showAllShort": "Mostra tutte",
+    "closedLine_one": "{{count}} stanza in cui sono stato · chiusa ora",
+    "closedLine_many": "{{count}} di stanze in cui sono stato · chiuse ora",
+    "closedLine_other": "{{count}} stanze in cui sono stato · chiuse ora"
   },
   "inRoom": {
     "switchTitle": "Passare alla stanza di {{name}}?",
@@ -203,7 +213,24 @@
     },
     "lockHint": "Nessun nuovo entra finché non la apri o la stanza chiude",
     "subtitle": "La stanza di {{name}}",
-    "title": "Impostazioni stanza"
+    "title": "Impostazioni stanza",
+    "public": {
+      "title": "Chi può entrare",
+      "private": "Privata",
+      "public": "Pubblica",
+      "privateHint": "Solo chi ha il codice o il link.",
+      "publicHint": "Compare nella scheda Stanze mentre sei dentro.",
+      "locked": "Si sblocca al livello {{level}}",
+      "email": "Per aprirla al pubblico, verifica la tua email.",
+      "blocked": "Per ora non puoi aprire la tua stanza al pubblico.",
+      "verify": "Verifica ora",
+      "gate": "Filtro di punteggio",
+      "gateHint": "Vale solo quando la stanza è pubblica",
+      "language": "Lingua della stanza",
+      "languageAuto": "Automatica · {{language}}",
+      "failed": "Non siamo riusciti a salvare. Riprova.",
+      "needLevel": "Per aprirla al pubblico serve il livello {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -216,7 +243,9 @@
       "closing": "Il proprietario è uscito. La stanza chiude a fine partita.",
       "gameFailed": "La partita non è partita. Riprova.",
       "lost": "Connessione persa. Riconnessione…",
-      "serverUpdating": "Il server si sta aggiornando. Ti riportiamo nella stanza…"
+      "serverUpdating": "Il server si sta aggiornando. Ti riportiamo nella stanza…",
+      "public": "La tua stanza è aperta al pubblico",
+      "makePrivate": "Rendi privata"
     },
     "button": {
       "invite": "Invita amici",
@@ -347,6 +376,133 @@
       "codeRotatedA11y": "Il codice della stanza è cambiato. Chiedi il nuovo codice al proprietario."
     },
     "shareMessage": "Gioca a Sudoku Fight con me! Codice stanza: {{code}}\n{{link}}",
-    "title": "La stanza di {{name}}"
+    "title": "La stanza di {{name}}",
+    "idle": {
+      "title": "Ci sei ancora?",
+      "here": "Ci sono",
+      "body_one": "Senza risposta, la stanza diventa privata tra {{count}} secondo.",
+      "body_many": "Senza risposta, la stanza diventa privata tra {{count}} di secondi.",
+      "body_other": "Senza risposta, la stanza diventa privata tra {{count}} secondi."
+    },
+    "notice": {
+      "title": "Ora la tua stanza è privata",
+      "privateIdle": "La stanza è tornata privata perché non c’era attività.",
+      "privateBlocked": "Per ora non puoi aprire la tua stanza al pubblico, quindi è privata.",
+      "privateAdmin": "Il team ha reso privata la tua stanza.",
+      "privateSwitchOff": "Le stanze pubbliche non sono disponibili al momento. La tua stanza è privata."
+    },
+    "reset": {
+      "title": "Ora la tua stanza è privata",
+      "level": "Per aprirla al pubblico serve il livello {{level}}.",
+      "email": "Per aprirla al pubblico serve un’email verificata.",
+      "blocked": "Per ora non puoi aprirla al pubblico.",
+      "ok": "Ho capito"
+    }
+  },
+  "gateText": {
+    "upTo": "fino a {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Filtro di punteggio",
+    "explain": "Il filtro vale per chi entra dalla lista. Chi ha il codice o il link entra sempre.",
+    "and": "e",
+    "options": {
+      "none": "Senza limite",
+      "min": "Minimo",
+      "max": "Massimo",
+      "range": "Intervallo"
+    },
+    "mine": "Il tuo {{rating}}",
+    "league": "{{league}} e oltre",
+    "nearMe": "Vicino a me {{span}}",
+    "settled": "Solo giocatori con punteggio stabile",
+    "settledHint": "Niente giocatori con punteggio provvisorio",
+    "summary": "Nella lista: {{gate}}",
+    "error": "Il minimo è più alto del massimo.",
+    "save": "Salva",
+    "saved": "Filtro salvato",
+    "failed": "Non siamo riusciti a salvare il filtro. Riprova.",
+    "leave": {
+      "title": "Uscire senza salvare?",
+      "keep": "Continua a modificare",
+      "discard": "Esci senza salvare"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Stanze",
+    "mineClosed": "La tua stanza è chiusa",
+    "mineOpen": "La tua stanza è aperta · {{n}} dentro",
+    "minePublic": "Aperta · pubblica · {{n}} dentro",
+    "listTitle": "Stanze pubbliche",
+    "search": "Cerca per nome del proprietario o codice",
+    "searchLabel": "Cerca stanze",
+    "searchClear": "Cancella ricerca",
+    "codeSuggest": "Entra con il codice {{code}}",
+    "codeSuggestHint": "Con il codice, senza filtro",
+    "all": "Tutte",
+    "joinable": "Solo dove posso entrare",
+    "myLanguage": "La mia lingua",
+    "join": "Entra",
+    "joinHint": "Entra nella stanza",
+    "state": {
+      "waiting": "In attesa",
+      "playing": "In partita",
+      "full": "Piena",
+      "gated": "Non ammesso"
+    },
+    "card": {
+      "openToAll": "Aperta a tutti",
+      "settled": "Punteggio stabile",
+      "together": "Avete giocato insieme",
+      "need": "Richiede {{type}} {{range}}",
+      "needSettled": "Richiede un punteggio stabile in {{type}}",
+      "more": "e altri {{n}}",
+      "label": "La stanza di {{name}}, {{type}}, {{n}} su {{max}}, {{state}}"
+    },
+    "loading": "Caricamento delle stanze",
+    "loadError": "Non siamo riusciti a caricare le stanze",
+    "retry": "Riprova",
+    "offlineTitle": "Nessuna connessione al server",
+    "offlineBody": "Le stanze sono disponibili quando sei online.",
+    "emptyTitle": "Al momento nessuna stanza è aperta.",
+    "emptyBody": "Una stanza appare qui quando il proprietario è dentro ed è aperta al pubblico.",
+    "openMine": "Apri la tua stanza al pubblico",
+    "openLocked": "Si sblocca al livello {{level}}",
+    "playRanked": "Gioca classificata",
+    "filterEmptyTitle": "Nessuna stanza corrisponde al filtro",
+    "clearFilter": "Togli filtro",
+    "searchEmpty": "Nessuna stanza attiva di un giocatore il cui nome inizia con {{q}}",
+    "searchNote": "Le stanze private e chiuse non compaiono nella ricerca.",
+    "end": "È tutto. Una stanza appare qui quando il proprietario è dentro ed è aperta al pubblico.",
+    "notAvailable": "Le stanze pubbliche non sono disponibili al momento.",
+    "notEligible": {
+      "title": "Filtro di punteggio",
+      "subtitle": "Dalla lista si entra solo attraverso il filtro",
+      "need": "{{type}}: richiede {{range}}",
+      "unsettled": "Il tuo {{rating}} · non ancora stabile",
+      "note": "Il filtro vale solo per chi entra dalla lista. Con un codice del proprietario entri sempre.",
+      "ok": "Ho capito",
+      "below_one": "Il tuo {{rating}} · manca {{count}} punto",
+      "below_many": "Il tuo {{rating}} · mancano {{count}} di punti",
+      "below_other": "Il tuo {{rating}} · mancano {{count}} punti",
+      "above_one": "Il tuo {{rating}} · {{count}} punto sopra",
+      "above_many": "Il tuo {{rating}} · {{count}} di punti sopra",
+      "above_other": "Il tuo {{rating}} · {{count}} punti sopra"
+    },
+    "email": {
+      "title": "Verifica la tua email",
+      "verify": "Verifica ora"
+    },
+    "searchShort_one": "Scrivi almeno {{count}} carattere",
+    "searchShort_many": "Scrivi almeno {{count}} di caratteri",
+    "searchShort_other": "Scrivi almeno {{count}} caratteri",
+    "newRooms_one": "{{count}} stanza nuova",
+    "newRooms_many": "{{count}} di stanze nuove",
+    "newRooms_other": "{{count}} stanze nuove",
+    "filterEmptyBody_one": "{{count}} stanza aperta senza filtro",
+    "filterEmptyBody_many": "{{count}} di stanze aperte senza filtro",
+    "filterEmptyBody_other": "{{count}} stanze aperte senza filtro"
   }
 }

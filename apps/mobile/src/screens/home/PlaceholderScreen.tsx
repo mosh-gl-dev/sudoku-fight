@@ -13,7 +13,7 @@ import { Chip, GUTTER } from './parts';
  * A bottom-nav tab that is not built yet. Every tab is built now (history: stage 11; the leaderboard and
  * achievements: stage 12); kept for a tab still to come.
  */
-export type PlaceholderTab = Exclude<NavTab, 'home'>;
+export type PlaceholderTab = Exclude<NavTab, 'home' | 'rooms'>;
 
 const ICON: Record<PlaceholderTab, IconName> = {
   leaderboard: 'leaderboard',

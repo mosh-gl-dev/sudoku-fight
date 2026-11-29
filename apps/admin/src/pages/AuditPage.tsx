@@ -80,11 +80,16 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
  * closed report: its reason; a suspension the server carried to a new account of a deleted suspended one's
  * sign-in: that account, linked; the stealth bot's switch: on or off; the minimum app version: the platform,
  * and from which version to which (or "no minimum"); a room closed (rooms A2): at once or at the end of its game,
- * and how many were in it; a room made private: what it was. Never a room's code.
+ * and how many were in it; a room made private: what it was. Never a room's code. The public rooms (stage 20): the
+ * switch turned on or off; a public-rooms block until when (or permanent); a sanction lifted (automatic or not) or
+ * extended, from which end to which.
  */
 function AuditDetails({ entry }: { entry: AdminAuditEntry }) {
   const { t, label, lang } = useI18n();
   const none: ReactNode = <span className="muted">{t('common.none')}</span>;
+  // A sanction's end: a time, or null for "permanent".
+  const endNode = (value: unknown): ReactNode =>
+    typeof value === 'number' ? <DateTime ms={value} /> : t('sanction.duration.permanent');
   switch (entry.action) {
     case 'resetName': {
       const from = text(entry.details.fromName);
@@ -153,6 +158,22 @@ function AuditDetails({ entry }: { entry: AdminAuditEntry }) {
       const from = text(entry.details.from);
       return from === null ? none : <>{t('audit.roomPrivate', { from: label('visibility', from) })}</>;
     }
+    case 'roomsPublicSwitch': {
+      const to = entry.details.to;
+      if (typeof to !== 'boolean') return none;
+      return <>{t(to ? 'audit.roomsPublicOn' : 'audit.roomsPublicOff')}</>;
+    }
+    case 'publicRoomsBlock':
+      return <Rich k="audit.publicRoomsBlock" nodes={{ until: endNode(entry.details.until) }} />;
+    case 'sanctionLift':
+      return <>{t(entry.details.auto === true ? 'audit.sanctionLiftAuto' : 'audit.sanctionLift')}</>;
+    case 'sanctionExtend':
+      return (
+        <Rich
+          k="audit.sanctionExtend"
+          nodes={{ from: endNode(entry.details.from), to: endNode(entry.details.to) }}
+        />
+      );
     default:
       return none;
   }

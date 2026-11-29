@@ -1,4 +1,4 @@
-import { roomCodeLink, type RoomsProblem, type RoomView } from '@sudoku-fight/protocol';
+import { ROOM_RULES, roomCodeLink, type RoomsProblem, type RoomView } from '@sudoku-fight/protocol';
 import * as Clipboard from 'expo-clipboard';
 import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
 import { NavigationContext, NavigationRouteContext } from 'expo-router/react-navigation';
@@ -84,6 +84,8 @@ export default function RoomTableRoute() {
   const closed = useRoomStore((s) => s.closed);
   const refused = useRoomStore((s) => s.refused);
   const gameFailed = useRoomStore((s) => s.gameFailed);
+  const idleCheck = useRoomStore((s) => s.idleCheck);
+  const ownerNote = useRoomStore((s) => s.notice);
   const focused = useScreenFocused();
   const navigation = useContext(NavigationContext);
   const routeKey = useContext(NavigationRouteContext)?.key;
@@ -307,6 +309,23 @@ export default function RoomTableRoute() {
         backLeaves={focused && !counting}
         onActivity={idle.touch}
         focused={focused}
+        idleCheck={idleCheck}
+        onStillHere={() => {
+          idle.touch();
+          useRoomStore.getState().stillHere();
+        }}
+        ownerNote={ownerNote}
+        onOwnerNoteSeen={() => useRoomStore.getState().ackNotice()}
+        onMakePrivate={() => {
+          void useRoomStore
+            .getState()
+            .updateMine({ visibility: 'private' })
+            .then((out) => {
+              if (!out.ok)
+                useToast.getState().show({ variant: 'error', message: t('settings.public.failed') });
+            });
+        }}
+        publicLevel={ROOM_RULES.publicLevel}
       />
       {moderation.view}
       <InRoomDialog

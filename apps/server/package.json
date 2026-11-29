@@ -19,6 +19,8 @@
     "seed": "tsx scripts/seed.ts",
     "db:seed-puzzles": "tsx scripts/seed-puzzles.ts",
     "fake-client": "tsx scripts/fake-client.ts",
+    "load-server": "tsx scripts/load-server.ts",
+    "load-rooms": "tsx scripts/load-rooms.ts",
     "qa": "tsx scripts/qa.ts",
     "adb": "tsx scripts/adb.ts"
   },

@@ -39,7 +39,7 @@ describe('rooms', () => {
     ).toBeTruthy();
   });
 
-  it('lists each session: opened, state, seats of 4 (away), the owner (a link), games, notes, how long open, its id', async () => {
+  it('lists each session: opened, state, visibility, seats of 4 (away), the owner (a link), games, notes, gate, language, how long open, its id', async () => {
     setup();
     await screen.findByRole('table', { name: 'Open now' });
     const headers = within(table())
@@ -48,10 +48,13 @@ describe('rooms', () => {
     expect(headers).toEqual([
       'Opened',
       'Room state',
+      'Visibility',
       'Players',
       'Owner',
       'Games',
       'Notes',
+      'Gate',
+      'Language',
       'Open for',
       'Room id',
       'Actions',
@@ -60,15 +63,27 @@ describe('rooms', () => {
     expect(rows).toHaveLength(2);
     const cells = (row: HTMLElement) => [...row.querySelectorAll('td')].map((td) => td.textContent);
     const [waiting, playing] = rows as [HTMLElement, HTMLElement];
-    expect(cells(waiting).slice(1, 6)).toEqual(['Waiting', '3 of 4 · 1 away', 'Moshe', '2', 'Locked']);
-    expect(cells(waiting)[6]).toMatch(/^1:30:0\d$/);
-    expect(cells(waiting)[7]).toBe('0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01');
-    expect(cells(playing).slice(1, 6)).toEqual([
+    expect(cells(waiting).slice(1, 9)).toEqual([
+      'Waiting',
+      'Private',
+      '3 of 4 · 1 away',
+      'Moshe',
+      '2',
+      'Locked',
+      'None',
+      '—',
+    ]);
+    expect(cells(waiting)[9]).toMatch(/^1:30:0\d$/);
+    expect(cells(waiting)[10]).toBe('0f6c4bde-6a51-4c3f-9a51-6f3c7b2e1a01');
+    expect(cells(playing).slice(1, 9)).toEqual([
       'Playing',
+      'Private',
       '2 of 4',
       'Dana',
       '1',
       'Closes at the end of the game',
+      'None',
+      '—',
     ]);
     expect(within(waiting).getByRole('link', { name: 'Moshe' }).getAttribute('href')).toBe(
       `#/users/${USER_A}`,

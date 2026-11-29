@@ -105,7 +105,7 @@ describe('the legal texts', () => {
     }
   });
 
-  it('count the events in the App Store answers as the app has them (docs/store/APP-PRIVACY.md: 36)', () => {
+  it('count the events in the App Store answers as the app has them (docs/store/APP-PRIVACY.md: 39)', () => {
     const doc = readFileSync(
       path.join(__dirname, '..', '..', '..', '..', 'docs', 'store', 'APP-PRIVACY.md'),
       'utf8',
@@ -114,17 +114,24 @@ describe('the legal texts', () => {
     expect(counts).toEqual([TELEMETRY_EVENT_NAMES.length]);
     // 26 until 1.2.0 added `app_update_required` [R46]; 34 since phase A1 closed four friends_room_* events and
     // added the eleven of the permanent rooms (rooms spec §18.1); 36 since A2 added room_settings and
-    // room_code_rotate.
-    expect(TELEMETRY_EVENT_NAMES.length).toBe(36);
+    // room_code_rotate; 39 since B (stage 20) added rooms_list, rooms_search and rooms_join_refused.
+    expect(TELEMETRY_EVENT_NAMES.length).toBe(39);
   });
 
-  it('[S29][S42] the permanent rooms (A1, A2): their thirteen events in the table of every language, and none of the 1.0.4 room ones', () => {
+  it('[S29][S42][S62] the permanent rooms (A1, A2, B): their sixteen events in the table of every language, and none of the 1.0.4 room ones', () => {
     expect(EVENT_DETAILS.room_enter.en[0]).toBe('An attempt to enter a room');
     expect(EVENT_DETAILS.room_kick.he[1]).toBe('הוצאה או חסימה, ומאיפה (לא את מי)');
     expect(EVENT_DETAILS.room_settings.he).toEqual([
       'בעל החדר משנה את הגדרות החדר',
-      'סגנון החדר שנבחר (או בלי)',
+      'סגנון החדר שנבחר (או בלי), האם החדר פרטי או ציבורי, ובכמה סוגי משחק יש שער דירוג (לא המספרים)',
     ]);
+    expect(EVENT_DETAILS.rooms_join_refused.en).toEqual([
+      'Joining a room from the list was refused',
+      'The reason (for example the rating gate, or a level too low)',
+    ]);
+    expect(ROOM_EVENT_NAMES).toEqual(
+      expect.arrayContaining(['rooms_list', 'rooms_search', 'rooms_join_refused']),
+    );
     expect(EVENT_DETAILS.room_code_rotate.en[1]).toBe(
       'How many changes are left in the 30 days (not the code)',
     );
@@ -164,6 +171,47 @@ describe('the legal texts', () => {
     }
     // The texts changed (a new event is listed), so their date did.
     expect(LEGAL_UPDATED >= '2026-11-26').toBe(true);
+  });
+
+  it('[S62] say what opening a room to the public shows, and that a public-rooms block is kept (stage 20, DEC-32)', () => {
+    const en = textOf(renderLegalPage('privacy', 'en', SET));
+    expect(en).toMatch(
+      /If you open your room to the public, your name, avatar, country, league and rating, and how many players are in the room, are shown in the list of public rooms while you are in it\./,
+    );
+    expect(en).toMatch(
+      /A block from public rooms \(by the team, or automatic after repeated removals\) is kept/,
+    );
+    const he = textOf(renderLegalPage('privacy', 'he', SET));
+    expect(he).toMatch(/אם תפתחו את החדר שלכם לציבור, השם, האווטאר, המדינה, הליגה והדירוג שלכם/);
+    expect(he).toMatch(/חסימה מחדרים ציבוריים/);
+    // Every translation has the sentence in its own words.
+    const opening: Record<string, string> = {
+      ar: 'إذا فتحت غرفتك للعامة',
+      de: 'Wenn du deinen Raum öffentlich machst',
+      es: 'Si abres tu sala al público',
+      fr: 'Si tu ouvres ton salon au public',
+      id: 'Jika kamu membuka room-mu untuk publik',
+      it: 'Se apri la tua stanza al pubblico',
+      ja: 'ルームを公開すると',
+      ko: '내 방을 공개로 열면',
+      nl: 'Als je je kamer openbaar maakt',
+      pl: 'Jeśli otworzysz swój pokój publicznie',
+      'pt-BR': 'Se você abrir sua sala ao público',
+      ru: 'Если ты откроешь свою комнату для всех',
+      th: 'หากคุณเปิดห้องของคุณเป็นสาธารณะ',
+      tr: 'Odanı herkese açarsan',
+      vi: 'Nếu bạn mở phòng của mình cho mọi người',
+      'zh-Hans': '如果你将房间向公众开放',
+      'zh-Hant': '如果你將房間向公眾開放',
+    };
+    for (const lang of LEGAL_LANGS) {
+      if (lang === 'en' || lang === 'he') continue;
+      expect([lang, textOf(renderLegalPage('privacy', lang, SET)).includes(opening[lang]!)]).toEqual([
+        lang,
+        true,
+      ]);
+    }
+    expect(LEGAL_UPDATED >= '2026-11-29').toBe(true);
   });
 
   it('say what playing with friends keeps and shows (1.0.4): who sees what in a room, no code in the events', () => {

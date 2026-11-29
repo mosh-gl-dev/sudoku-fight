@@ -426,6 +426,9 @@ describe('P8. the room messages are checked on read; every command has its check
       'commandRefused',
       'gameFailed',
       'roomClosed',
+      // Phase B (stage 20): to the owner only.
+      'idleCheck',
+      'roomNotice',
     ]);
     const reservation = { name: ROOM_GAME_NAME, sessionId: 's1', roomId: 'r1' };
     expect(readRoomServerMessage('gameTicket', { reservation })).toEqual({ type: 'gameTicket', reservation });
@@ -455,8 +458,16 @@ describe('P8. the room messages are checked on read; every command has its check
       'setSitOut',
       'setLocked',
       'kick',
+      'stillHere',
     ]);
-    expect(ROOM_OWNER_COMMANDS).toEqual(['start', 'setGameType', 'setSitOut', 'setLocked', 'kick']);
+    expect(ROOM_OWNER_COMMANDS).toEqual([
+      'start',
+      'setGameType',
+      'setSitOut',
+      'setLocked',
+      'kick',
+      'stillHere',
+    ]);
     expect(isRoomOwnerCommand('setReady')).toBe(false);
     expect(isRoomOwnerCommand('kick')).toBe(true);
     const good = [
@@ -468,6 +479,7 @@ describe('P8. the room messages are checked on read; every command has its check
       { type: 'setLocked', locked: false },
       { type: 'kick', playerId: 'ben', kind: 'kick' },
       { type: 'kick', playerId: 'ben', kind: 'ban' },
+      { type: 'stillHere' },
     ];
     for (const c of good) expect(roomCommandOf(c.type, c)).toEqual(c);
     expect(roomCommandOf('start', { withoutAway: ['x'] })).toEqual({ type: 'start' }); // D83 is gone
@@ -504,6 +516,7 @@ describe('P8. the room messages are checked on read; every command has its check
       members: 2,
       maxMembers: 4,
       phase: 'waiting',
+      visibility: 'private',
     },
     back: 'signed.ticket',
   };
@@ -515,6 +528,13 @@ describe('P8. the room messages are checked on read; every command has its check
     expect(readRoomTicket({ ...ticket, back: '' })).toBeNull();
     expect(readRoomTicket({ ...ticket, room: { ...ticket.room, roomId: 'K7M4QX' } })).toBeNull();
     expect(readRoomTicket({ ...ticket, room: { ...ticket.room, members: 5 } })).toBeNull();
+    // Phase B: the room's visibility is part of it, and mine/enter may say why it opened private.
+    expect(readRoomTicket({ ...ticket, room: { ...ticket.room, visibility: undefined } })).toBeNull();
+    expect(readRoomTicket({ ...ticket, visibilityReset: 'level' })).toEqual({
+      ...ticket,
+      visibilityReset: 'level',
+    });
+    expect(readRoomTicket({ ...ticket, visibilityReset: 'bored' })).toBeNull();
   });
 
   it('my room, "חסומים" and "חדרים שהייתי בהם" read checked', () => {
@@ -526,6 +546,11 @@ describe('P8. the room messages are checked on read; every command has its check
       members: 2,
       maxMembers: 4,
       rotations: { left: 3, max: 3, nextAt: null },
+      visibility: 'private',
+      gate: {},
+      settledOnly: false,
+      language: null,
+      publicCheck: { ok: false, missing: 'switchOff', xp: 0, needXp: 600, level: 1, needLevel: 3 },
     };
     expect(readMyRoom({ room: mine })).toEqual({ room: mine });
     expect(readMyRoom({ room: { ...mine, code: '123456' } })).toBeNull();
@@ -547,8 +572,15 @@ describe('P8. the room messages are checked on read; every command has its check
       lastVisitAt: 10,
     };
     expect(readVisitedRooms({ rooms: [row], max: 20 })).toEqual({ rooms: [row], max: 20 });
-    // Phase B's 'gated' (unknown here) reads as closed, without a count.
-    expect(readVisitedRooms({ rooms: [{ ...row, state: 'gated' }], max: 20 })?.rooms[0]).toMatchObject({
+    // Phase B: 'gated' comes with the reason (else the answer is refused); a state of a later phase reads closed.
+    const gate = { gameType: 'fast', min: 1250, max: null, rating: 1180, more: 0 };
+    expect(readVisitedRooms({ rooms: [{ ...row, state: 'gated', gate }], max: 20 })?.rooms[0]).toEqual({
+      ...row,
+      state: 'gated',
+      gate,
+    });
+    expect(readVisitedRooms({ rooms: [{ ...row, state: 'gated' }], max: 20 })).toBeNull();
+    expect(readVisitedRooms({ rooms: [{ ...row, state: 'voice' }], max: 20 })?.rooms[0]).toMatchObject({
       state: 'closed',
       members: null,
     });
@@ -575,7 +607,7 @@ describe('P9. errors: each code of 8.6 has its HTTP status; an old server reads 
       expect(roomsErrorOf(ROOMS_ERROR_STATUS[code], { error: code, rooms: true })).toBe(code);
   });
 
-  it('defines the phase-B codes now (never sent in A1)', () => {
+  it('the phase-B codes (defined in A1, sent since stage 20)', () => {
     expect(ROOMS_LATER_ERROR_CODES).toEqual([
       'gateRefused',
       'emailNotVerified',
@@ -642,6 +674,8 @@ describe('the contract around the code: names, paths and rules', () => {
       visitedJoin: '/v1/rooms/visited/join',
       visitedRoom: '/v1/rooms/visited/:roomId',
       link: '/r/:code',
+      publicList: '/v1/rooms/public',
+      publicJoin: '/v1/rooms/public/join',
     });
     expect(APP_LINK_FILES).toEqual({
       assetLinks: '/.well-known/assetlinks.json',
@@ -803,7 +837,7 @@ describe('RoomView: the roomState as the table draws it', () => {
 });
 
 describe('usage data and the admin page (A1 step 6, protocol side)', () => {
-  it('thirteen room events of generation 4 (A1, and A2 its two), in the sent list; no friends_room_* event', () => {
+  it('sixteen room events of generation 4 (A1, A2 its two, B its three), in the sent list; no friends_room_* event', () => {
     expect(ROOM_EVENT_NAMES).toEqual([
       'room_enter',
       'room_open',
@@ -818,6 +852,9 @@ describe('usage data and the admin page (A1 step 6, protocol side)', () => {
       'rooms_visited_remove',
       'room_settings',
       'room_code_rotate',
+      'rooms_list',
+      'rooms_search',
+      'rooms_join_refused',
     ]);
     expect(ROOM_EVENTS_GENERATION).toBe(4);
     for (const name of ROOM_EVENT_NAMES) {
@@ -826,13 +863,13 @@ describe('usage data and the admin page (A1 step 6, protocol side)', () => {
     }
     // The 1.0.4 room's own four are gone with it (D167): not in the sent list, and no constant names them.
     expect(TELEMETRY_EVENT_NAMES.filter((n) => n.startsWith('friends_room_'))).toEqual([]);
-    // Generation 3 keeps the two link events (D168); 36 events in all since A2.
+    // Generation 3 keeps the two link events (D168); 36 events in all since A2, 39 since B (stage 20).
     expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 3)).toEqual([
       'friends_invite_share',
       'friends_link_open',
     ]);
     expect(TELEMETRY_EVENT_NAMES.filter((n) => TELEMETRY_EVENT_GENERATION[n] === 2)).toHaveLength(6);
-    expect(TELEMETRY_EVENT_NAMES).toHaveLength(36);
+    expect(TELEMETRY_EVENT_NAMES).toHaveLength(39);
   });
 
   it("an entry result is a known code or other; the close reasons are the server's plus left", () => {
@@ -861,7 +898,18 @@ describe('A2: the settings, the code rotation and the admin actions (protocol si
   });
 
   it('my room reads its tagline and rotations, checked; an answer without rotations is refused', () => {
-    const mine = { code: 'K7M4QX', gameType: 'fast', open: true, members: 2, maxMembers: 4 };
+    const mine = {
+      code: 'K7M4QX',
+      gameType: 'fast',
+      open: true,
+      members: 2,
+      maxMembers: 4,
+      visibility: 'private',
+      gate: {},
+      settledOnly: false,
+      language: null,
+      publicCheck: { ok: true, missing: null, xp: 700, needXp: 600, level: 3, needLevel: 3 },
+    };
     const rotations = { left: 2, max: 3, nextAt: 1_000 };
     expect(readMyRoom({ room: { ...mine, tagline: 'quiet', rotations } })).toEqual({
       room: { ...mine, tagline: 'quiet', rotations },
@@ -926,7 +974,7 @@ describe('A2: the settings, the code rotation and the admin actions (protocol si
   it('two telemetry events of generation 4, never a code', () => {
     expect(TELEMETRY_EVENT_GENERATION.room_settings).toBe(4);
     expect(TELEMETRY_EVENT_GENERATION.room_code_rotate).toBe(4);
-    expect(TELEMETRY_EVENT_NAMES).toHaveLength(36);
+    expect(TELEMETRY_EVENT_NAMES).toHaveLength(39);
   });
 });
 

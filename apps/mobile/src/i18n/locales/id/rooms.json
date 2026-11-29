@@ -32,7 +32,12 @@
     "disabled": "Ruang tidak tersedia di server ini.",
     "unavailable": "Server sedang tidak tersedia. Coba lagi sebentar lagi.",
     "internal": "Ada yang salah. Coba lagi sebentar lagi.",
-    "other": "Kamu tidak bisa masuk ruang ini sekarang."
+    "other": "Kamu tidak bisa masuk ruang ini sekarang.",
+    "gateRefused": "Ruang ini hanya terbuka untuk pemain dengan rating tertentu.",
+    "emailNotVerified": "Untuk masuk ke ruang publik, verifikasi email-mu.",
+    "levelTooLow": "Untuk bergabung dari daftar kamu perlu level {{level}}.",
+    "accountTooNew": "Akunmu terlalu baru. Coba lagi besok.",
+    "publicRoomsBlocked": "Saat ini kamu tidak bisa bergabung ke ruang publik."
   },
   "wait": {
     "seconds_other": "{{count}} detik",
@@ -47,7 +52,8 @@
       "open": "Terbuka",
       "playing": "Sedang main",
       "full": "Penuh",
-      "closed": "Tertutup"
+      "closed": "Tertutup",
+      "gated": "Tidak memenuhi syarat"
     },
     "rowLabel": "Ruang {{name}}, {{state}}, {{n}} dari {{max}}",
     "rowLabelClosed": "Ruang {{name}}, {{state}}",
@@ -63,7 +69,9 @@
     "fullToast": "Ruang sedang penuh.",
     "loading": "Memuat ruang yang pernah kamu masuki",
     "loadError": "Gagal memuat.",
-    "retry": "Coba lagi"
+    "retry": "Coba lagi",
+    "showAllShort": "Lihat semua",
+    "closedLine_other": "{{count}} ruang yang kukunjungi · sedang tutup"
   },
   "inRoom": {
     "switchTitle": "Pindah ke ruang {{name}}?",
@@ -185,7 +193,24 @@
     },
     "lockHint": "Tak ada yang baru masuk sampai kamu buka atau ruang ditutup",
     "subtitle": "Ruang {{name}}",
-    "title": "Pengaturan ruang"
+    "title": "Pengaturan ruang",
+    "public": {
+      "title": "Siapa yang bisa masuk",
+      "private": "Privat",
+      "public": "Publik",
+      "privateHint": "Hanya yang punya kode atau tautan.",
+      "publicHint": "Muncul di tab Ruang selama kamu di dalam.",
+      "locked": "Terbuka di level {{level}}",
+      "email": "Untuk membuka ke publik, verifikasi email-mu.",
+      "blocked": "Saat ini kamu tidak bisa membuka ruangmu ke publik.",
+      "verify": "Verifikasi sekarang",
+      "gate": "Batas rating",
+      "gateHint": "Hanya berlaku saat ruang publik",
+      "language": "Bahasa ruang",
+      "languageAuto": "Otomatis · {{language}}",
+      "failed": "Gagal menyimpan. Coba lagi.",
+      "needLevel": "Untuk membuka ke publik kamu perlu level {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -198,7 +223,9 @@
       "closing": "Pemilik keluar. Ruang tutup setelah permainan.",
       "gameFailed": "Permainan gagal dimulai. Coba lagi.",
       "lost": "Koneksi terputus. Menyambung lagi…",
-      "serverUpdating": "Server sedang diperbarui. Mengembalikanmu ke ruang…"
+      "serverUpdating": "Server sedang diperbarui. Mengembalikanmu ke ruang…",
+      "public": "Ruangmu terbuka untuk publik",
+      "makePrivate": "Jadikan privat"
     },
     "button": {
       "invite": "Undang teman",
@@ -315,6 +342,121 @@
       "codeRotatedA11y": "Kode ruang sudah diganti. Minta kode baru ke pemilik ruang."
     },
     "shareMessage": "Ayo main Sudoku Fight bareng! Kode ruang: {{code}}\n{{link}}",
-    "title": "Ruang {{name}}"
+    "title": "Ruang {{name}}",
+    "idle": {
+      "title": "Masih di sini?",
+      "here": "Aku di sini",
+      "body_other": "Tanpa jawaban, ruang menjadi privat dalam {{count}} detik."
+    },
+    "notice": {
+      "title": "Ruangmu sekarang privat",
+      "privateIdle": "Ruang kembali privat karena tidak ada aktivitas.",
+      "privateBlocked": "Saat ini kamu tidak bisa membuka ruangmu ke publik, jadi ruangnya privat.",
+      "privateAdmin": "Tim menjadikan ruangmu privat.",
+      "privateSwitchOff": "Ruang publik sedang tidak tersedia. Ruangmu privat."
+    },
+    "reset": {
+      "title": "Ruangmu sekarang privat",
+      "level": "Untuk membukanya ke publik kamu perlu level {{level}}.",
+      "email": "Untuk membukanya ke publik kamu perlu email terverifikasi.",
+      "blocked": "Saat ini kamu tidak bisa membukanya ke publik.",
+      "ok": "Mengerti"
+    }
+  },
+  "gateText": {
+    "upTo": "hingga {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Batas rating",
+    "explain": "Batas berlaku untuk yang bergabung dari daftar. Yang punya kode atau tautan selalu bisa masuk.",
+    "and": "dan",
+    "options": {
+      "none": "Tanpa batas",
+      "min": "Minimal",
+      "max": "Maksimal",
+      "range": "Rentang"
+    },
+    "mine": "Milikmu {{rating}}",
+    "league": "{{league}} ke atas",
+    "nearMe": "Dekat denganku {{span}}",
+    "settled": "Hanya pemain dengan rating tetap",
+    "settledHint": "Tanpa pemain yang ratingnya masih sementara",
+    "summary": "Di daftar: {{gate}}",
+    "error": "Batas minimal lebih tinggi dari maksimal.",
+    "save": "Simpan",
+    "saved": "Batas tersimpan",
+    "failed": "Batas gagal disimpan. Coba lagi.",
+    "leave": {
+      "title": "Keluar tanpa menyimpan?",
+      "keep": "Lanjut mengedit",
+      "discard": "Keluar tanpa menyimpan"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Ruang",
+    "mineClosed": "Ruangmu tutup",
+    "mineOpen": "Ruangmu buka · {{n}} di dalam",
+    "minePublic": "Buka · publik · {{n}} di dalam",
+    "listTitle": "Ruang publik",
+    "search": "Cari nama pemilik atau kode",
+    "searchLabel": "Cari ruang",
+    "searchClear": "Hapus pencarian",
+    "codeSuggest": "Gabung dengan kode {{code}}",
+    "codeSuggestHint": "Dengan kode, tanpa batas",
+    "all": "Semua",
+    "joinable": "Hanya yang bisa kumasuki",
+    "myLanguage": "Bahasaku",
+    "join": "Gabung",
+    "joinHint": "Masuk ke ruang",
+    "state": {
+      "waiting": "Menunggu",
+      "playing": "Sedang main",
+      "full": "Penuh",
+      "gated": "Tidak memenuhi syarat"
+    },
+    "card": {
+      "openToAll": "Terbuka untuk semua",
+      "settled": "Rating tetap",
+      "together": "Pernah main bersama",
+      "need": "Perlu {{type}} {{range}}",
+      "needSettled": "Perlu rating {{type}} tetap",
+      "more": "dan {{n}} lagi",
+      "label": "Ruang {{name}}, {{type}}, {{n}} dari {{max}}, {{state}}"
+    },
+    "loading": "Memuat ruang",
+    "loadError": "Ruang gagal dimuat",
+    "retry": "Coba lagi",
+    "offlineTitle": "Tidak ada koneksi ke server",
+    "offlineBody": "Ruang tersedia saat ada koneksi.",
+    "emptyTitle": "Belum ada ruang yang buka.",
+    "emptyBody": "Ruang muncul di sini saat pemiliknya ada di dalam dan ruangnya terbuka untuk publik.",
+    "openMine": "Buka ruangmu untuk publik",
+    "openLocked": "Terbuka di level {{level}}",
+    "playRanked": "Main peringkat",
+    "filterEmptyTitle": "Tidak ada ruang yang cocok dengan filter",
+    "clearFilter": "Hapus filter",
+    "searchEmpty": "Tidak ada ruang aktif milik pemain yang namanya diawali {{q}}",
+    "searchNote": "Ruang privat dan yang tutup tidak muncul di pencarian.",
+    "end": "Itu saja. Ruang muncul di sini saat pemiliknya ada di dalam dan ruangnya terbuka untuk publik.",
+    "notAvailable": "Ruang publik sedang tidak tersedia.",
+    "notEligible": {
+      "title": "Batas rating",
+      "subtitle": "Dari daftar hanya bisa masuk lewat batas",
+      "need": "{{type}}: perlu {{range}}",
+      "unsettled": "Milikmu {{rating}} · belum tetap",
+      "note": "Batas hanya berlaku saat bergabung dari daftar. Dengan kode dari pemilik kamu selalu bisa masuk.",
+      "ok": "Mengerti",
+      "below_other": "Milikmu {{rating}} · kurang {{count}} poin",
+      "above_other": "Milikmu {{rating}} · lebih {{count}} poin"
+    },
+    "email": {
+      "title": "Verifikasi email-mu",
+      "verify": "Verifikasi sekarang"
+    },
+    "searchShort_other": "Ketik minimal {{count}} karakter",
+    "newRooms_other": "{{count}} ruang baru",
+    "filterEmptyBody_other": "{{count}} ruang buka tanpa filter"
   }
 }

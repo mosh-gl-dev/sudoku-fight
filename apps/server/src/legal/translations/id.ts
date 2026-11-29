@@ -131,10 +131,25 @@ export const EVENT_DETAILS_ID: Record<TelemetryEventName, [string, string]> = {
     'Berapa room di dalamnya, dan berapa yang bisa kamu masuki sekarang',
   ],
   rooms_visited_remove: ['Sebuah room dihapus dari "Room yang pernah kumasuki"', '—'],
-  room_settings: ['Pemilik mengubah pengaturan room', 'Gaya room yang dipilih (atau tidak ada)'],
+  room_settings: [
+    'Pemilik mengubah pengaturan room',
+    'Gaya room yang dipilih (atau tidak ada), apakah room privat atau publik, dan berapa jenis permainan yang punya batas rating (bukan angkanya)',
+  ],
   room_code_rotate: [
     'Pemilik mengganti kode room',
     'Berapa penggantian yang tersisa dalam 30 hari (bukan kodenya)',
+  ],
+  rooms_list: [
+    'Daftar room publik ditampilkan',
+    'Berapa room yang ditampilkan, dan berapa di antaranya yang bisa kamu masuki',
+  ],
+  rooms_search: [
+    'Daftar room dicari berdasarkan nama pemilik room',
+    'Berapa room yang ditemukan (bukan apa yang kamu cari)',
+  ],
+  rooms_join_refused: [
+    'Bergabung ke room dari daftar ditolak',
+    'Alasannya (misalnya batas rating atau level yang terlalu rendah)',
   ],
 };
 
@@ -194,7 +209,7 @@ export const PRIVACY_ID: LegalDoc = {
         {
           list: [
             '**Pertandingan ranked** (disimpan di server): papan, setiap langkah beserta waktunya, gangguan dan reaksi yang kamu kirim, skormu, kesalahanmu, posisimu, ratingmu sebelum dan sesudahnya, dan bagaimana pertandingan itu berakhir. Semua ini membentuk riwayat, replay, dan statistikmu.',
-            '**Pertandingan dengan teman** (di room dengan kode; disimpan di server seperti pertandingan ranked, tetapi tanpa rating): detail yang sama, kecuali rating. Pertandingan ini muncul di riwayat dan replay kamu, dan pemain yang pernah bermain denganmu muncul di “Lawan terakhirmu”. Kode dan pengaturan room-mu, pemain yang kamu keluarkan dari room-mu atau kamu blokir darinya (sampai kamu membatalkannya), dan daftar “Ruang yang kukunjungi” milikmu (hingga 20 room, masing-masing dengan kapan dan bagaimana kamu terakhir masuk; kamu bisa menghapus room dari daftar itu) disimpan di server sampai kamu menghapus akunmu, dan siapa yang sedang ada di sebuah room hanya disimpan di memori server.',
+            '**Pertandingan dengan teman** (di room dengan kode; disimpan di server seperti pertandingan ranked, tetapi tanpa rating): detail yang sama, kecuali rating. Pertandingan ini muncul di riwayat dan replay kamu, dan pemain yang pernah bermain denganmu muncul di “Lawan terakhirmu”. Kode dan pengaturan room-mu, pemain yang kamu keluarkan dari room-mu atau kamu blokir darinya (sampai kamu membatalkannya), dan daftar “Ruang yang kukunjungi” milikmu (hingga 20 room, masing-masing dengan kapan dan bagaimana kamu terakhir masuk; kamu bisa menghapus room dari daftar itu) disimpan di server sampai kamu menghapus akunmu, dan siapa yang sedang ada di sebuah room hanya disimpan di memori server. Jika kamu membuka room-mu untuk publik, nama, avatar, negara, liga, dan rating-mu, serta jumlah pemain di room itu, ditampilkan di daftar room publik selama kamu ada di room tersebut. Blokir room publik (oleh tim, atau otomatis setelah berulang kali dikeluarkan) disimpan di server sampai berakhir atau sampai kamu menghapus akunmu.',
             '**Rating, XP, level, dan pencapaian.**',
             '**Teka-teki mana yang kamu mainkan, dan melawan siapa:** agar kamu tidak mendapat teka-teki atau lawan yang sama berulang kali.',
             '**Tempo bermainmu:** di akhir setiap pertandingan ranked, kami menghitung dari langkah-langkahmu rata-rata waktumu per langkah (dengan memperhitungkan tingkat kesulitan setiap sel), lalu menyimpannya bersama pertandingan itu, beserta jumlah langkah yang menjadi dasar pengukurannya. Dari tempo itu, tingkat kesalahanmu, dan hasilmu melawan lawan yang dikendalikan komputer, kami mengatur tempo lawan yang dikendalikan komputer saat tidak ada pemain yang tersedia (lihat [ketentuan penggunaan](terms)). Tempo bermainmu tidak ditampilkan kepada pemain lain.',

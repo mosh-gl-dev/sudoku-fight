@@ -3,9 +3,11 @@ import {
   type MyRoom,
   type RoomBan,
   type RoomCodeRotations,
+  type RoomPatchMineRequest,
   type RoomsResult,
   type RoomTagline,
   type RoomView,
+  type RoomVisibility,
 } from '@sudoku-fight/protocol';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,16 +18,28 @@ import { Icon, type IconName } from '../../components/Icon';
 import { ltr } from '../../components/player/format';
 import { Button } from '../../components/ui/Button';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
+import { Sheet } from '../../components/ui/Sheet';
 import { SkeletonGroup, SkeletonLine } from '../../components/ui/Skeleton';
 import { Text } from '../../components/ui/Text';
 import { systemClock } from '../../game/clock';
 import { color, radius, size, space, text, tokens } from '../../theme';
 import { isolateName } from '../game/hit/hitModel';
-import { SwitchRow } from '../home/SettingControls';
+import { Choice, SwitchRow } from '../home/SettingControls';
 import { ScreenHeader } from '../home/parts';
 import { codeText } from './roomsModel';
 import { TaglineSheet } from './RoomSheets';
-import { bansInForce, cappedRotationsOf, rotationsOf, taglineLabelOf } from './settingsModel';
+import {
+  bansInForce,
+  cappedRotationsOf,
+  gateSummaryText,
+  LANGUAGE_CHOICES,
+  publicCardOf,
+  roomLanguageName,
+  roomLanguageValueOf,
+  rotationsOf,
+  settingsRefusalText,
+  taglineLabelOf,
+} from './settingsModel';
 
 /** My room as read for the settings: loading, an error, or the room (null: never entered, no row yet). */
 export type MineState = { kind: 'loading' } | { kind: 'error' } | { kind: 'room'; room: MyRoom | null };
@@ -41,8 +55,22 @@ export interface RoomSettingsScreenProps {
   loadBans: () => Promise<RoomsResult<RoomBan[]>>;
   /** "חסומים" as last read (the room store's; a lift on the bans screen takes its row out). */
   bans: readonly RoomBan[] | null;
-  setTagline: (tagline: RoomTagline | null) => Promise<RoomsResult<MyRoom>>;
+  /** PATCH /v1/rooms/mine: the tagline, and (stage 20) the visibility and the language. */
+  updateMine: (patch: RoomPatchMineRequest) => Promise<RoomsResult<MyRoom>>;
   rotateCode: () => Promise<RoomsResult<MyRoom>>;
+  /** The server's public rooms are on: the "מי יכול להיכנס" card (off: the screen of A2 exactly). */
+  roomsPublic?: boolean;
+  /** The app's language ("אוטומטי · עברית"). */
+  appLanguage?: string;
+  /** "שער הדירוג": its own screen (/room/gate). */
+  onGate?: () => void;
+  /**
+   * Grows each time this screen is in front again (the route's focus): my room is read again, quietly, so a gate
+   * saved on its own screen shows here at once (29.11.2026, on the phones: the row still said "ללא הגבלה").
+   */
+  reread?: number;
+  /** "אמת עכשיו". */
+  onVerifyEmail?: () => void;
   onLock: (locked: boolean) => void;
   /** "חסומים · N": the bans screen (/room/bans). */
   onBans: () => void;
@@ -55,7 +83,10 @@ export interface RoomSettingsScreenProps {
  * The room's settings, phase A2 (rooms spec 7.1 [R68], 3.2 [R3], 3.4 [R4]; board "Room settings · Public"; D161),
  * the owner's: "נעל את החדר" at the top; "סגנון החדר" with its value (a sheet of seven); "קוד החדר" with the code,
  * "החלף קוד" (asked first: "ביטול" is the gold one) and the line of rotations left; "חסומים · N", which opens the
- * bans screen. Public, the rating gate, the language and voice come with their phases.
+ * bans screen. With the public rooms on (stage 20, board "Room settings · Stage 20"), a card first: "מי יכול
+ * להיכנס", private or public (the lock or the globe, always with the word; saved at once, as the lock), "שער הדירוג"
+ * (its screen; dimmed while private, still editable) and "שפת החדר" (a sheet: automatic and the 19). Under the
+ * threshold "ציבורי" is locked: "נפתח ברמה ⁦3⁩" and the XP bar; no verified email: "אמת עכשיו"; blocked: why.
  */
 export function RoomSettingsScreen({
   view,
@@ -63,8 +94,13 @@ export function RoomSettingsScreen({
   loadMine,
   loadBans,
   bans,
-  setTagline,
+  updateMine,
   rotateCode,
+  roomsPublic = false,
+  appLanguage = 'he',
+  onGate,
+  reread = 0,
+  onVerifyEmail,
   onLock,
   onBans,
   onBack,
@@ -96,6 +132,11 @@ export function RoomSettingsScreen({
     read();
     void loaders.current.loadBans();
   }, [read]);
+  // In front again: my room only (the bans are the store's, kept by the bans screen), no skeleton.
+  const reread0 = useRef(reread);
+  useEffect(() => {
+    if (reread !== reread0.current) read();
+  }, [reread, read]);
   const retry = () => {
     setMine({ kind: 'loading' });
     read();
@@ -111,7 +152,7 @@ export function RoomSettingsScreen({
     if (next === tagline) return;
     const was = picked;
     setPicked({ tagline: next });
-    const out = await setTagline(next);
+    const out = await updateMine({ tagline: next });
     if (!live.current) return;
     if (out.ok) {
       setMine({ kind: 'room', room: out.value });
@@ -148,6 +189,36 @@ export function RoomSettingsScreen({
     toast(t('settings.code.failed'), 'error');
   };
 
+  // "מי יכול להיכנס" (stage 20): the visibility as picked (at once; back when the server refuses), the language.
+  const [shownVisibility, setShownVisibility] = useState<RoomVisibility | null>(null);
+  const [langOpen, setLangOpen] = useState(false);
+  const patch = async (body: RoomPatchMineRequest, done: () => void) => {
+    const out = await updateMine(body);
+    if (!live.current) return;
+    done();
+    if (out.ok) {
+      setMine({ kind: 'room', room: out.value });
+      return;
+    }
+    toast(settingsRefusalText(t, out.problem), 'error');
+  };
+  const card = room ? publicCardOf(t, room) : null;
+  const visibility = shownVisibility ?? card?.visibility ?? 'private';
+  const pickVisibility = (next: RoomVisibility) => {
+    if (!room || !card || next === visibility) return;
+    if (next === 'public' && !card.canOpen) {
+      toast(card.level ? card.level.title : card.line, 'error');
+      return;
+    }
+    setShownVisibility(next);
+    void patch({ visibility: next }, () => setShownVisibility(null));
+  };
+  const pickLanguage = (next: string | null) => {
+    setLangOpen(false);
+    if (!room || next === room.language) return;
+    void patch({ language: next }, () => undefined);
+  };
+
   const now = clock.now();
   const code = room?.code ?? view?.code ?? null;
   const rotationsLine = shownRotations ? rotationsOf(t, shownRotations, now) : null;
@@ -163,6 +234,71 @@ export function RoomSettingsScreen({
         style={styles.header}
       />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + space[12] }]}>
+        {roomsPublic && room && card ? (
+          <View style={styles.card} testID="room-settings-public">
+            <Text style={styles.cardTitle} accessibilityRole="header">
+              {t('settings.public.title')}
+            </Text>
+            <Choice
+              label={t('settings.public.title')}
+              options={[
+                { value: 'private', label: t('settings.public.private') },
+                { value: 'public', label: t('settings.public.public') },
+              ]}
+              value={visibility}
+              onChange={pickVisibility}
+              ground={color.surface}
+              testID="room-settings-visibility"
+            />
+            <View style={styles.publicLine}>
+              <Icon
+                name={card.missing ? 'lock' : visibility === 'public' ? 'globe' : 'lock'}
+                size={size.icon.inline}
+                color={card.missing ? color.warning : color.textMuted}
+              />
+              <Text style={[styles.hint, styles.flex]} testID="room-settings-public-line">
+                {card.level ? card.level.title : card.line}
+              </Text>
+            </View>
+            {card.level ? (
+              <View style={styles.xp} testID="room-settings-public-xp">
+                <View style={styles.xpTrack}>
+                  <View style={[styles.xpFill, { width: `${Math.round(card.level.fill * 100)}%` }]} />
+                </View>
+                <Text style={styles.hint}>{card.level.xp}</Text>
+              </View>
+            ) : null}
+            {card.missing === 'email' && onVerifyEmail ? (
+              <Button
+                label={t('settings.public.verify')}
+                variant="ghost"
+                size="sm"
+                icon="mail"
+                onPress={onVerifyEmail}
+                testID="room-settings-public-verify"
+              />
+            ) : null}
+            <View style={card.gateDim ? styles.dim : null} testID="room-settings-gate-wrap">
+              <NavRow
+                icon="shield"
+                title={t('settings.public.gate')}
+                hint={t('settings.public.gateHint')}
+                value={gateSummaryText(t, room.gate)}
+                onPress={() => onGate?.()}
+                divider
+                testID="room-settings-gate"
+              />
+            </View>
+            <NavRow
+              icon="globe"
+              title={t('settings.public.language')}
+              value={roomLanguageValueOf(t, room.language, appLanguage)}
+              onPress={() => setLangOpen(true)}
+              divider
+              testID="room-settings-language"
+            />
+          </View>
+        ) : null}
         <View style={styles.card}>
           {view ? (
             <SwitchRow
@@ -256,6 +392,36 @@ export function RoomSettingsScreen({
         </View>
       </ScrollView>
 
+      <Sheet
+        visible={langOpen}
+        onClose={() => setLangOpen(false)}
+        title={t('settings.public.language')}
+        testID="room-settings-language-sheet"
+      >
+        <ScrollView style={styles.sheetList}>
+          {LANGUAGE_CHOICES.map((id) => {
+            const checked = (room?.language ?? null) === id;
+            const label =
+              id === null
+                ? t('settings.public.languageAuto', { language: roomLanguageName(appLanguage) })
+                : roomLanguageName(id);
+            return (
+              <Pressable
+                key={id ?? 'auto'}
+                accessibilityRole="radio"
+                accessibilityState={{ checked }}
+                accessibilityLabel={label}
+                onPress={() => pickLanguage(id)}
+                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                testID={`room-settings-language-${id ?? 'auto'}`}
+              >
+                <Text style={[styles.rowTitle, styles.flex]}>{label}</Text>
+                {checked ? <Icon name="check" size={size.icon.inline} color={color.accent} /> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </Sheet>
       <TaglineSheet
         visible={sheetOpen}
         value={tagline}
@@ -364,4 +530,12 @@ const styles = StyleSheet.create({
   value: { ...text('label'), color: color.textMuted, flexShrink: 1, maxWidth: '45%' },
   muted: { ...text('caption'), color: color.textMuted },
   error: { alignItems: 'center', paddingVertical: space[4] },
+  cardTitle: { ...text('label'), color: color.textMuted, paddingVertical: space[3] },
+  publicLine: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3] },
+  flex: { flex: 1, minWidth: 0 },
+  xp: { flexDirection: 'row', alignItems: 'center', gap: space[4], paddingBottom: space[3] },
+  xpTrack: { flex: 1, height: space[3], borderRadius: radius.pill, backgroundColor: color.border },
+  xpFill: { height: space[3], borderRadius: radius.pill, backgroundColor: color.accent },
+  dim: { opacity: tokens.opacity.disabled },
+  sheetList: { flexGrow: 0 },
 });

@@ -61,6 +61,12 @@ import { type GameRoomLog, logRoomException } from './GameRoom';
  * - A2: the owner's settings change outside it (the routes: "סגנון החדר", "החלף קוד"), and the admin's "סגור את
  *   החדר"; the service calls `changed` (or `adminClose`), and every copy is built again with the room's code as it
  *   is now and the tagline. A guest by the old code gets `codeRotated` and no code (view.ts).
+ * - Phase B (stage 20): the visibility, the gate and the language change the same way (and the switch, a block,
+ *   the admin's "הפוך לפרטי": `notice` tells the owner why, `roomNotice`). A public room's "עדיין כאן?" (§5.5) comes
+ *   from the session's deadlines like an away place: `idleCheck { deadline }` to the owner, whose `stillHere`
+ *   answers it; no answer, and the room turns private (its row through the service) with `roomNotice privateIdle`.
+ *   A question the room closed itself (a guest came or went, a game started, the room turned private by its owner,
+ *   the owner away): `idleCheck { deadline: null }`, so the owner's dialog goes too.
  */
 
 export interface RoomLobbyDeps {
@@ -144,6 +150,8 @@ export abstract class RoomLobby extends Room {
   /** The players of the running game whose connection was sent its gameTicket. */
   private readonly ticketed = new Set<PlayerId>();
   private timer: unknown = null;
+  /** Phase B: the deadline of the "עדיין כאן?" the owner was sent and that is still open (null: none). */
+  private idleAsked: number | null = null;
   private refreshTimer: unknown = null;
   private commands: RateLimiter | null = null;
   private stopBlocks: (() => void) | null = null;
@@ -297,8 +305,17 @@ export abstract class RoomLobby extends Room {
       adminClose: () => {
         if (this.live !== null && !this.closed) this.apply(this.live.session.adminClose());
       },
+      notice: (notice) => this.tellOwner({ type: 'roomNotice', notice }),
       game: (event) => this.onGameEvent(event),
     };
+  }
+
+  /** A message to the owner's connection, when it is connected (phase B: roomNotice, idleCheck). */
+  private tellOwner(message: RoomServerMessage): void {
+    const live = this.live;
+    if (live === null || this.closed) return;
+    const client = this.clientOf.get(live.ownerId);
+    if (client !== undefined && !this.holds.has(client.sessionId)) this.tell(client, message);
   }
 
   /** `leaveRoom` elsewhere (9.7): a guest leaves; the owner's room closes (`closed`), or "closing" in a game. */
@@ -373,6 +390,14 @@ export abstract class RoomLobby extends Room {
         this.deps.log.info(`${this.log} ${id} left`);
         this.dismissMember(id, null);
         return this.apply(change);
+      }
+      case 'stillHere': {
+        const r = s.stillHere(id);
+        if (!r.ok) return refused(r.reason);
+        if (r.value) this.deps.log.info(`${this.log} the owner is still here`);
+        // Answered: the owner's dialog is gone already, nothing to tell.
+        this.idleAsked = null;
+        return this.changed();
       }
       case 'kick': {
         const r = await this.deps.service.kick(live, id, command.playerId, command.kind);
@@ -480,10 +505,22 @@ export abstract class RoomLobby extends Room {
     this.schedule();
   }
 
-  /** A change made by the session: who is out goes, told why; a closed session closes the room. */
+  /**
+   * A change made by the session: who is out goes, told why; a closed session closes the room. Phase B: the idle
+   * question goes to the owner; no answer in time, the room is private now (the row through the service).
+   */
   private apply(change: SessionChange): void {
     for (const { id, reason } of change.out) this.dismissMember(id, reason);
     if (change.closed !== null) return this.closeRoom(change.closed);
+    if (change.idleCheck !== undefined) {
+      this.idleAsked = change.idleCheck;
+      this.tellOwner({ type: 'idleCheck', deadline: change.idleCheck });
+    }
+    if (change.idlePrivate === true) {
+      this.idleAsked = null;
+      this.deps.service.idleWentPrivate(this.live!);
+      this.tellOwner({ type: 'roomNotice', notice: 'privateIdle' });
+    }
     this.changed();
   }
 
@@ -525,13 +562,24 @@ export abstract class RoomLobby extends Room {
     this.timer = null;
     if (this.closed) return;
     const at = this.live!.session.nextDeadline();
+    // nextDeadline() brought the idle clock up to date: a question it closed is taken off the owner's screen.
+    if (this.idleAsked !== null && this.live!.session.idleAsking !== this.idleAsked) {
+      this.idleAsked = null;
+      this.tellOwner({ type: 'idleCheck', deadline: null });
+    }
     if (at === null) return;
     this.timer = this.deps.scheduler.setTimeout(
       () => {
         this.timer = null;
         if (this.closed) return;
         const change = this.live!.session.expire();
-        if (change.out.length === 0 && change.closed === null && change.closing !== true)
+        if (
+          change.out.length === 0 &&
+          change.closed === null &&
+          change.closing !== true &&
+          change.idleCheck === undefined &&
+          change.idlePrivate !== true
+        )
           return this.schedule();
         this.apply(change);
       },

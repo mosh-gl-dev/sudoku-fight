@@ -1,5 +1,5 @@
 /** Stage 3 design system, area "ui": buttons, navigation and overlays of direction C (docs/design/components.md). */
-export { BottomNav, NAV_TABS, type BottomNavProps, type NavTab } from './BottomNav';
+export { BottomNav, NAV_TABS, NAV_TABS_5, navTabsOf, type BottomNavProps, type NavTab } from './BottomNav';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant, LARGE_TEXT_SCALE } from './Button';
 export {
   ConfirmModal,

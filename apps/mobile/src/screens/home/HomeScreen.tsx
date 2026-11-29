@@ -24,6 +24,7 @@ import { Announcer } from '../game/connection/Announcer';
 import { SuspendedBanner } from '../moderation/SuspendedBanner';
 import { openPlayerCard } from '../player/navigation';
 import { MyRoomButton } from '../rooms/MyRoomButton';
+import { useRoomsTabDot } from '../rooms/tab/useRoomsTabDot';
 import { usePracticeHistory } from '../../state/practiceHistory';
 import { useProfile } from '../../state/profile';
 import { color, size, space, text, tokens } from '../../theme';
@@ -108,6 +109,7 @@ export function HomeScreen({ devLinks = __DEV__ }: HomeScreenProps) {
   // screen never renders Home (B14).
   const [entrance, setEntrance] = useState(homeEntrancePending);
   const shown = useScreenFocused(entrance);
+  const roomsDot = useRoomsTabDot(shown);
   const signedIn = useAuth((s) => s.status === 'ready' && !needsNewName(s.me));
   // On a cold start the Splash also covers Home for the system splash's handoff, after the sign-in is known: the
   // entrance starts as it begins to fade (QA APK 22 home-entrance-hidden-under-splash: it played under it, unseen).
@@ -346,7 +348,12 @@ export function HomeScreen({ devLinks = __DEV__ }: HomeScreenProps) {
           </View>
         ) : null}
       </ScrollView>
-      <BottomNav active="home" onSelect={(tab) => goToTab(tab, 'home')} testID="nav" />
+      <BottomNav
+        active="home"
+        onSelect={(tab) => goToTab(tab, 'home')}
+        dot={roomsDot ? 'rooms' : null}
+        testID="nav"
+      />
       {/* Spec §16.1: losing the connection is said to screen readers, not only drawn (the banner). */}
       <Announcer line={offline ? t('match:offline.title') : null} testID="home-live" />
       {/* A new player's first-run choice of the menus' and the games' music (Moshe 28.11.2026), once. */}

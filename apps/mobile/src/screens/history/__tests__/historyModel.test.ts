@@ -107,6 +107,9 @@ describe('cards', () => {
     const entry = rankedEntry(game);
     expect(entry).toMatchObject({ source: 'ranked', mode: 'ranked', friends: true, ratingDelta: null });
     expect(rankedEntry(historyGameOf(rankedDuel())).friends).toBeUndefined();
+    // Stage 20 (rooms spec 9.4): a public room's game carries publicRoom (with friends only).
+    expect(rankedEntry({ ...game, publicRoom: true }).publicRoom).toBe(true);
+    expect(entry.publicRoom).toBeUndefined();
     const e = (id: string, startedAt: number, friends = false) =>
       ({ id, source: 'ranked', startedAt, ...(friends && { friends: true }) }) as HistoryEntry;
     const ranked = [e('f1', 40, true), e('r1', 30)];

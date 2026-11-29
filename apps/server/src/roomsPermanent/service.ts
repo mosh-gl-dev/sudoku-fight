@@ -1,24 +1,39 @@
-import { type GameType, isGameType, type PlayerId, type RatingOption } from '@sudoku-fight/engine';
+import {
+  type GameType,
+  isGameType,
+  type League,
+  type PlayerId,
+  type RatingOption,
+} from '@sudoku-fight/engine';
 import {
   type AdminRoomConnections,
   type AdminRoomCounts,
   type AdminRoomSessionRow,
   type GameRoomRuleOverrides,
+  type GateRatingEntry,
+  gateSummary,
   type MatchmakingInRoom,
   type MatchSeatReservation,
   type MyRoomResponse,
   NO_AVATAR_ID,
+  passesGate,
+  type PublicRoomsResponse,
   ROOM_RULES,
   type RoomBansResponse,
   type RoomClosedReason,
+  type RoomGateRefusal,
+  type RoomNotice,
   type RoomOwner,
   type RoomPlace,
+  type RoomPublicCheck,
+  type RoomPublicMissing,
   type RoomsCap,
   type RoomsErrorCode,
-  type RoomTagline,
   type RoomTicket,
   type RoomVisibility,
+  type RoomVisibilityReset,
   type VisitedRoomsResponse,
+  xpOfLevel,
 } from '@sudoku-fight/protocol';
 
 import type { Db } from '../db';
@@ -27,7 +42,7 @@ import { blocksAmong } from '../moderation/store';
 import { errorForLog } from '../monitoring/redact';
 import { BackTicketSigner } from './backTicket';
 import type { RandomInt } from './codes';
-import { decideEntry, type EntryRoute } from './entry';
+import { decideEntry, type EntryRoute, type ListEntryFacts } from './entry';
 import { createRoomsLimiters, type RoomsLimiters } from './limits';
 import {
   banKindOf,
@@ -41,9 +56,27 @@ import {
   writeSessionOpened,
 } from './liveStore';
 import { AccountPlaces, roomPlaceOf } from './places';
+import { type ListedRoom, type ListQuery, pageOf } from './publicList';
+import {
+  accountFactsOf,
+  blockedWith,
+  gateOfRow,
+  gateRatingsOf,
+  personasAmong,
+  playedTogetherAmong,
+  publicBlocksAmong,
+  recordStrike,
+  removeStrike,
+  type RoomSettingsPatch,
+  type ServerSample,
+  setRoomSettings,
+  visitedRoomIdsOf,
+} from './publicStore';
 import {
   type AccountPlace,
+  DEFAULT_PUBLIC_ROOMS_RULES,
   DEFAULT_ROOM_SESSION_RULES,
+  type PublicRoomsRules,
   type RoomEntryVia,
   type RoomMemberProfile,
   type RoomSessionRules,
@@ -65,7 +98,7 @@ import {
   roomOfOwner,
   rotateRoomCode,
   rotationsOf,
-  setRoomTagline,
+  setRoomVisibility,
   visitOf,
   visitRowsOf,
   writeBan,
@@ -88,9 +121,15 @@ import { type VisitedRoomInput, visitedRoomsView, visitToRecord } from './visits
  *   claims it by a single-use id. A server update closes them all (`serverRestart`); the next one keeps the
  *   guests' seats for the holders of a return ticket for 90 s.
  * - "התחל משחק": a RoomGame per game, claimed the same way; it reports GO, a player out of the game, gameOver.
- * - The owner's settings (A2): "סגנון החדר" (patchMine) and "החלף קוד" (rotateCode): the row first, then the live
- *   session, whose members get a new roomState at once (the owner the new code; a guest by the old code none).
- *   The admin's "סגור את החדר" and "הפוך לפרטי" (adminClose, roomVisibilityChanged).
+ * - The owner's settings (A2, B): "סגנון החדר", the visibility, the gate, "רק דירוג קבוע" and the language
+ *   (updateMine), and "החלף קוד" (rotateCode): the row first, then the live session, whose members get a new
+ *   roomState at once (the owner the new code; a guest by the old code none). The admin's "סגור את החדר" and
+ *   "הפוך לפרטי" (adminClose, roomVisibilityChanged).
+ * - Phase B (stage 20), the public rooms, behind the switch `rooms.public` (publicSwitch): the list (publicList:
+ *   the live sessions in memory, and one query each per page for the viewer's facts, §16.7), the entry from it
+ *   (route `list`), the strikes of [R52] on a kick of a list guest, a public-rooms block of an owner (the room
+ *   private at once), the switch turned (publicSwitchChanged), "עדיין כאן?" (idleWentPrivate), the owner who fell
+ *   below the conditions (visibilityReset on any entry of the owner's), and the server's samples (sample()).
  * Nothing is persisted but the rows of §16.5: a server update forgets the sessions and the places (§16.5).
  */
 
@@ -99,13 +138,16 @@ export interface RoomsCaller {
   userId: PlayerId;
   name: string;
   suspended: boolean;
+  /** Phase B: the token says the email is verified (dev tokens with an email are). */
+  emailVerified: boolean;
 }
 
 export type EntryRequest = { interferenceKinds?: string[] } & (
-  | { route: 'mine'; leaveRoom: boolean }
+  | { route: 'mine'; leaveRoom: boolean; appLanguage?: string }
   | { route: 'code'; code: string; leaveRoom: boolean }
   | { route: 'visited'; roomId: string; leaveRoom: boolean }
   | { route: 'back'; roomId: string; back?: string }
+  | { route: 'list'; roomId: string; leaveRoom: boolean }
 );
 
 export interface RoomsRefusal {
@@ -119,9 +161,14 @@ export interface RoomsRefusal {
   /** tooManyRequests of a cap (A2 "החלף קוד"): how long until it frees. */
   cap?: RoomsCap;
   retryAfterMs?: number;
+  /** Phase B: levelTooLow's level, gateRefused's category. */
+  need?: { level: number };
+  gate?: RoomGateRefusal;
 }
 
 export type MyRoomResult = { ok: true; room: MyRoomResponse } | RoomsRefusal;
+
+export type PublicListResult = { ok: true; list: PublicRoomsResponse } | RoomsRefusal;
 
 export type EntryResult = { ok: true; ticket: RoomTicket } | RoomsRefusal;
 
@@ -180,6 +227,8 @@ export interface LobbyControl {
   close(reason: RoomClosedReason): void;
   /** The admin's "סגור את החדר" (A2): now, or at the end of a running game (RoomSession.adminClose). */
   adminClose(): void;
+  /** Phase B: tell the owner the room turned private, not by them (roomNotice). */
+  notice(notice: RoomNotice): void;
   /** The session's game room reports. */
   game(event: RoomGameEvent): void;
 }
@@ -214,6 +263,11 @@ export interface LiveRoom {
    * of this one's opening), or null: only its return tickets bring a guest back (§15, entry.ts back).
    */
   readonly restartedFrom: string | null;
+  /** Phase B: the owner's app language this session (mine/enter's appLanguage), for "שפת החדר" on automatic. */
+  appLanguage: string | null;
+  /** Phase B: the owner's league tag and ratings, as read on the owner's entry (the list's card). */
+  ownerLeague: League | null;
+  ownerRatings: Partial<Record<GameType, number>>;
 }
 
 /** What a RoomGame plays (its claim). */
@@ -225,6 +279,10 @@ export interface RoomGameSetup {
   countdownMs: number;
   /** The players' apps take their seats within this; then the game starts with those who came (2+), or fails. */
   joinMs: number;
+  /** Phase B: the session was public when the game started (games.room_public). */
+  roomPublic: boolean;
+  /** Phase B [R47]: the players who came into the session from the list (no opponent_history pairs with them). */
+  listPlayers: PlayerId[];
 }
 
 export interface RoomGameLink {
@@ -267,7 +325,18 @@ export interface RoomsServiceDeps {
   countdownMs: number;
   /** How long a game's players have to take their seats (default 15 s). */
   gameJoinMs?: number;
+  /** Phase B: the switch `rooms.public` (publicSwitch.ts); absent: off. */
+  publicSwitch?: { isOn(): boolean; onChange(listener: (on: boolean) => void): () => void };
+  /** Phase B: the account conditions (ROOMS_PUBLIC_RULES may lower them; never in production). */
+  publicRules?: PublicRoomsRules;
+  /** Every WebSocket connection of the server now (Colyseus's ccu), for the metrics (16.7). */
+  connections?: () => number;
+  /** Fly's hard_limit (CONNECTIONS_HARD_LIMIT), for the metrics. */
+  hardLimit?: number;
 }
+
+/** CONNECTIONS_HARD_LIMIT's default: fly.toml's hard_limit. */
+export const DEFAULT_CONNECTIONS_HARD_LIMIT = 1000;
 
 const DEFAULT_GAME_JOIN_MS = 15_000;
 
@@ -280,6 +349,21 @@ const TEXT: Partial<Record<RoomsErrorCode, string>> = {
   roomsBusy: 'too many rooms are open right now; try again in a few minutes',
   inRoom: 'this account is in another place',
   unavailable: 'try again in a moment',
+  notAvailable: 'public rooms are off on this server',
+  publicRoomsBlocked: 'this account is blocked from public rooms',
+  emailNotVerified: 'public rooms need a verified email',
+  levelTooLow: 'public rooms need a higher level',
+  accountTooNew: 'this account is too new for the public list',
+  gateRefused: "the room's rating gate",
+  tooManyRequests: 'too many rooms joined from the list: wait',
+};
+
+/** What "פתח לציבור" lacks, as the refusal of PATCH (DEC-19). */
+const MISSING_ERROR: Readonly<Record<RoomPublicMissing, RoomsErrorCode>> = {
+  switchOff: 'notAvailable',
+  blocked: 'publicRoomsBlocked',
+  email: 'emailNotVerified',
+  level: 'levelTooLow',
 };
 
 export class RoomsService {
@@ -299,13 +383,24 @@ export class RoomsService {
     entries: 0,
     games: 0,
     refused: {} as Partial<Record<string, number>>,
+    listReads: 0,
+    listJoins: 0,
   };
+  private readonly publicRules: PublicRoomsRules;
+  private readonly stopSwitch: () => void;
 
   constructor(private readonly deps: RoomsServiceDeps) {
     this.rules = { ...DEFAULT_ROOM_SESSION_RULES, ...deps.rules };
     this.sessions = new RoomSessions({ budget: deps.budget });
     this.signer = new BackTicketSigner({ secret: deps.backSecret, now: deps.now });
     this.limiters = createRoomsLimiters(deps.now, deps.limits);
+    this.publicRules = deps.publicRules ?? DEFAULT_PUBLIC_ROOMS_RULES;
+    this.stopSwitch = deps.publicSwitch?.onChange((on) => this.publicSwitchChanged(on)) ?? (() => undefined);
+  }
+
+  /** Phase B: the switch `rooms.public` is on now. */
+  publicOn(): boolean {
+    return this.deps.publicSwitch?.isOn() ?? false;
   }
 
   private db(): Db {
@@ -319,6 +414,9 @@ export class RoomsService {
     if (caller.suspended) return this.refuse('suspended');
     const db = this.db();
     const now = this.deps.now();
+    const publicOn = this.publicOn();
+    // The list with the switch off: nothing about any room (DEC-24).
+    if (req.route === 'list' && !publicOn) return this.refuse('notAvailable');
     let row: RoomRow | null;
     try {
       row = await this.rowFor(caller, req);
@@ -327,6 +425,22 @@ export class RoomsService {
       return this.refuse('unavailable');
     }
     const isOwner = row !== null && row.ownerId === caller.userId;
+    // Phase B (4, DEC-20): an owner who fell below the conditions of a public room opens it private, told why. On
+    // every route the owner enters by ("כנס לחדר", the own code or link, a visited row, a card, `back`). Only read
+    // here: the row turns private once the entry is in (below), so a refused entry (inRoom, roomsBusy…) leaves it
+    // for the retry, which reads it again and still says why. Conditions that can't be read: the session that
+    // opens now opens private (the row is kept; the next entry reads them again).
+    let visibilityReset: RoomVisibilityReset | null = null;
+    let openPrivate = false;
+    if (isOwner && row!.visibility === 'public') {
+      try {
+        visibilityReset = await this.visibilityResetOf(caller, now);
+        openPrivate = visibilityReset !== null;
+      } catch (error) {
+        this.logError("[rooms] the owner's public conditions could not be read", error);
+        openPrivate = true;
+      }
+    }
     let facts: Awaited<ReturnType<RoomsService['factsOf']>>;
     try {
       facts = await this.factsOf(db, caller, row, isOwner, req, now);
@@ -353,9 +467,18 @@ export class RoomsService {
       budgetFull: this.sessions.budgetFull(1),
       place: this.placeOf(caller.userId),
       leaveRoom: req.route === 'back' ? false : req.leaveRoom,
+      publicOn,
+      ...(facts.list === null ? null : { list: facts.list }),
     });
     if (!decision.ok) {
-      if (decision.error !== 'inRoom') return this.refuse(decision.error, decision.countsAsMiss);
+      if (decision.error !== 'inRoom') {
+        const refusal = this.refuse(decision.error, decision.countsAsMiss);
+        if (decision.need !== undefined) refusal.need = decision.need;
+        if (decision.gate !== undefined) refusal.gate = decision.gate;
+        if (decision.error === 'tooManyRequests')
+          refusal.retryAfterMs = this.limiters.listJoins.retryAfterMs(caller.userId);
+        return refusal;
+      }
       const place = decision.place!;
       const refusal = this.refuse('inRoom');
       refusal.place = roomPlaceOf(place, this.placeRoomInfo(place));
@@ -376,8 +499,9 @@ export class RoomsService {
     if (decision.leave !== null) this.leavePlace(caller.userId, decision.leave);
 
     let target: LiveRoom | null;
+    const appLanguage = req.route === 'mine' ? (req.appLanguage ?? null) : null;
     if (decision.seat === 'open') {
-      target = await this.openSession(row!, caller);
+      target = await this.openSession(row!, caller, appLanguage, openPrivate);
       if (target === null) return this.refuse('unavailable', false, 'the room could not open');
     } else {
       target = this.lives.get(row!.id) ?? null;
@@ -394,6 +518,15 @@ export class RoomsService {
     }
     // In with the room's code as it is now (A2): a guest who lost an older one to a rotation sees it again.
     if (req.route === 'code') target.session.codeKnown(caller.userId);
+    // The owner's app language, for "שפת החדר" on automatic [R25] (DEC-17): each entry of the owner says it.
+    if (isOwner && appLanguage !== null) {
+      target.appLanguage = appLanguage;
+      if (row!.language === null) target.session.setSettings({ language: appLanguage });
+    }
+    if (decision.via === 'list' && decision.seat === 'new') {
+      this.limiters.listJoins.record(caller.userId, target.roomId);
+      this.stats.listJoins++;
+    }
 
     let reservation: MatchSeatReservation;
     let profile: RoomMemberProfile;
@@ -422,48 +555,223 @@ export class RoomsService {
       await recordVisitRow(db, { userId: caller.userId, roomId: target.roomId, via: visitVia, now }).catch(
         (error: unknown) => this.logError('[rooms] the visit row could not be written', error),
       );
+    // DEC-20: the entry is in, so the reset is written now (the row, and the live session with it) and said once.
+    if (visibilityReset !== null) {
+      await this.makePrivate(target.roomId, 'reset').catch((error: unknown) => {
+        this.logError('[rooms] the reset to private could not be written', error);
+        if (!target.session.isClosed) target.session.setVisibility('private');
+      });
+    }
     const held = target.session.entryView(caller.userId).heldVia;
     const via: RoomEntryVia = isOwner ? 'owner' : (held ?? decision.via);
     this.stats.entries++;
     target.control?.changed();
-    return {
-      ok: true,
-      ticket: {
-        reservation,
-        room: roomTicketRoomOf(target.session, target.owner, this.rules.maxMembers),
-        back: this.backFor(target, caller.userId, via, target.session.isCodeStale(caller.userId)),
-      },
+    const ticket: RoomTicket = {
+      reservation,
+      room: roomTicketRoomOf(target.session, target.owner, this.rules.maxMembers),
+      back: this.backFor(target, caller.userId, via, target.session.isCodeStale(caller.userId)),
     };
+    if (visibilityReset !== null) ticket.visibilityReset = visibilityReset;
+    return { ok: true, ticket };
   }
 
   /** GET /v1/rooms/mine. */
-  async myRoom(userId: PlayerId): Promise<MyRoomResponse> {
-    const row = await roomOfOwner(this.db(), userId);
-    return { room: row === null ? null : await this.myRoomOf(row) };
+  async myRoom(caller: RoomsCaller): Promise<MyRoomResponse> {
+    const row = await roomOfOwner(this.db(), caller.userId);
+    return { room: row === null ? null : await this.myRoomOf(row, caller) };
   }
 
   /**
-   * PATCH /v1/rooms/mine (A2): "סגנון החדר" [R4]. The row first; then the live session, whose members all see
-   * it at once. No row yet (the owner never entered): notOpen.
+   * PATCH /v1/rooms/mine (A2, B; DEC-19): any of the tagline [R4], the visibility, the gate, "רק דירוג קבוע" and
+   * the language. Opening to the public is checked first (the switch, a block, the email, the level: publicCheck).
+   * The row first; then the live session, whose members all see it at once (a change of visibility takes nobody
+   * out, 5.2). No row yet (the owner never entered): notOpen.
    */
-  async patchMine(userId: PlayerId, patch: { tagline: RoomTagline | null }): Promise<MyRoomResult> {
-    const row = await setRoomTagline(this.db(), userId, patch.tagline, this.deps.now());
-    if (row === null) return this.refuse('notOpen');
+  async updateMine(caller: RoomsCaller, patch: RoomSettingsPatch): Promise<MyRoomResult> {
+    const now = this.deps.now();
+    if (patch.visibility === 'public') {
+      const check = await this.publicCheckOf(caller, now);
+      if (check.missing !== null) {
+        const refusal = this.refuse(MISSING_ERROR[check.missing]);
+        if (check.missing === 'level') refusal.need = { level: check.needLevel };
+        return refusal;
+      }
+    }
+    const done = await setRoomSettings(this.db(), caller.userId, patch, now);
+    if (done === null) return this.refuse('notOpen');
+    const row = done.room;
     const live = this.lives.get(row.id);
     if (live !== undefined && !live.session.isClosed) {
       live.session.setTagline(row.tagline);
+      live.session.setSettings({
+        gate: gateOfRow(row),
+        settledOnly: row.settledOnly,
+        language: row.language ?? live.appLanguage,
+      });
+      live.session.setVisibility(row.visibility);
       live.control?.changed();
     }
-    return { ok: true, room: { room: await this.myRoomOf(row) } };
+    return { ok: true, room: { room: await this.myRoomOf(row, caller) } };
+  }
+
+  /**
+   * "פתח לציבור" (4, DEC-18): what is missing now, first in this order: the switch, a public-rooms block, a verified
+   * email, the level (ROOM_RULES.publicLevel, 600 XP).
+   */
+  async publicCheckOf(caller: RoomsCaller, now: number): Promise<RoomPublicCheck> {
+    const db = this.db();
+    const [account, blocks] = await Promise.all([
+      accountFactsOf(db, caller.userId),
+      publicBlocksAmong(db, [caller.userId], now),
+    ]);
+    const rules = this.publicRules;
+    const level = account?.level ?? 1;
+    const missing: RoomPublicMissing | null = !this.publicOn()
+      ? 'switchOff'
+      : blocks.has(caller.userId)
+        ? 'blocked'
+        : rules.publicNeedsVerifiedEmail && !caller.emailVerified
+          ? 'email'
+          : level < rules.publicLevel
+            ? 'level'
+            : null;
+    const check: RoomPublicCheck = {
+      ok: missing === null,
+      missing,
+      xp: account?.xp ?? 0,
+      needXp: xpOfLevel(rules.publicLevel),
+      level,
+      needLevel: rules.publicLevel,
+    };
+    if (missing === 'blocked') check.blockedUntil = blocks.get(caller.userId) ?? null;
+    return check;
+  }
+
+  /** DEC-20: why a public room must open private now (a block, the email, the level), or null. Not the switch. */
+  private async visibilityResetOf(caller: RoomsCaller, now: number): Promise<RoomVisibilityReset | null> {
+    const db = this.db();
+    const [account, blocks] = await Promise.all([
+      accountFactsOf(db, caller.userId),
+      publicBlocksAmong(db, [caller.userId], now),
+    ]);
+    if (blocks.has(caller.userId)) return 'blocked';
+    if (this.publicRules.publicNeedsVerifiedEmail && !caller.emailVerified) return 'email';
+    if ((account?.level ?? 1) < this.publicRules.publicLevel) return 'level';
+    return null;
+  }
+
+  /**
+   * The room's row turned private (a reset of 4, the owner's public-rooms block, "עדיין כאן?" unanswered), and its
+   * live session with it; the owner is told why (`notice`; none for a reset: the ticket says it). The row, or null
+   * when there is none.
+   */
+  private async makePrivate(roomId: string, why: 'reset' | RoomNotice): Promise<RoomRow | null> {
+    await setRoomVisibility(this.db(), roomId, 'private', this.deps.now());
+    const live = this.lives.get(roomId);
+    if (live !== undefined && !live.session.isClosed) {
+      const before = live.session.visibility;
+      live.session.setVisibility('private');
+      live.control?.changed();
+      if (why !== 'reset' && before === 'public') live.control?.notice(why);
+    }
+    return roomById(this.db(), roomId);
+  }
+
+  /**
+   * GET /v1/rooms/public (§10; DEC-14–16, DEC-26): the live sessions that may be listed, then one query each for
+   * the viewer's facts over them (blocks either way, kicks and bans, visit rows, ratings, "שיחקתם יחד"), and for
+   * the owners' (blocks from public rooms, suspensions, personas); publicList.ts decides the rest. Switch off: 503.
+   */
+  async publicList(caller: RoomsCaller, query: ListQuery): Promise<PublicListResult> {
+    if (!this.publicOn()) return this.refuse('notAvailable');
+    if (caller.suspended) return this.refuse('suspended');
+    const db = this.db();
+    const now = this.deps.now();
+    this.stats.listReads++;
+    const candidates = [...this.lives.values()].filter(
+      (l) =>
+        !l.session.isClosed &&
+        l.session.visibility === 'public' &&
+        !l.session.locked &&
+        !l.session.closing &&
+        !l.session.ownerAway &&
+        l.ownerId !== caller.userId,
+    );
+    const ownerIds = candidates.map((l) => l.ownerId);
+    const memberIds = candidates.flatMap((l) => l.session.memberIds());
+    const [blocked, banned, visited, ratings, together, ownerBlocks, suspended, personas] = await Promise.all(
+      [
+        blockedWith(db, caller.userId, memberIds),
+        bannedIn(
+          db,
+          caller.userId,
+          candidates.map((l) => l.roomId),
+          now,
+        ),
+        visitedRoomIdsOf(db, caller.userId),
+        gateRatingsOf(db, caller.userId, this.deps.ratingOption),
+        playedTogetherAmong(db, caller.userId, ownerIds),
+        publicBlocksAmong(db, ownerIds, now),
+        suspendedAmong(db, ownerIds),
+        personasAmong(db, ownerIds),
+      ],
+    );
+    const rooms = candidates.map((l): ListedRoom => {
+      const s = l.session;
+      const owner = s.snapshot().members.find((m) => m.id === l.ownerId);
+      return {
+        roomId: l.roomId,
+        ownerId: l.ownerId,
+        owner:
+          owner === undefined
+            ? l.owner
+            : { name: owner.name, avatarId: owner.avatarId, country: owner.country },
+        ownerLeague: l.ownerLeague,
+        // The owner's rating in the room's game type as the table shows it now (read again on every entry).
+        ownerRatings: owner === undefined ? l.ownerRatings : { [s.gameType]: owner.rating },
+        tagline: s.tagline,
+        gameType: s.gameType,
+        visibility: s.visibility,
+        locked: s.locked,
+        closing: s.closing,
+        ownerAway: s.ownerAway,
+        phase: s.phase,
+        taken: s.taken,
+        maxMembers: this.rules.maxMembers,
+        freeSeats: s.freeSeats(),
+        memberIds: s.memberIds(),
+        gate: s.gate,
+        settledOnly: s.settledOnly,
+        language: s.language,
+        ownerSuspended: suspended.has(l.ownerId),
+        ownerPublicBlocked: ownerBlocks.has(l.ownerId),
+        ownerIsPersona: personas.has(l.ownerId),
+      };
+    });
+    const list = pageOf(
+      rooms,
+      {
+        id: caller.userId,
+        ratings,
+        option: this.deps.ratingOption,
+        blocked,
+        bannedIn: banned,
+        visited,
+        together,
+      },
+      query,
+    );
+    return { ok: true, list };
   }
 
   /**
    * POST /v1/rooms/mine/code (A2): "החלף קוד" [R3] (store.ts rotateRoomCode: the cap, the new code, the old one
    * retired, the `code` visit rows gone). On the live session: the new code is the room's at once (the owner's
    * next roomState has it), and every guest who came in by code loses it (`codeRotated`, D158). No codes in the
-   * log. The session's open or closed state does not matter; no row: notOpen; the cap: 429 with `cap`.
+   * log. The session's open or closed state does not matter; no row: notOpen; the cap: 429 with `cap`. `caller`:
+   * the owner as the route knows them (the answer's publicCheck reads the token's email).
    */
-  async rotateCode(userId: PlayerId): Promise<MyRoomResult> {
+  async rotateCode(userId: PlayerId, caller?: RoomsCaller): Promise<MyRoomResult> {
     const now = this.deps.now();
     const r = await rotateRoomCode(this.db(), { ownerId: userId, random: this.deps.random, now });
     if (!r.ok) {
@@ -485,7 +793,7 @@ export class RoomsService {
       `[rooms ${r.room.id}] code rotated (${r.rotations.left} left; ${stale} guests lose it; ` +
         `${r.visitsDeleted} visit rows gone)`,
     );
-    return { ok: true, room: { room: await this.myRoomOf(r.room) } };
+    return { ok: true, room: { room: await this.myRoomOf(r.room, caller) } };
   }
 
   /** GET /v1/rooms/mine/bans. */
@@ -496,10 +804,15 @@ export class RoomsService {
     return { bans, banCount, maxBans: ROOM_RULES.maxBans };
   }
 
-  /** DELETE /v1/rooms/mine/bans/:playerId: nothing to say when there is none. */
+  /**
+   * DELETE /v1/rooms/mine/bans/:playerId: nothing to say when there is none. Phase B [R52]: the owner's strike of
+   * that player goes with it (a mistake does not count).
+   */
   async liftBan(userId: PlayerId, playerId: PlayerId): Promise<void> {
     const row = await roomOfOwner(this.db(), userId);
-    if (row !== null) await liftBan(this.db(), row.id, playerId);
+    if (row === null) return;
+    await liftBan(this.db(), row.id, playerId);
+    await removeStrike(this.db(), playerId, userId);
   }
 
   /** GET /v1/rooms/visited: per viewer (8.8), never a code. */
@@ -513,7 +826,13 @@ export class RoomsService {
       ...rows.map((r) => r.ownerId),
       ...lives.flatMap((l) => l?.session.memberIds() ?? []),
     ];
-    const [pairs, suspended, banned] = await Promise.all([
+    // Phase B: a `list` row needs its owner's public-rooms block, and (a public room with a gate) my ratings.
+    const listRows = rows.filter((r) => r.via === 'list');
+    const gated = listRows.some((r) => {
+      const s = this.lives.get(r.roomId)?.session;
+      return s !== undefined && (gateSummary(s.gate).length > 0 || s.settledOnly);
+    });
+    const [pairs, suspended, banned, ownerBlocks, ratings] = await Promise.all([
       blocksAmong(db, [...new Set(ids)]),
       suspendedAmong(
         db,
@@ -525,6 +844,12 @@ export class RoomsService {
         rows.map((r) => r.roomId),
         now,
       ),
+      publicBlocksAmong(
+        db,
+        listRows.map((r) => r.ownerId),
+        now,
+      ),
+      gated ? gateRatingsOf(db, userId, this.deps.ratingOption) : Promise.resolve<GateRatingEntry[]>([]),
     ]);
     const inputs = rows.map((r, i): VisitedRoomInput => {
       const live = lives[i];
@@ -544,6 +869,8 @@ export class RoomsService {
           ownerSuspended: suspended.has(r.ownerId),
           blockedByMemberInside: pairs.some((p) => p.blockedId === userId && members.includes(p.blockerId)),
           kickedOrBanned: banned.has(r.roomId),
+          ownerPublicBlocked: r.via === 'list' && ownerBlocks.has(r.ownerId),
+          gate: r.via === 'list' && live !== undefined ? this.gateRefusalOf(live, ratings) : null,
         },
       };
     });
@@ -551,6 +878,19 @@ export class RoomsService {
       rooms: visitedRoomsView(inputs, { maxMembers: this.rules.maxMembers }),
       max: ROOM_RULES.maxVisited,
     };
+  }
+
+  /** The viewer against a live room's gate: the refusal, or null (passes). */
+  private gateRefusalOf(live: LiveRoom, ratings: readonly GateRatingEntry[]): RoomGateRefusal | null {
+    const s = live.session;
+    const v = passesGate({
+      ratings,
+      option: this.deps.ratingOption,
+      gate: s.gate,
+      settledOnly: s.settledOnly,
+      roomGameType: s.gameType,
+    });
+    return v.ok ? null : v.refusal;
   }
 
   /** DELETE /v1/rooms/visited/:roomId. */
@@ -618,6 +958,7 @@ export class RoomsService {
   /** The server is going down (an update): every session closes with `serverRestart` (§15). */
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
+    this.stopSwitch();
     for (const live of [...this.lives.values()]) this.closeLive(live, 'serverRestart');
     await Promise.allSettled([...this.writes]);
   }
@@ -634,6 +975,8 @@ export class RoomsService {
           ownerId: l.ownerId,
           ownerName: snap.members.find((m) => m.id === l.ownerId)?.name ?? l.owner.name,
           visibility: l.session.visibility,
+          gate: gateSummary(l.session.gate),
+          language: l.session.language,
           phase: l.session.phase,
           locked: l.session.locked,
           closing: l.session.closing,
@@ -653,6 +996,7 @@ export class RoomsService {
     const rows = this.adminSessions();
     return {
       open: rows.length,
+      publicOpen: rows.filter((r) => r.visibility === 'public').length,
       waiting: rows.filter((r) => r.phase === 'waiting').length,
       playing: rows.filter((r) => r.phase !== 'waiting').length,
       members: rows.reduce((n, r) => n + r.members, 0),
@@ -660,7 +1004,24 @@ export class RoomsService {
   }
 
   connections(): AdminRoomConnections {
-    return { used: this.sessions.connectionsUsed(), budget: this.sessions.budget };
+    return {
+      used: this.sessions.connectionsUsed(),
+      budget: this.sessions.budget,
+      total: this.deps.connections?.() ?? 0,
+      hardLimit: this.deps.hardLimit ?? DEFAULT_CONNECTIONS_HARD_LIMIT,
+    };
+  }
+
+  /** The server's counts now, for server_samples (18.2; sampler.ts). The queue: the caller's. */
+  sample(): Omit<ServerSample, 'at' | 'queue'> {
+    const live = [...this.lives.values()].filter((l) => !l.session.isClosed);
+    return {
+      connections: this.deps.connections?.() ?? 0,
+      roomMembers: live.reduce((n, l) => n + l.session.taken, 0),
+      publicRooms: live.filter((l) => l.session.visibility === 'public').length,
+      privateSessions2plus: live.filter((l) => l.session.visibility === 'private' && l.session.taken >= 2)
+        .length,
+    };
   }
 
   /** The live session of a room, as the admin page shows it, or null. */
@@ -686,12 +1047,50 @@ export class RoomsService {
     return { before, after: this.adminSessionOf(roomId) };
   }
 
-  /** The room's visibility was changed in the database (the admin's "הפוך לפרטי", A2): the live session follows. */
+  /**
+   * The room's visibility was changed in the database (the admin's "הפוך לפרטי", A2): the live session follows, and
+   * (phase B) an owner whose room was public is told (`privateAdmin`).
+   */
   roomVisibilityChanged(roomId: string, visibility: RoomVisibility): void {
     const live = this.lives.get(roomId);
     if (live === undefined || live.session.isClosed) return;
+    const before = live.session.visibility;
     live.session.setVisibility(visibility);
     live.control?.changed();
+    if (before === 'public' && live.session.visibility === 'private') live.control?.notice('privateAdmin');
+  }
+
+  /**
+   * Phase B (DEC-5): the switch turned. Off: every live public session is private at once (its row keeps the
+   * choice; the owner told `privateSwitchOff`), and nobody goes. On: the stored choice is back.
+   */
+  publicSwitchChanged(on: boolean): void {
+    for (const live of this.lives.values()) {
+      if (live.session.isClosed) continue;
+      const before = live.session.visibility;
+      live.session.setPublicAllowed(on);
+      if (live.session.visibility === before) continue;
+      live.control?.changed();
+      if (before === 'public') live.control?.notice('privateSwitchOff');
+    }
+    this.deps.log.info(`[rooms] public rooms switched ${on ? 'on' : 'off'}`);
+  }
+
+  /**
+   * Phase B (DEC-28): a public-rooms block of this account began (an admin's, or [R52]'s): its room, if public,
+   * turns private at once (the row too: it opens private next time), and its owner is told (`privateBlocked`).
+   */
+  async publicBlockBegan(userId: PlayerId): Promise<void> {
+    const row = await roomOfOwner(this.db(), userId);
+    if (row === null || row.visibility !== 'public') return;
+    await this.makePrivate(row.id, 'privateBlocked');
+    this.deps.log.info(`[rooms ${row.id}] private: its owner was blocked from public rooms`);
+  }
+
+  /** Phase B: "עדיין כאן?" got no answer: the session turned private (session.ts); its row follows. */
+  idleWentPrivate(live: LiveRoom): void {
+    this.track(setRoomVisibility(this.db(), live.roomId, 'private', this.deps.now()), 'the idle visibility');
+    this.deps.log.info(`[rooms ${live.roomId}] private: no answer to the idle question`);
   }
 
   /** GET /dev/metrics. */
@@ -703,6 +1102,9 @@ export class RoomsService {
       entries: this.stats.entries,
       games: this.stats.games,
       refused: { ...this.stats.refused },
+      publicOn: this.publicOn(),
+      listReads: this.stats.listReads,
+      listJoins: this.stats.listJoins,
     };
   }
 
@@ -819,6 +1221,18 @@ export class RoomsService {
     } catch (error) {
       this.logError(`[rooms ${live.roomId}] the ${kind} could not be written`, error);
     }
+    // Phase B [R52]: a guest who came from the list, taken out by the owner: a strike; 3 owners in 7 days block.
+    if (r.value.via === 'list' && by === live.ownerId) {
+      try {
+        const block = await recordStrike(db, { userId: target, ownerId: live.ownerId, now: this.deps.now() });
+        if (block !== null) {
+          this.deps.log.info(`[rooms] ${target} blocked from public rooms by the server (3 owners)`);
+          await this.publicBlockBegan(target);
+        }
+      } catch (error) {
+        this.logError(`[rooms ${live.roomId}] the strike could not be written`, error);
+      }
+    }
     return r;
   }
 
@@ -845,6 +1259,11 @@ export class RoomsService {
       gameRules: this.deps.gameRules ?? {},
       countdownMs: this.deps.countdownMs,
       joinMs: this.deps.gameJoinMs ?? DEFAULT_GAME_JOIN_MS,
+      roomPublic: live.session.visibility === 'public',
+      listPlayers: live.session
+        .snapshot()
+        .members.filter((m) => m.entry === 'list' && players.some((p) => p.id === m.id))
+        .map((m) => m.id),
     };
     this.gameClaims.set(claimId, { live, setup });
     try {
@@ -893,16 +1312,36 @@ export class RoomsService {
 
   // -- helpers ---------------------------------------------------------------------------------------------
 
-  /** "החדר שלי" of a row, with the live session's state, the tagline and the rotations left (A2). */
-  private async myRoomOf(row: RoomRow): Promise<NonNullable<MyRoomResponse['room']>> {
+  /**
+   * "החדר שלי" of a row, with the live session's state, the tagline and the rotations left (A2), and (B) the
+   * visibility as stored, the gate, "רק דירוג קבוע", the language (null: automatic) and what "פתח לציבור" lacks.
+   * Without a caller (a test of the service) publicCheck reads the row's owner as unverified.
+   */
+  private async myRoomOf(row: RoomRow, caller?: RoomsCaller): Promise<NonNullable<MyRoomResponse['room']>> {
     const live = this.lives.get(row.id);
+    const now = this.deps.now();
+    const who: RoomsCaller = caller ?? {
+      userId: row.ownerId,
+      name: '',
+      suspended: false,
+      emailVerified: false,
+    };
+    const [rotations, publicCheck] = await Promise.all([
+      rotationsOf(this.db(), row.id, now),
+      this.publicCheckOf(who, now),
+    ]);
     const room: NonNullable<MyRoomResponse['room']> = {
       code: row.code,
       gameType: live?.session.gameType ?? gameTypeOf(row.gameType),
       open: live !== undefined,
       members: live?.session.taken ?? 0,
       maxMembers: this.rules.maxMembers,
-      rotations: await rotationsOf(this.db(), row.id, this.deps.now()),
+      rotations,
+      visibility: row.visibility,
+      gate: gateOfRow(row),
+      settledOnly: row.settledOnly,
+      language: row.language,
+      publicCheck,
     };
     if (row.tagline !== null) room.tagline = row.tagline;
     return room;
@@ -926,6 +1365,7 @@ export class RoomsService {
         return roomByCode(db, req.code);
       case 'visited':
       case 'back':
+      case 'list':
         return roomById(db, req.roomId);
     }
   }
@@ -945,6 +1385,7 @@ export class RoomsService {
       blockedByInside: false,
       blockedInside: false,
       ticket: null as { sessionId: string; via: RoomEntryVia; codeGen: number } | null,
+      list: null as ListEntryFacts | null,
     };
     if (row === null) return none;
     if (req.route === 'back' && req.back !== undefined) {
@@ -953,6 +1394,8 @@ export class RoomsService {
     }
     if (req.route === 'visited') none.visit = await visitOf(db, caller.userId, row.id);
     if (isOwner) return none;
+    if (req.route === 'list' || (req.route === 'visited' && none.visit === 'list'))
+      none.list = await this.listFactsOf(db, caller, row, now);
     const [ban, suspended] = await Promise.all([
       activeBanOf(db, row.id, caller.userId, now),
       suspendedAmong(db, [row.ownerId]),
@@ -973,6 +1416,33 @@ export class RoomsService {
       for (const id of fresh) checked.add(id);
     }
     return none;
+  }
+
+  /** Phase B: the list's facts of an entry (entry.ts ListEntryFacts): the account, the owner's block, the gate. */
+  private async listFactsOf(db: Db, caller: RoomsCaller, row: RoomRow, now: number): Promise<ListEntryFacts> {
+    const live = this.lives.get(row.id);
+    const [account, blocks, ratings] = await Promise.all([
+      accountFactsOf(db, caller.userId),
+      publicBlocksAmong(db, [caller.userId, row.ownerId], now),
+      gateRatingsOf(db, caller.userId, this.deps.ratingOption),
+    ]);
+    const gate = passesGate({
+      ratings,
+      option: this.deps.ratingOption,
+      gate: live?.session.gate ?? gateOfRow(row),
+      settledOnly: live?.session.settledOnly ?? row.settledOnly,
+      roomGameType: live?.session.gameType ?? gameTypeOf(row.gameType),
+    });
+    return {
+      publicBlocked: blocks.has(caller.userId),
+      ownerPublicBlocked: blocks.has(row.ownerId),
+      emailVerified: caller.emailVerified,
+      level: account?.level ?? 1,
+      accountAgeMs: account === null ? 0 : Math.max(0, now - account.createdAt),
+      gate,
+      listJoinAllowed: this.limiters.listJoins.allows(caller.userId, row.id),
+      rules: this.publicRules,
+    };
   }
 
   private placeOf(userId: PlayerId): AccountPlace | null {
@@ -1020,11 +1490,19 @@ export class RoomsService {
     }
   }
 
-  /** "כנס לחדר" with no live session: a new one (never two for one room, §5.3). */
-  private async openSession(row: RoomRow, caller: RoomsCaller): Promise<LiveRoom | null> {
+  /**
+   * "כנס לחדר" with no live session: a new one (never two for one room, §5.3). `asPrivate`: it opens private
+   * whatever the row says (DEC-20: the owner fell below the conditions of a public room, or they could not be read).
+   */
+  private async openSession(
+    row: RoomRow,
+    caller: RoomsCaller,
+    appLanguage: string | null,
+    asPrivate = false,
+  ): Promise<LiveRoom | null> {
     const pending = this.opening.get(row.id);
     if (pending !== undefined) return pending;
-    const opening = this.open(row, caller);
+    const opening = this.open(row, caller, appLanguage, asPrivate);
     this.opening.set(row.id, opening);
     try {
       return await opening;
@@ -1033,7 +1511,12 @@ export class RoomsService {
     }
   }
 
-  private async open(entered: RoomRow, caller: RoomsCaller): Promise<LiveRoom | null> {
+  private async open(
+    entered: RoomRow,
+    caller: RoomsCaller,
+    appLanguage: string | null,
+    asPrivate: boolean,
+  ): Promise<LiveRoom | null> {
     const db = this.db();
     const profile = await this.profileOf(caller);
     const previous = await latestSessionOf(db, entered.id).catch(() => null);
@@ -1060,8 +1543,12 @@ export class RoomsService {
       sessionId: this.deps.newId(),
       owner: profile,
       gameType: gameTypeOf(row.gameType),
-      visibility: row.visibility,
+      visibility: asPrivate ? 'private' : row.visibility,
+      publicAllowed: this.publicOn(),
       tagline: row.tagline,
+      gate: gateOfRow(row),
+      settledOnly: row.settledOnly,
+      language: row.language ?? appLanguage,
       now: this.deps.now,
       rules: this.rules,
       restartHold,
@@ -1082,6 +1569,9 @@ export class RoomsService {
       control: null,
       game: null,
       restartedFrom: restartHold !== undefined && previous !== null ? previous.id : null,
+      appLanguage,
+      ownerLeague: profile.league ?? null,
+      ownerRatings: profile.ratings,
     };
     this.sessions.getOrOpen(row.id, () => session);
     this.lives.set(row.id, live);
@@ -1091,7 +1581,7 @@ export class RoomsService {
         sessionId: session.sessionId,
         roomId: row.id,
         now,
-        wasPublic: row.visibility === 'public',
+        wasPublic: session.visibility === 'public',
       });
       live.lobbyId = await this.deps.colyseus.openLobby(live.claimId);
     } catch (error) {

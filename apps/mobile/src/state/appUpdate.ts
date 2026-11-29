@@ -23,6 +23,7 @@ import {
   setAppVersionWiring,
 } from '../net/appFetch';
 import { track } from '../services/analytics';
+import { reportServerFeatures } from './serverFeatures';
 
 /**
  * "The app is too old" on the phone (rooms spec §3.5, §16.3, §16.9, §19; work plan stage 16) [R46, R54]: what
@@ -46,6 +47,8 @@ import { track } from '../services/analytics';
  * - the installed app is no longer below that minimum (it was updated: no network needed, read at the start);
  * - a check is answered 200, or 426 with a minimum this app meets (the minimum was lowered or removed);
  * - the app is pointed at another game server (a staging build's verdict says nothing about production).
+ *
+ * The same check's 200 carries the server's switches (`features`, stage 20): state/serverFeatures.ts keeps them.
  *
  * A verdict that arrives during an online game waits for the game's end (`held`, APP_UPDATE
  * .deferDuringOnlineGame): the server does not cut a running game for a minimum raised meanwhile (reconnect,
@@ -290,6 +293,12 @@ async function ask(fetchFn: CheckFetch): Promise<AppVersionCheck> {
         headers: { 'cache-control': 'no-cache', ...headers },
         signal: controller?.signal,
       });
+      if (res.status >= 200 && res.status < 300) {
+        // The switches ride along (HealthReport.features): read here, once, with the check's own answer.
+        const text = typeof res.text === 'function' ? await res.text().catch(() => '') : '';
+        reportServerFeatures(parseJson(text));
+        return { status: res.status, body: null };
+      }
       if (res.status !== APP_TOO_OLD_STATUS) return { status: res.status, body: null };
       const text = typeof res.text === 'function' ? await res.text() : '';
       return { status: res.status, body: appTooOldOf(res.status, parseJson(text)) };

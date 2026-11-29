@@ -20,7 +20,8 @@ import { ROOMS_UI } from '../config/rooms';
  * 2026-11-26 ([R1]–[R63]); [R64]–[R77] were decided under the authority he gave. Sessions read these docs before
  * every stage (CLAUDE.md), and Moshe follows the device checks on his phones: a number quoted with another value
  * than the code's, a contradiction of the original without its quote, or a device check that points at the 1.0.4
- * room would get the wrong thing built or checked. This reads them as a reviewer would, against the code.
+ * room would get the wrong thing built or checked. This reads them as a reviewer would, against the code. Stage 20
+ * (29.11.2026, the public rooms; rooms spec 19.7 D9) adds D169–D198 and its device checks.
  */
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
@@ -98,12 +99,14 @@ describe('[D1] 01-SPEC.md: §5.4 is "חדרים", and the decisions of stage 16 
     expect(section(spec, '### 16.4 ', '## 17.')).toContain('`APP_UPDATE.allowPracticeWhenBlocked`');
   });
 
-  it('§5.4 has its ten parts, 1.0.4 is the last of them, and A1 is always private', () => {
-    expect(rooms.split('\n')[1]).toMatch(/^### 5\.4 חדרים \[D135–D153\]/);
-    for (let part = 1; part <= 10; part++)
+  it('§5.4 has its eleven parts, 1.0.4 is the last of them, and a room is private unless its owner opens it and the switch is on', () => {
+    expect(rooms.split('\n')[1]).toMatch(/^### 5\.4 חדרים \[D135–D153, D154–D168, D169–D198\]/);
+    for (let part = 1; part <= 11; part++)
       expect({ part, found: rooms.includes(`\n#### 5.4.${part} `) }).toEqual({ part, found: true });
-    expect(section(rooms, '#### 5.4.10 ', '## 6.')).toContain('[D80–D89]');
-    expect(rooms).toContain('**החדר תמיד פרטי** עד שלב ב');
+    expect(section(rooms, '#### 5.4.11 ', '## 6.')).toContain('[D80–D89]');
+    // Stage 20 (D169, D171): "always private until phase B" is now the switch rule.
+    expect(rooms).not.toContain('**החדר תמיד פרטי**');
+    expect(rooms).toContain('**החדר פרטי, עד שבעליו פותח אותו לציבור, ורק כשהמתג `rooms.public` דולק:**');
   });
 
   it('every ROOM_RULES and ROOMS_UI value the spec quotes is the code’s, and so is the alphabet', () => {
@@ -234,7 +237,7 @@ describe('[D6] stage 18 (rooms A2) and "אין שחקנים ישנים" in the d
   );
 
   it('01-SPEC: version 1.8; 5.4.9 is "no compatibility" (D167); D137 replaced; the keep-awake exception in §22', () => {
-    expect(spec).toContain('> גרסת המסמך: 1.8 (28.11.2026');
+    expect(spec).toContain('1.8 (28.11.2026, ‏D154–D168');
     const rules = section(spec, '#### 5.4.9 ', '#### 5.4.10 ');
     expect(rules.split('\n')[1]).toBe('#### 5.4.9 אין תאימות לגרסאות קודמות [D167]');
     expect(rules).toContain('אין שחקנים ישנים. בלי להתחשב בעבר');
@@ -303,9 +306,9 @@ describe('[D6] stage 18 (rooms A2) and "אין שחקנים ישנים" in the d
     }
   });
 
-  it('the work plan: stage 18 is built, green and checked on two phones, not committed; T11–T14 with boxes and results', () => {
+  it('the work plan: stage 18 is built, green and checked on two phones, committed (5a1b3c5); T11–T14 with boxes and results', () => {
     expect(section(plan, '## שלב 18 ', '## שלב 19 ')).toContain(
-      '**סטטוס: בנוי, ירוק, נבדק בשני טלפונים, לא committed (28.11.2026).**',
+      '**סטטוס: בנוי, ירוק, נבדק בשני טלפונים, ב־commit ‏`5a1b3c5` (29.11.2026).**',
     );
     const results = section(checks, '## תוצאות שלב 18:', '## ');
     for (const id of ['T11', 'T12', 'T13', 'T14'])
@@ -316,6 +319,138 @@ describe('[D6] stage 18 (rooms A2) and "אין שחקנים ישנים" in the d
       expect({ n, boxes: /- \[[ x]\]/.test(check) }).toEqual({ n, boxes: true });
     }
     expect(checks).not.toContain('זה קוד מגרסה קודמת. בקש מבעל החדר קישור חדש.", בלי');
+  });
+});
+
+describe('[D9] stage 20 (rooms phase B: the public rooms) in the docs (29.11.2026)', () => {
+  const spec = read('01-SPEC.md');
+  const rooms = read('05-ROOMS-SPEC.md');
+  const plan = read('02-WORK-PLAN.md');
+  const checks = read('ROOMS-DEVICE-CHECKS.md');
+  const rows = tableRows(section(spec, '## 24.', '## 25.')).filter((cells) => /^D\d+$/.test(cells[0] ?? ''));
+  const row = (id: string): string[] => rows.find((cells) => cells[0] === id) ?? [];
+  const STAGE_20 = Array.from({ length: 30 }, (_, i) => `D${169 + i}`);
+  const roomsRow = (id: string): string[] =>
+    tableRows(section(rooms, '## 24.', '## 25.')).find(
+      (cells) => cells[0] === id || cells[0] === `★ ${id}`,
+    ) ?? [];
+
+  it.each(STAGE_20)('01-SPEC §24 %s: five columns, what is built, and its status', (id) => {
+    expect({ id, cols: row(id).length }).toEqual({ id, cols: 5 });
+    expect({ id, built: (row(id)[2] ?? '').length > 40 }).toEqual({ id, built: true });
+    const status = row(id)[4] ?? '';
+    // D169 is Moshe's own change of R49 (28.11.2026); the rest were decided while building, open to change.
+    const decided =
+      id === 'D169' ? /^✓ משה 28\.11\.2026/.test(status) : /^הוחלט 29\.11\.2026.*ניתן לשינוי$/.test(status);
+    expect({ id, decided }).toEqual({ id, decided: true });
+  });
+
+  it('01-SPEC: 5.4.10 is the public rooms, behind the switch; the five tabs in 4.2; screens 47 and 48', () => {
+    const part = section(spec, '#### 5.4.10 ', '#### 5.4.11 ');
+    expect(part.split('\n')[1]).toBe('#### 5.4.10 חדרים ציבוריים, שער הדירוג והלשונית "חדרים" [D169–D198]');
+    for (const words of [
+      '`rooms.public`',
+      'כבוי כברירת מחדל',
+      'staging',
+      'רק כשמשה אומר',
+      'הקוד מוצג רק למוזמנים',
+    ])
+      expect({ words, there: part.includes(words) }).toEqual({ words, there: true });
+    expect(section(spec, '### 4.2 ', '### 4.3 ')).toContain('בית · חדרים · מובילים · היסטוריה · הישגים');
+    const screens = tableRows(section(spec, '### 4.1 ', '### 4.2 ')).map((cells) => cells[0]);
+    for (const n of ['47', '48']) expect({ n, listed: screens.includes(n) }).toEqual({ n, listed: true });
+    // The numbers it quotes in words are the code's.
+    expect(ROOM_RULES.publicLevel).toBe(3);
+    expect(ROOM_RULES.listJoinLevel).toBe(2);
+    expect(ROOM_RULES.publicIdleMs).toBe(30 * 60_000);
+    expect(ROOM_RULES.idleAnswerMs).toBe(60_000);
+    expect(ROOM_RULES.gate).toEqual({ step: 50, min: 800, max: 2400 });
+    expect(ROOM_RULES.listJoinsPerHour).toBe(12);
+    expect(ROOMS_UI.listRefreshMs).toBe(10_000);
+    expect(ROOMS_UI.visitedClosedLineHeight).toBe(48);
+    expect(ROOMS_UI.publicNoticeMs).toBe(15_000);
+    expect(ROOMS_UI.tabDot).toBe(false);
+    expect(row('D194')[2]).toContain('`ROOMS_MAX_CONNECTIONS = 800`');
+  });
+
+  it('05-ROOMS-SPEC: R49 is "built now, off by default, on in staging"; 20.4 is met; R19, R22 and R57 wait for nothing', () => {
+    const r49 = roomsRow('R49');
+    expect(r49[2]).toContain('**נבנים עכשיו, לפני העלייה לחנות.');
+    expect(r49[2]).toContain('דולק ב־staging לבדיקות; ב־production כבוי עד שמשה אומר.');
+    expect(r49[4]).toContain('שונה על ידי משה ב־28.11.2026');
+    for (const id of ['R19', 'R22', 'R57'])
+      expect({ id, waiting: (roomsRow(id)[4] ?? '').includes('תנאי שנשאר') }).toEqual({ id, waiting: false });
+    const coldStart = section(rooms, '### 10.6 ', '---');
+    expect(coldStart).toContain('בונים עכשיו');
+    expect(coldStart).not.toContain('לבנות אותה אחרי העלייה לחנות');
+    expect(section(rooms, '### 20.4 ', '### 20.5 ')).toContain(
+      '**התנאי התקיים (29.11.2026; 01-SPEC D170):**',
+    );
+    expect(section(rooms, '### 23.2 ', '### 23.3 ')).toContain('**שלב ב (20) נבנה עכשיו, לפני העלייה');
+  });
+
+  it('05-ROOMS-SPEC: 16.7 has the load test and its decision; 19.7 lists the tests; §32 says what was built', () => {
+    const load = section(rooms, '### 16.7 ', '### 16.8 ');
+    for (const words of ['`ROOMS_MAX_CONNECTIONS = 800` ב־staging בלבד', 'i7-1165G7', '| 3 | עברה |'])
+      expect({ words, there: load.includes(words) }).toEqual({ words, there: true });
+    const tests = section(rooms, '### 19.7 ', '---');
+    const ids = [
+      ...['P11', 'P12', 'P13', 'P14', 'P15'],
+      ...Array.from({ length: 20 }, (_, i) => `S${44 + i}`),
+      ...Array.from({ length: 12 }, (_, i) => `M${24 + i}`),
+      ...['C1', 'C2', 'D9', 'D10', 'D11'],
+      ...Array.from({ length: 8 }, (_, i) => `T${15 + i}`),
+    ];
+    for (const id of ids) expect({ id, listed: tests.includes(`**${id}**`) }).toEqual({ id, listed: true });
+    const built = section(rooms, '## 32. ', '</div>');
+    for (const words of [
+      'D169–D198',
+      '`rooms.public`',
+      'server_samples',
+      'RoomGateScreen',
+      'T15–T22',
+      '"אין שחקנים ישנים"',
+    ])
+      expect({ words, there: built.includes(words) }).toEqual({ words, there: true });
+  });
+
+  it('the work plan: stage 20 is built, green and checked on two phones, not committed, built now with the switch off', () => {
+    const stage = section(plan, '## שלב 20 ', '## שלב 21 ');
+    expect(stage).toContain('**סטטוס: בנוי, ירוק, נבדק בשני טלפונים, לא committed (29.11.2026).**');
+    expect(stage).toContain('**נבנה עכשיו, לפני העלייה לחנות, עם המתג `rooms.public` כבוי כברירת');
+    expect(section(plan, '## שלבים 16–23 ', '## שלב 16 ')).toContain(
+      '> 5. **שלב 20, עכשיו, לפני העלייה לחנות**',
+    );
+  });
+
+  it('the status lines: stage 18 is in commit 5a1b3c5, the next free D is D202, §0 says stage B is built now', () => {
+    expect(rooms).not.toMatch(/שמחכה ב־index/);
+    expect(plan).not.toMatch(/שמחכה ב־index/);
+    expect(rooms.slice(0, rooms.indexOf('## תוכן עניינים'))).toContain('הפנוי הבא: D202');
+    const summary = section(rooms, '## 0. ', '## 1. ');
+    expect(summary).toContain('**שלב ב נבנה עכשיו, לפני העלייה לחנות** (משה, 28.11.2026; [R49])');
+    expect(summary).toContain('**התקיים 29.11.2026 (D170):**');
+  });
+
+  it('ROOMS-DEVICE-CHECKS: "שלב 20" with T15–T22, each with boxes to tick', () => {
+    const stage = section(checks, '## שלב 20:', '## אם משהו נכשל');
+    for (let n = 15; n <= 22; n++) {
+      const check = section(stage, `## בדיקה T${n}:`, '## ');
+      expect({ n, boxes: /- \[[ x]\]/.test(check) }).toEqual({ n, boxes: true });
+    }
+  });
+
+  it('ROOMS-DEVICE-CHECKS: the results of 29.11.2026 (T15–T22), and how the switch is on in staging and turned off', () => {
+    const results = section(checks, '## תוצאות שלב 20:', '## הכנה');
+    expect(results).toContain('29.11.2026');
+    for (let n = 15; n <= 22; n++)
+      expect({ n, row: results.includes(`| T${n} |`) }).toEqual({ n, row: true });
+    // The switch: from fly.toml's default, nothing written; how to turn it off.
+    expect(results).toContain('`ROOMS_PUBLIC_DEFAULT = "on"`');
+    expect(results).toContain('**כדי לכבות:**');
+    expect(results).toContain('`server_settings`');
+    // The test block written to staging's database is lifted.
+    expect(results).toContain('`lifted_at = now()`');
   });
 });
 

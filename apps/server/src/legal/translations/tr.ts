@@ -120,10 +120,22 @@ export const EVENT_DETAILS_TR: Record<TelemetryEventName, [string, string]> = {
     'Listede kaç oda olduğu ve şu anda kaçına girebileceğin',
   ],
   rooms_visited_remove: ['Bir oda "Bulunduğum odalar" listesinden kaldırılır', '—'],
-  room_settings: ['Oda sahibi odanın ayarlarını değiştirir', 'Seçilen oda tarzı (ya da hiçbiri)'],
+  room_settings: [
+    'Oda sahibi odanın ayarlarını değiştirir',
+    'Seçilen oda tarzı (ya da hiçbiri), odanın özel mi herkese açık mı olduğu ve kaç oyun türünde derece sınırı olduğu (sayılar değil)',
+  ],
   room_code_rotate: [
     'Oda sahibi odanın kodunu değiştirir',
     '30 gün içinde kalan değişiklik sayısı (kodun kendisi değil)',
+  ],
+  rooms_list: ['Herkese açık odalar listesi gösterilir', 'Kaç oda gösterildiği ve kaçına girebileceğin'],
+  rooms_search: [
+    'Oda listesinde oda sahibinin adına göre arama yapılır',
+    'Kaç oda bulunduğu (ne aradığın değil)',
+  ],
+  rooms_join_refused: [
+    'Listeden bir odaya katılma reddedildi',
+    'Nedeni (örneğin derece sınırı ya da çok düşük seviye)',
   ],
 };
 
@@ -183,7 +195,7 @@ export const PRIVACY_TR: LegalDoc = {
         {
           list: [
             '**Dereceli maçlar** (sunucuda saklanır): tablo, zamanlamasıyla birlikte her hamle, gönderdiğin sabotajlar ve tepkiler, puanın, hataların, kaçıncı olduğun, maçtan önceki ve sonraki derecen ve maçın nasıl bittiği. Bunlar geçmişini, maç tekrarlarını ve istatistiklerini oluşturur.',
-            '**Arkadaşlarla maçlar** (kodlu bir odada; sunucuda dereceli bir maç gibi saklanır, ama derece olmadan): derece dışında aynı bilgiler. Bunlar geçmişinde ve maç tekrarlarında görünür; birlikte oynadığın oyuncular da “Son rakiplerin” altında görünür. Odanın kodu ve ayarları, odandan çıkardığın veya odanda engellediğin oyuncular (sen kaldırana kadar) ve “Bulunduğum odalar” listen (her biri için en son ne zaman ve nasıl girdiğinle birlikte en fazla 20 oda; listeden bir odayı kaldırabilirsin) hesabını silene kadar sunucuda saklanır; bir odada şu anda kimlerin olduğu ise yalnızca sunucunun belleğinde tutulur.',
+            '**Arkadaşlarla maçlar** (kodlu bir odada; sunucuda dereceli bir maç gibi saklanır, ama derece olmadan): derece dışında aynı bilgiler. Bunlar geçmişinde ve maç tekrarlarında görünür; birlikte oynadığın oyuncular da “Son rakiplerin” altında görünür. Odanın kodu ve ayarları, odandan çıkardığın veya odanda engellediğin oyuncular (sen kaldırana kadar) ve “Bulunduğum odalar” listen (her biri için en son ne zaman ve nasıl girdiğinle birlikte en fazla 20 oda; listeden bir odayı kaldırabilirsin) hesabını silene kadar sunucuda saklanır; bir odada şu anda kimlerin olduğu ise yalnızca sunucunun belleğinde tutulur. Odanı herkese açarsan, sen odadayken adın, avatarın, ülken, ligin ve derecen ile odada kaç oyuncu olduğu herkese açık odalar listesinde gösterilir. Herkese açık odalardan engellenme (ekip tarafından ya da tekrar tekrar odalardan çıkarıldıktan sonra otomatik olarak) bitene ya da hesabını silene kadar sunucuda saklanır.',
             '**Dereceler, XP, seviye ve başarımlar.**',
             '**Hangi bulmacaları kimlere karşı oynadığın:** böylece aynı bulmaca ya da aynı rakip tekrar tekrar karşına çıkmaz.',
             '**Oynama hızın:** her dereceli maçın sonunda, hamlelerinden hamle başına ortalama süreni (her hücrenin ne kadar zor olduğunu hesaba katarak) hesaplar ve bunu, ölçüldüğü hamle sayısıyla birlikte maçla saklarız. Bundan, hata oranından ve bilgisayar kontrollü rakiplere karşı sonuçlarından yola çıkarak, müsait oyuncu olmadığında bilgisayar kontrollü bir rakibin hızını belirleriz ([Kullanım Koşulları](terms) sayfasına bak). Oynama hızın diğer oyunculara gösterilmez.',

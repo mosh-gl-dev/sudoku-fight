@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { type ApiError, toApiError } from '../api';
 import { useI18n } from '../i18n';
+import type { StringKey } from '../strings';
 import { actionErrorKey } from './ui';
 
 /**
@@ -30,6 +31,8 @@ export function ConfirmDialog({
   confirmLabel,
   danger = false,
   audited = true,
+  confirmDisabled = false,
+  errorText,
   onConfirm,
   onClose,
   onFailed,
@@ -41,6 +44,10 @@ export function ConfirmDialog({
   danger?: boolean;
   /** The action goes into the audit log (the moderation actions, the stealth switch); not a QA run's close. */
   audited?: boolean;
+  /** The form inside is not ready yet (a sanction's reason is empty): the confirm button is off. */
+  confirmDisabled?: boolean;
+  /** Words of this action's own for some refusals (a sanction's 409 notOpen is not a closed report). */
+  errorText?: Partial<Record<ApiError['code'], StringKey>>;
   onConfirm: () => Promise<void>;
   /** Cancel, Escape, or "close" after a final error. */
   onClose: () => void;
@@ -128,7 +135,7 @@ export function ConfirmDialog({
       </div>
       {error && (
         <p className="form-error" role="alert">
-          {t(actionErrorKey(error.code))}
+          {t(errorText?.[error.code] ?? actionErrorKey(error.code))}
         </p>
       )}
       <div className="dialog-actions">
@@ -136,7 +143,7 @@ export function ConfirmDialog({
           <button
             type="button"
             className={danger ? 'btn btn-danger' : 'btn btn-primary'}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={() => void confirm()}
           >
             {busy ? t('common.working') : confirmLabel}

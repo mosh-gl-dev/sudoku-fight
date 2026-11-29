@@ -1,5 +1,6 @@
 import type { PlayerId } from '@sudoku-fight/engine';
 import {
+  gateSummary,
   ROOM_RULES,
   type RoomMemberView,
   type RoomOwner,
@@ -76,6 +77,10 @@ export function roomStateFor(
   if (seesRoomCode(me.entry) && !me.codeStale) state.code = x.code;
   else if (me.entry === 'code' && me.codeStale) state.codeRotated = true;
   if (s.tagline !== null) state.tagline = s.tagline;
+  // Phase B: the room's language and its gate's limited categories, to every receiver (the plate, the sheet).
+  if (s.language !== null) state.language = s.language;
+  const gate = gateSummary(s.gate);
+  if (gate.length > 0) state.gate = gate;
   if (s.game !== null && s.phase !== 'waiting')
     state.game = { startsAt: s.game.startsAt, players: [...s.game.players] };
   if (isOwner) {
@@ -90,9 +95,17 @@ export function roomStateFor(
  * caller): never the code (§16.3).
  */
 export function roomTicketRoomOf(
-  s: Pick<RoomSession, 'roomId' | 'gameType' | 'phase' | 'taken'>,
+  s: Pick<RoomSession, 'roomId' | 'gameType' | 'phase' | 'taken' | 'visibility'>,
   owner: RoomOwner,
   maxMembers: number = ROOM_RULES.maxMembers,
 ): RoomTicketRoom {
-  return { roomId: s.roomId, owner, gameType: s.gameType, members: s.taken, maxMembers, phase: s.phase };
+  return {
+    roomId: s.roomId,
+    owner,
+    gameType: s.gameType,
+    members: s.taken,
+    maxMembers,
+    phase: s.phase,
+    visibility: s.visibility,
+  };
 }

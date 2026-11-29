@@ -146,6 +146,8 @@ describe('GET /admin/api/overview', () => {
       ],
       // No stealth bot here (stealth.test.ts counts one): g1 and g2 started in the window, g3 before it.
       stealth: expect.objectContaining({ personas: 0, rankedGames: 2, stealthGames: 0, winRate: null }),
+      // Phase B (stage 20): the rooms now; this test's server has none.
+      rooms: { privateOpen: 0, publicOpen: 0, members: 0, publicSwitch: false },
     });
   });
 

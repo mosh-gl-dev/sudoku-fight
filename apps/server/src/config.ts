@@ -17,7 +17,12 @@ import { z } from 'zod';
 import serverPackage from '../package.json';
 import type { RateLimitRule } from './http/rateLimiter';
 import type { LegalSettings } from './legal/types';
-import { DEFAULT_ROOMS_LIMITS, type RoomsLimits } from './roomsPermanent/rules';
+import {
+  DEFAULT_PUBLIC_ROOMS_RULES,
+  DEFAULT_ROOMS_LIMITS,
+  type PublicRoomsRules,
+  type RoomsLimits,
+} from './roomsPermanent/rules';
 
 /**
  * The server's settings, read once from the environment (apps/server/.env.example documents each one).
@@ -333,11 +338,22 @@ export interface AppVersionSettings {
  *   ROOMS_CODE_MISSES_PER_HOUR (default 30 codes that did not open, per IP; then an hour with no code joins).
  * - `maxConnections` (ROOMS_MAX_CONNECTIONS, default ROOM_RULES.maxRoomConnections, 400): the rooms' connection
  *   budget (each member counts as two); past it a new entry gets `roomsBusy`, ranked play never.
+ * Phase B (stage 20; rooms spec §4, §8.7, §10.6, §16.7):
+ * - `publicDefault` (ROOMS_PUBLIC_DEFAULT, `on` or `off`, default on since D201): the switch `rooms.public` while
+ *   no admin turned it (server_settings). The admin site's switch turns it off at once on any server.
+ * - `publicRules` (ROOMS_PUBLIC_RULES, JSON, e.g. '{"publicLevel":1,"listJoinLevel":1,"listJoinAccountAgeMs":0}'):
+ *   lowers the account conditions of §4 for a local load test. Refused in production (the server does not start).
+ * - `limits.listJoins` (ROOMS_LIST_JOINS_PER_HOUR, default 12): different rooms joined from the list an hour.
+ * - `hardLimit` (CONNECTIONS_HARD_LIMIT, default 1000: fly.toml's hard_limit): the metric "total vs hard_limit".
  */
 export interface RoomsSettings {
   backSecret: string;
   limits: RoomsLimits;
   maxConnections: number;
+  /** Phase B; loadConfig always sets these three (a test's settings may leave them out: off, ROOM_RULES's, 1000). */
+  publicDefault?: boolean;
+  publicRules?: PublicRoomsRules;
+  hardLimit?: number;
 }
 
 export interface ServerConfig {
@@ -732,6 +748,24 @@ const envSchema = z.object({
     unsetIfBlank,
     z.coerce.number().int().min(2).max(100_000).default(ROOM_RULES.maxRoomConnections),
   ),
+  // Phase B: the public rooms (src/roomsPermanent/publicSwitch.ts, rules.ts).
+  ROOMS_PUBLIC_DEFAULT: z.preprocess(
+    (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : v.trim().toLowerCase()) : v),
+    z
+      .enum(['on', 'off', 'true', 'false', '1', '0'], { error: 'expected on or off' })
+      .optional()
+      // Unset means on (D201, Moshe 29.11.2026: "הכל דלוק"); `off` keeps a server's public rooms off.
+      .transform((v) => v === undefined || v === 'on' || v === 'true' || v === '1'),
+  ),
+  ROOMS_PUBLIC_RULES: optionalString,
+  ROOMS_LIST_JOINS_PER_HOUR: z.preprocess(
+    unsetIfBlank,
+    z.coerce.number().int().min(1).max(10_000).default(DEFAULT_ROOMS_LIMITS.listJoins.limit),
+  ),
+  CONNECTIONS_HARD_LIMIT: z.preprocess(
+    unsetIfBlank,
+    z.coerce.number().int().min(1).max(1_000_000).default(1000),
+  ),
 });
 
 /**
@@ -1038,7 +1072,7 @@ export function loadConfig(
         ios: appVersionFloorOf('MIN_APP_VERSION_IOS', e.MIN_APP_VERSION_IOS, warn),
       },
     },
-    rooms: roomsSettings(e, { randomSecret }),
+    rooms: roomsSettings(e, { randomSecret, production }),
   };
 }
 
@@ -1047,7 +1081,10 @@ export function loadConfig(
  * that outlives a restart already; the signer derives its own key from it, apart from the admin's), else a random
  * one per start (a restart then forgets every ticket).
  */
-function roomsSettings(e: Env, { randomSecret }: { randomSecret: () => string }): RoomsSettings {
+function roomsSettings(
+  e: Env,
+  { randomSecret, production }: { randomSecret: () => string; production: boolean },
+): RoomsSettings {
   return {
     backSecret: e.ROOMS_BACK_SECRET ?? e.ADMIN_SESSION_SECRET ?? randomSecret(),
     limits: {
@@ -1056,9 +1093,48 @@ function roomsSettings(e: Env, { randomSecret }: { randomSecret: () => string })
       joinPerAccount: { ...DEFAULT_ROOMS_LIMITS.joinPerAccount, limit: e.FRIENDS_JOINS_PER_10_MIN },
       joinPerIp: { ...DEFAULT_ROOMS_LIMITS.joinPerIp, limit: e.FRIENDS_JOINS_PER_10_MIN_PER_IP },
       codeMissesPerIp: { ...DEFAULT_ROOMS_LIMITS.codeMissesPerIp, limit: e.ROOMS_CODE_MISSES_PER_HOUR },
+      listJoins: { ...DEFAULT_ROOMS_LIMITS.listJoins, limit: e.ROOMS_LIST_JOINS_PER_HOUR },
     },
     maxConnections: e.ROOMS_MAX_CONNECTIONS,
+    publicDefault: e.ROOMS_PUBLIC_DEFAULT,
+    publicRules: publicRulesOf(e.ROOMS_PUBLIC_RULES, production),
+    hardLimit: e.CONNECTIONS_HARD_LIMIT,
   };
+}
+
+/**
+ * ROOMS_PUBLIC_RULES (phase B; a local load test only): a JSON object that may LOWER publicLevel, listJoinLevel and
+ * listJoinAccountAgeMs (whole numbers, not above ROOM_RULES's). Unset: ROOM_RULES's. Refused in production (both
+ * staging and production run NODE_ENV=production), and any other key or value refuses the start.
+ */
+export function publicRulesOf(raw: string | undefined, production: boolean): PublicRoomsRules {
+  if (raw === undefined) return { ...DEFAULT_PUBLIC_ROOMS_RULES };
+  if (production)
+    throw new ConfigError(['ROOMS_PUBLIC_RULES: a load test setting, never in production (unset it)']);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new ConfigError(['ROOMS_PUBLIC_RULES: not JSON']);
+  }
+  const limits = {
+    publicLevel: DEFAULT_PUBLIC_ROOMS_RULES.publicLevel,
+    listJoinLevel: DEFAULT_PUBLIC_ROOMS_RULES.listJoinLevel,
+    listJoinAccountAgeMs: DEFAULT_PUBLIC_ROOMS_RULES.listJoinAccountAgeMs,
+  };
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    throw new ConfigError(['ROOMS_PUBLIC_RULES: a JSON object']);
+  const rules: PublicRoomsRules = { ...DEFAULT_PUBLIC_ROOMS_RULES };
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!(key in limits))
+      throw new ConfigError([`ROOMS_PUBLIC_RULES: ${key} is not one of ${Object.keys(limits).join(', ')}`]);
+    const max = limits[key as keyof typeof limits];
+    const min = key === 'listJoinAccountAgeMs' ? 0 : 1;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max)
+      throw new ConfigError([`ROOMS_PUBLIC_RULES: ${key} must be a whole number from ${min} to ${max}`]);
+    rules[key as keyof typeof limits] = value;
+  }
+  return rules;
 }
 
 /** The QA module in the start-up line: on or off, and whether Claude's key is set (never the key). */

@@ -1,6 +1,23 @@
-import { type GameType, isGameType, type PlayerId } from '@sudoku-fight/engine';
+import {
+  DEFAULT_PROGRESS_RULES,
+  GAME_TYPES,
+  type GameType,
+  INITIAL_RATING,
+  isGameType,
+  type League,
+  LEAGUES,
+  type PlayerId,
+  type RatingOption,
+} from '@sudoku-fight/engine';
 
-import { type AvatarId, type CountryCode, isCountryCode, NO_AVATAR_ID, normalizeAvatarId } from './account';
+import {
+  type AvatarId,
+  type CountryCode,
+  isCountryCode,
+  NO_AVATAR_ID,
+  normalizeAvatarId,
+  RATED_PLAYER_COUNTS,
+} from './account';
 import { APP_TOO_OLD_STATUS } from './appVersion';
 import type { MatchSeatReservation } from './matchmaking';
 import { PLAYER_ID_PATTERN } from './moderation';
@@ -47,6 +64,13 @@ import { PLAYER_ID_PATTERN } from './moderation';
  *   DELETE /v1/rooms/visited/:roomId                          → 204, also when it is not there
  *   GET    /r/:code   One page for every well-formed code (never says whether the room exists); any other segment
  *          gets the page of a link that is not a room's.
+ * Phase B (stage 20, the public rooms; behind the server switch `rooms.public`, HealthReport.features):
+ *   GET    /v1/rooms/public?type=&q=&lang=&joinable=&together=&cursor=&limit=  → 200 PublicRoomsResponse. The
+ *          Rooms tab's list: only rooms active for this viewer (10.2), never a code, in the fixed order of 10.4
+ *          (publicRoomsPath builds it). Switch off: 503 notAvailable
+ *   POST   /v1/rooms/public/join     RoomPublicJoinRequest   → 200 RoomTicket. Join from the list: the account's
+ *          conditions (4), the room's rating gate (8.2), then the checks every entry has. Writes a `list` visit row
+ *   PATCH  /v1/rooms/mine            any of { tagline, visibility, gate, settledOnly, language } (B adds four)
  * A held seat is a return on every path (`code/join`, `visited/join` too): lock, full and gate do not apply.
  * Every entry but `back` takes `leaveRoom` (9.7): without it, an account that is somewhere else gets 409 inRoom
  * with `place` (where it is) and `target` (whose room it asked for). The server checks inRoom LAST, after every
@@ -72,7 +96,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** One hold per visibility (5.4); A1 rooms are always private. */
+/** One hold per visibility (5.4). */
 export interface RoomHold {
   private: number;
   public: number;
@@ -122,6 +146,34 @@ export const ROOM_RULES = {
   commandLimit: { max: 10, windowMs: 10_000 },
   /** A new room's game type [D82]. */
   defaultGameType: 'normal' as GameType,
+  // Phase B: the public rooms (4, 5.5, 8.2, 10.5, 13.3) [R2, R10, R13, R23, R41, R52].
+  /** Opening my room to the public: this level (600 XP in all) … */
+  publicLevel: 3,
+  /** … and a verified email. */
+  publicNeedsVerifiedEmail: true,
+  /** Joining someone's room from the list: this level (200 XP) … */
+  listJoinLevel: 2,
+  /** … an account at least this old … */
+  listJoinAccountAgeMs: DAY,
+  /** … and a verified email [R13]. */
+  publicJoinNeedsVerifiedEmail: true,
+  /** The rating gate's control: steps of 50 between 800 and 2400 (8.2). Bounds of the control, not of ratings. */
+  gate: { step: 50, min: 800, max: 2400 },
+  /** "קרוב אליי": my rating rounded to 50, this much on each side (8.2). */
+  nearMeSpan: 150,
+  /** A public room with no activity this long asks its owner "עדיין כאן?" (5.5) [R41]. */
+  publicIdleMs: 30 * MINUTE,
+  /** … and turns private when there is no answer within this. */
+  idleAnswerMs: 60_000,
+  /** 3 different owners took out a guest who came from the list, within 7 days: 7 days without the list [R52]. */
+  autoPublicBlock: { owners: 3, windowMs: 7 * DAY, holdMs: 7 * DAY },
+  /** The list's page (10.5) [R23]; a refresh may read up to listPageMax (the cards on the screen). */
+  listPageSize: 20,
+  listPageMax: 60,
+  /** The search by the owner's name starts at this many characters (10.4). */
+  searchMinChars: 2,
+  /** Different rooms joined from the list in an hour, per account (8.7; the server's ROOMS_LIST_JOINS_PER_HOUR). */
+  listJoinsPerHour: 12,
   /**
    * Runs a drawn code may not contain (3.2): offensive abbreviations written without vowels, in the code's own
    * alphabet. A draw that has one is drawn again (roomCodeDenied).
@@ -151,8 +203,13 @@ export const ROOM_RULES = {
 } as const;
 
 export const ROOM_VISIBILITIES = ['private', 'public'] as const;
-/** A1 rooms are always 'private'; 'public' comes with phase B. */
+/**
+ * 'public' (phase B) only while the server's switch `rooms.public` is on: with it off a room stored public is
+ * private in every answer and every rule (its row keeps the choice for when the switch is on again).
+ */
 export type RoomVisibility = (typeof ROOM_VISIBILITIES)[number];
+export const isRoomVisibility = (v: unknown): v is RoomVisibility =>
+  ROOM_VISIBILITIES.includes(v as RoomVisibility);
 
 /**
  * "סגנון החדר" (A2) [R4]: one line the owner may pick, shown to everyone in the room (roomState.tagline). None is
@@ -494,6 +551,10 @@ export const ROOMS_PATHS = {
   visitedRoom: '/v1/rooms/visited/:roomId',
   /** GET, public: a room link opened in a browser. */
   link: '/r/:code',
+  /** GET (phase B): the Rooms tab's list (publicRoomsPath builds one with its query). */
+  publicList: '/v1/rooms/public',
+  /** POST (phase B): join a room from the list. */
+  publicJoin: '/v1/rooms/public/join',
 } as const;
 
 /**
@@ -531,8 +592,11 @@ interface WithInterferenceKinds {
   interferenceKinds?: string[];
 }
 
-/** POST /v1/rooms/mine/enter. */
-export type RoomEnterMineRequest = WithInterferenceKinds & RoomEntryOptions;
+/**
+ * POST /v1/rooms/mine/enter. `appLanguage` (phase B, [R25]): the app's language (ROOM_LANGUAGES), the room's
+ * language for this session while the owner left "שפת החדר" on automatic (MyRoom.language null).
+ */
+export type RoomEnterMineRequest = WithInterferenceKinds & RoomEntryOptions & { appLanguage?: string };
 
 /** POST /v1/rooms/code/join. The code as typed: the server reads it with normalizeRoomCode. */
 export interface RoomCodeJoinRequest extends WithInterferenceKinds, RoomEntryOptions {
@@ -551,6 +615,11 @@ export interface RoomVisitedJoinRequest extends WithInterferenceKinds, RoomEntry
   roomId: string;
 }
 
+/** POST /v1/rooms/public/join (phase B): a room of the list, by its id (never a code). */
+export interface RoomPublicJoinRequest extends WithInterferenceKinds, RoomEntryOptions {
+  roomId: string;
+}
+
 export const ROOM_ROLES = ['owner', 'guest'] as const;
 export type RoomRole = (typeof ROOM_ROLES)[number];
 
@@ -558,7 +627,7 @@ export const ROOM_PHASES = ['waiting', 'starting', 'playing'] as const;
 /** `starting`: the countdown; `playing`: a game runs. Back to `waiting` at gameOver (9.5). */
 export type RoomPhase = (typeof ROOM_PHASES)[number];
 
-/** How a guest came in: `code` (a link too, or a `code` visit row) or `list` (phase B; never written in A1). */
+/** How a guest came in: `code` (a link too, or a `code` visit row) or `list` (phase B: the public list). */
 export const ROOM_VIAS = ['code', 'list'] as const;
 export type RoomVia = (typeof ROOM_VIAS)[number];
 
@@ -579,15 +648,26 @@ export interface RoomTicketRoom {
   members: number;
   maxMembers: number;
   phase: RoomPhase;
+  /** The room's visibility now (with the switch off: always 'private'). */
+  visibility: RoomVisibility;
 }
 
-/** The answer of every entry: `mine/enter`, `code/join`, `visited/join`, `back` (and `public/join` in B). */
+/**
+ * Why my room was opened private although its row said public (phase B, 4: "מי שירד מתחת לתנאי"): the owner's
+ * level fell below ROOM_RULES.publicLevel, the email is no longer verified, or an admin blocked public rooms.
+ */
+export const ROOM_VISIBILITY_RESETS = ['level', 'email', 'blocked'] as const;
+export type RoomVisibilityReset = (typeof ROOM_VISIBILITY_RESETS)[number];
+
+/** The answer of every entry: `mine/enter`, `code/join`, `visited/join`, `back` and `public/join`. */
 export interface RoomTicket {
   /** Join ROOM_LOBBY_NAME with it at once (`client.consumeSeatReservation`): single use, short lived. */
   reservation: MatchSeatReservation;
   room: RoomTicketRoom;
   /** The return ticket (15): signed, ROOM_RULES.backTicketMs. Opaque to the app. */
   back: string;
+  /** `mine/enter` only: the room went back to private on this entry, and why (one dialog explains it). */
+  visibilityReset?: RoomVisibilityReset;
 }
 
 /**
@@ -614,11 +694,53 @@ export interface MyRoom {
   tagline?: RoomTagline;
   /** "החלף קוד" (A2): how many rotations are left in the window. */
   rotations: RoomCodeRotations;
+  /**
+   * "פרטי / ציבורי" (phase B), as stored (kept from session to session [R42]). With the switch off the room is
+   * private whatever this says (publicCheck.missing 'switchOff').
+   */
+  visibility: RoomVisibility;
+  /** "שער הדירוג" (8.2) [R10]: `{}` is no limit. */
+  gate: RoomGate;
+  /** "רק שחקנים עם דירוג קבוע" (8.3) [R11]. */
+  settledOnly: boolean;
+  /** "שפת החדר" [R25]: a ROOM_LANGUAGES id, or null: automatic (the app's language at each opening). */
+  language: string | null;
+  /** Can this owner open the room to the public now, and if not, what is missing (4). */
+  publicCheck: RoomPublicCheck;
 }
 
-/** PATCH /v1/rooms/mine (A2): the room's settings. `tagline` null: none. */
+/**
+ * What stands between the owner and "פתח לציבור" (4), first in this order: the server's switch is off, an admin's
+ * public-rooms block, no verified email, a level under ROOM_RULES.publicLevel. `xp` and `level` are the owner's
+ * now; `needXp` the total XP of `needLevel` (600 for level 3): "⁦420 / 600 XP⁩".
+ */
+export const ROOM_PUBLIC_MISSING = ['switchOff', 'blocked', 'email', 'level'] as const;
+export type RoomPublicMissing = (typeof ROOM_PUBLIC_MISSING)[number];
+
+export interface RoomPublicCheck {
+  ok: boolean;
+  /** null exactly when `ok`. */
+  missing: RoomPublicMissing | null;
+  xp: number;
+  needXp: number;
+  level: number;
+  needLevel: number;
+  /** `blocked`: when the block ends; null: until an admin lifts it. Absent otherwise. */
+  blockedUntil?: number | null;
+}
+
+/**
+ * PATCH /v1/rooms/mine: the room's settings, any of them (at least one key). `tagline` null: none (A2).
+ * Phase B: `visibility` (opening to the public is checked: notAvailable, suspended, publicRoomsBlocked,
+ * emailNotVerified, levelTooLow with `need`), `gate` (isValidGate; else 400 badRequest field 'gate'),
+ * `settledOnly`, `language` (a ROOM_LANGUAGES id, or null: automatic).
+ */
 export interface RoomPatchMineRequest {
-  tagline: RoomTagline | null;
+  tagline?: RoomTagline | null;
+  visibility?: RoomVisibility;
+  gate?: RoomGate;
+  settledOnly?: boolean;
+  language?: string | null;
 }
 
 export interface MyRoomResponse {
@@ -650,8 +772,11 @@ export interface RoomBansResponse {
   maxBans: number;
 }
 
-/** The state of a visited row, per viewer (8.8). Phase B adds 'gated'. */
-export const VISITED_ROOM_STATES = ['open', 'playing', 'full', 'closed'] as const;
+/**
+ * The state of a visited row, per viewer (8.8). `gated` (phase B): a `list` row whose room is public now but whose
+ * rating gate this viewer does not pass (8.5): dimmed, with the reason (VisitedRoom.gate).
+ */
+export const VISITED_ROOM_STATES = ['open', 'playing', 'full', 'gated', 'closed'] as const;
 export type VisitedRoomState = (typeof VISITED_ROOM_STATES)[number];
 
 /** A row of "חדרים שהייתי בהם". Never a code. */
@@ -665,6 +790,8 @@ export interface VisitedRoom {
   maxMembers: number;
   via: RoomVia;
   lastVisitAt: number;
+  /** `gated` only: the first category that failed (8.5). */
+  gate?: RoomGateRefusal;
 }
 
 /** GET /v1/rooms/visited: already in the order of compareVisitedRooms. */
@@ -678,9 +805,15 @@ export interface VisitedRoomsResponse {
 export const isEnterableVisitedState = (state: VisitedRoomState): boolean =>
   state === 'open' || state === 'playing';
 
-const VISITED_ORDER: Readonly<Record<VisitedRoomState, number>> = { open: 0, playing: 1, full: 2, closed: 3 };
+const VISITED_ORDER: Readonly<Record<VisitedRoomState, number>> = {
+  open: 0,
+  playing: 1,
+  full: 2,
+  gated: 2,
+  closed: 3,
+};
 
-/** The order of 8.8: open, playing, full, closed; within each, my latest visit first. */
+/** The order of 8.8: open, playing, full (and gated), closed; within each, my latest visit first. */
 export function compareVisitedRooms(
   a: Pick<VisitedRoom, 'state' | 'lastVisitAt'>,
   b: Pick<VisitedRoom, 'state' | 'lastVisitAt'>,
@@ -717,14 +850,19 @@ export interface VisitedRoomFacts {
   blockedByMemberInside: boolean;
   /** An active kick or ban of the viewer in this room (its row is deleted with it; this is the guard). */
   kickedOrBanned: boolean;
+  /** Phase B, a `list` row: the owner has an admin's public-rooms block (the room is not in the list). */
+  ownerPublicBlocked?: boolean;
+  /** Phase B, a `list` row: the rating gate this viewer fails (passesGate), or null/absent: passes. */
+  gate?: RoomGateRefusal | null;
 }
 
 /**
  * The state of a visited row for one viewer (8.8): `closed` if and only if this viewer's entry would be
  * answered `notOpen`. No session, locked, closing, the owner suspended, a member inside who blocked the
- * viewer, a kick or ban, or a `list` row while the room is private or its owner away: closed. Else full (no
- * seat, unless the viewer holds one), playing, or open (the countdown included). A guest the VIEWER blocked
- * changes nothing here: the row shows the real state, and the entry answers cantJoin.
+ * viewer, a kick or ban, or a `list` row while the room is not in the public list (private, the switch off, its
+ * owner away or blocked from public rooms): closed. A `list` row that fails the rating gate: gated (8.5). Else
+ * full (no seat, unless the viewer holds one), playing, or open (the countdown included). A guest the VIEWER
+ * blocked changes nothing here: the row shows the real state, and the entry answers cantJoin.
  */
 export function roomStateOf(facts: VisitedRoomFacts): { state: VisitedRoomState; members: number | null } {
   const s = facts.session;
@@ -732,7 +870,9 @@ export function roomStateOf(facts: VisitedRoomFacts): { state: VisitedRoomState;
   if (s === null || facts.ownerSuspended || facts.blockedByMemberInside || facts.kickedOrBanned)
     return closed;
   if (!s.holdsSeat && (s.locked || s.closing)) return closed;
-  if (facts.via === 'list' && (s.visibility !== 'public' || s.ownerAway) && !s.holdsSeat) return closed;
+  const list = facts.via === 'list' && !s.holdsSeat;
+  if (list && (s.visibility !== 'public' || s.ownerAway || facts.ownerPublicBlocked === true)) return closed;
+  if (list && facts.gate != null) return { state: 'gated', members: s.members };
   const free = s.freeSeats ?? s.maxMembers - s.members;
   if (!s.holdsSeat && free < 1) return { state: 'full', members: s.members };
   return { state: s.phase === 'playing' ? 'playing' : 'open', members: s.members };
@@ -778,23 +918,23 @@ export const ROOMS_ERROR_CODES = [
   'unavailable',
   /** 503: the rooms' connection budget is full ("יש עומס כרגע") [R45]. Ranked play is never refused for it. */
   'roomsBusy',
-  // Phase B: defined now, never sent in A1.
-  /** 403: the list's rating gate (`gate`). */
+  // Phase B (the public rooms): defined in A1, sent since stage 20.
+  /** 403: the list's rating gate (`gate`: the first category that failed). */
   'gateRefused',
-  /** 403: entering from the list needs a verified email. */
+  /** 403: entering from the list, or opening to the public, needs a verified email. */
   'emailNotVerified',
-  /** 403: entering from the list needs a level. */
+  /** 403: entering from the list, or opening to the public, needs a level (`need.level`). */
   'levelTooLow',
   /** 403: the account is too new for the list. */
   'accountTooNew',
-  /** 403: this account is blocked from public rooms. */
+  /** 403: this account is blocked from public rooms (an admin's, or the automatic one of [R52]). */
   'publicRoomsBlocked',
-  /** 503: public rooms are off on this server. */
+  /** 503: public rooms are off on this server (`rooms.public`). */
   'notAvailable',
 ] as const;
 export type RoomsErrorCode = (typeof ROOMS_ERROR_CODES)[number];
 
-/** The codes phase B adds: defined in A1, never sent by an A1 server. */
+/** The codes phase B added (defined in A1; sent since stage 20). */
 export const ROOMS_LATER_ERROR_CODES = [
   'gateRefused',
   'emailNotVerified',
@@ -832,7 +972,21 @@ export const ROOMS_ERROR_STATUS: Readonly<Record<RoomsErrorCode, number>> = {
 };
 
 export type RoomsField =
-  'code' | 'roomId' | 'back' | 'interferenceKinds' | 'leaveRoom' | 'playerId' | 'tagline' | 'body';
+  | 'code'
+  | 'roomId'
+  | 'back'
+  | 'interferenceKinds'
+  | 'leaveRoom'
+  | 'playerId'
+  | 'tagline'
+  | 'body'
+  // Phase B.
+  | 'visibility'
+  | 'gate'
+  | 'settledOnly'
+  | 'language'
+  | 'appLanguage'
+  | 'query';
 
 /** A 429 that is a cap of the room, not a rate limit: "החלף קוד" ran out for its window (A2). */
 export const ROOMS_CAPS = ['codeRotations'] as const;
@@ -849,7 +1003,11 @@ export type RoomPlace =
   /** A ranked game runs. `leaveRoom` never ends it: finish it first (the invite waits, 15). */
   | { kind: 'rankedGame' };
 
-/** gateRefused (phase B): the first category that failed, and how many more. */
+/**
+ * gateRefused (phase B): the first category that failed (GAME_TYPES order), and how many more. `rating` is the
+ * number the viewer was checked by (gateRatingOf: 1200 with no rated games). `unsettled`: the rating was inside
+ * the limits, but the room takes settled ratings only ("רק שחקנים עם דירוג קבוע") and this one is provisional.
+ */
 export interface RoomGateRefusal {
   gameType: GameType;
   min: number | null;
@@ -857,6 +1015,7 @@ export interface RoomGateRefusal {
   rating: number;
   /** Other categories that failed too ("ועוד ⁦1⁩"). */
   more: number;
+  unsettled?: true;
 }
 
 /** The body of every error answer of a /v1/rooms route. */
@@ -877,6 +1036,8 @@ export interface RoomsError {
   target?: RoomOwner;
   /** gateRefused (phase B). */
   gate?: RoomGateRefusal;
+  /** levelTooLow (phase B): the level the action needs ("כדי להצטרף מהרשימה צריך רמה ⁦2⁩"). */
+  need?: { level: number };
 }
 
 /** What only the app can tell: no answer at all, a server without the route, and phase 0's 426. */
@@ -911,6 +1072,7 @@ export interface RoomsProblem {
   place?: RoomPlace;
   target?: RoomOwner;
   gate?: RoomGateRefusal;
+  need?: { level: number };
 }
 
 /** An error answer read whole (roomsErrorOf, plus the fields that are well formed). */
@@ -923,7 +1085,36 @@ export function readRoomsProblem(status: number, body: unknown): RoomsProblem {
   if (place !== null) problem.place = place;
   const target = readRoomOwner(body.target);
   if (target !== null) problem.target = target;
+  if (problem.code === 'gateRefused') {
+    const gate = readGateRefusal(body.gate);
+    if (gate !== null) problem.gate = gate;
+  }
+  if (
+    problem.code === 'levelTooLow' &&
+    isRecord(body.need) &&
+    isCount(body.need.level) &&
+    body.need.level > 0
+  )
+    problem.need = { level: body.need.level };
   return problem;
+}
+
+/** A RoomGateRefusal as the server sends it (gateRefused, a gated card or visited row), or null. */
+export function readGateRefusal(v: unknown): RoomGateRefusal | null {
+  if (
+    !isRecord(v) ||
+    !isGameType(v.gameType) ||
+    !(v.min === null || isCount(v.min)) ||
+    !(v.max === null || isCount(v.max)) ||
+    typeof v.rating !== 'number' ||
+    !Number.isFinite(v.rating) ||
+    !isCount(v.more) ||
+    !(v.unsettled === undefined || v.unsettled === true)
+  )
+    return null;
+  const r: RoomGateRefusal = { gameType: v.gameType, min: v.min, max: v.max, rating: v.rating, more: v.more };
+  if (v.unsettled === true) r.unsettled = true;
+  return r;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -989,10 +1180,12 @@ export function readRoomTicket(v: unknown): RoomTicket | null {
     !isCount(r.maxMembers) ||
     r.members < 1 ||
     r.members > r.maxMembers ||
-    !isOneOf(ROOM_PHASES, r.phase)
+    !isOneOf(ROOM_PHASES, r.phase) ||
+    !isRoomVisibility(r.visibility) ||
+    !(v.visibilityReset === undefined || isOneOf(ROOM_VISIBILITY_RESETS, v.visibilityReset))
   )
     return null;
-  return {
+  const ticket: RoomTicket = {
     reservation,
     room: {
       roomId: r.roomId,
@@ -1001,9 +1194,12 @@ export function readRoomTicket(v: unknown): RoomTicket | null {
       members: r.members,
       maxMembers: r.maxMembers,
       phase: r.phase,
+      visibility: r.visibility,
     },
     back: v.back,
   };
+  if (v.visibilityReset !== undefined) ticket.visibilityReset = v.visibilityReset;
+  return ticket;
 }
 
 export function readMyRoom(v: unknown): MyRoomResponse | null {
@@ -1018,11 +1214,16 @@ export function readMyRoom(v: unknown): MyRoomResponse | null {
     !isCount(r.members) ||
     !isCount(r.maxMembers) ||
     r.members > r.maxMembers ||
-    !(r.tagline === undefined || isRoomTagline(r.tagline))
+    !(r.tagline === undefined || isRoomTagline(r.tagline)) ||
+    !isRoomVisibility(r.visibility) ||
+    typeof r.settledOnly !== 'boolean' ||
+    !(r.language === null || isRoomLanguage(r.language))
   )
     return null;
   const rotations = readRotations(r.rotations);
-  if (rotations === null) return null;
+  const gate = readRoomGate(r.gate);
+  const publicCheck = readPublicCheck(r.publicCheck);
+  if (rotations === null || gate === null || publicCheck === null) return null;
   const room: MyRoom = {
     code: r.code,
     gameType: r.gameType,
@@ -1030,9 +1231,39 @@ export function readMyRoom(v: unknown): MyRoomResponse | null {
     members: r.members,
     maxMembers: r.maxMembers,
     rotations,
+    visibility: r.visibility,
+    gate,
+    settledOnly: r.settledOnly,
+    language: r.language,
+    publicCheck,
   };
   if (r.tagline !== undefined) room.tagline = r.tagline;
   return { room };
+}
+
+function readPublicCheck(v: unknown): RoomPublicCheck | null {
+  if (
+    !isRecord(v) ||
+    typeof v.ok !== 'boolean' ||
+    !(v.missing === null || isOneOf(ROOM_PUBLIC_MISSING, v.missing)) ||
+    (v.missing === null) !== v.ok ||
+    !isCount(v.xp) ||
+    !isCount(v.needXp) ||
+    !isCount(v.level) ||
+    !isCount(v.needLevel) ||
+    !(v.blockedUntil === undefined || v.blockedUntil === null || isTime(v.blockedUntil))
+  )
+    return null;
+  const check: RoomPublicCheck = {
+    ok: v.ok,
+    missing: v.missing,
+    xp: v.xp,
+    needXp: v.needXp,
+    level: v.level,
+    needLevel: v.needLevel,
+  };
+  if (v.blockedUntil !== undefined) check.blockedUntil = v.blockedUntil;
+  return check;
 }
 
 function readRotations(v: unknown): RoomCodeRotations | null {
@@ -1077,8 +1308,8 @@ export function readRoomBans(v: unknown): RoomBansResponse | null {
 }
 
 /**
- * GET /v1/rooms/visited. A state this app does not know (phase B's 'gated', for an A1 app) reads as `closed`
- * with no count, rather than refusing the list.
+ * GET /v1/rooms/visited. A state this app does not know (a later phase's) reads as `closed` with no count, rather
+ * than refusing the list. A `gated` row comes with its gate refusal (else the row is refused).
  */
 export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
   if (!isRecord(v) || !Array.isArray(v.rooms) || !isCount(v.max)) return null;
@@ -1089,16 +1320,18 @@ export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
     const known = isOneOf(VISITED_ROOM_STATES, r.state);
     const state: VisitedRoomState = known ? (r.state as VisitedRoomState) : 'closed';
     const members = state === 'closed' ? null : r.members;
+    const gate = state === 'gated' ? readGateRefusal(r.gate) : null;
     if (
       owner === null ||
       !isRoomId(r.roomId) ||
       !isCount(r.maxMembers) ||
       !isOneOf(ROOM_VIAS, r.via) ||
       !isTime(r.lastVisitAt) ||
-      (members !== null && (!isCount(members) || members > r.maxMembers))
+      (members !== null && (!isCount(members) || members > r.maxMembers)) ||
+      (state === 'gated' && gate === null)
     )
       return null;
-    rooms.push({
+    const row: VisitedRoom = {
       roomId: r.roomId,
       owner,
       state,
@@ -1106,7 +1339,9 @@ export function readVisitedRooms(v: unknown): VisitedRoomsResponse | null {
       maxMembers: r.maxMembers,
       via: r.via,
       lastVisitAt: r.lastVisitAt,
-    });
+    };
+    if (gate !== null) row.gate = gate;
+    rooms.push(row);
   }
   return { rooms, max: v.max };
 }
@@ -1166,7 +1401,12 @@ export interface RoomStateMessage {
   codeRotated?: true;
   /** "סגנון החדר" (A2) [R4], to every receiver; absent: none. */
   tagline?: RoomTagline;
+  /** The room's visibility now: 'public' only while the server's switch is on (phase B). */
   visibility: RoomVisibility;
+  /** Phase B: the room's language this session (ROOM_LANGUAGES; the owner's choice, else their app's); absent: none. */
+  language?: string;
+  /** Phase B: the rating gate's limited categories (gateSummary), for the plate and the player sheet; absent: none. */
+  gate?: RoomGateLimit[];
   locked: boolean;
   gameType: GameType;
   phase: RoomPhase;
@@ -1248,12 +1488,39 @@ export interface RoomClosedMessage {
   reason: RoomClosedReason;
 }
 
+/**
+ * Phase B, to the owner only: "עדיין כאן?" (5.5) [R41]. The public room had no activity for
+ * ROOM_RULES.publicIdleMs; without the command `stillHere` by `deadline` (server ms) it turns private.
+ * `deadline: null`: the question is closed without an answer (a guest came or went, a game started, the room is
+ * private now): the dialog goes.
+ */
+export interface RoomIdleCheckMessage {
+  type: 'idleCheck';
+  deadline: number | null;
+}
+
+/**
+ * Phase B, to the owner only: the public room turned private, not by the owner (a roomState follows):
+ * `privateIdle` "עדיין כאן?" got no answer (5.5); `privateBlocked` an admin blocked the owner's public rooms;
+ * `privateAdmin` an admin's "הפוך לפרטי"; `privateSwitchOff` the server's switch went off (the stored choice is
+ * kept for when it is on again).
+ */
+export const ROOM_NOTICES = ['privateIdle', 'privateBlocked', 'privateAdmin', 'privateSwitchOff'] as const;
+export type RoomNotice = (typeof ROOM_NOTICES)[number];
+
+export interface RoomNoticeMessage {
+  type: 'roomNotice';
+  notice: RoomNotice;
+}
+
 export type RoomServerMessage =
   | RoomStateMessage
   | RoomGameTicketMessage
   | RoomCommandRefusedMessage
   | RoomGameFailedMessage
-  | RoomClosedMessage;
+  | RoomClosedMessage
+  | RoomIdleCheckMessage
+  | RoomNoticeMessage;
 export type RoomServerMessageType = RoomServerMessage['type'];
 
 export const ROOM_SERVER_MESSAGE_TYPES = [
@@ -1262,6 +1529,8 @@ export const ROOM_SERVER_MESSAGE_TYPES = [
   'commandRefused',
   'gameFailed',
   'roomClosed',
+  'idleCheck',
+  'roomNotice',
 ] as const satisfies readonly RoomServerMessageType[];
 
 function readMember(v: unknown): RoomMemberView | null {
@@ -1312,6 +1581,7 @@ export function readRoomState(v: unknown): RoomStateMessage | null {
     (v.code !== undefined && v.codeRotated !== undefined) ||
     !(v.tagline === undefined || isRoomTagline(v.tagline)) ||
     !isOneOf(ROOM_VISIBILITIES, v.visibility) ||
+    !(v.language === undefined || isRoomLanguage(v.language)) ||
     typeof v.locked !== 'boolean' ||
     !isGameType(v.gameType) ||
     !isOneOf(ROOM_PHASES, v.phase) ||
@@ -1352,6 +1622,13 @@ export function readRoomState(v: unknown): RoomStateMessage | null {
   }
   if (v.phase !== 'waiting' && game === undefined) return null;
 
+  let gate: RoomGateLimit[] | undefined;
+  if (v.gate !== undefined) {
+    const g = readRoomGate(Array.isArray(v.gate) ? gateOfSummary(v.gate) : null);
+    if (g === null) return null;
+    gate = gateSummary(g);
+  }
+
   let left: RoomLeftGuest[] | undefined;
   if (v.left !== undefined) {
     if (!Array.isArray(v.left) || v.left.length > ROOM_RULES.maxLeft) return null;
@@ -1382,6 +1659,8 @@ export function readRoomState(v: unknown): RoomStateMessage | null {
   if (v.code !== undefined) state.code = v.code;
   if (v.codeRotated === true) state.codeRotated = true;
   if (v.tagline !== undefined) state.tagline = v.tagline;
+  if (v.language !== undefined) state.language = v.language;
+  if (gate !== undefined && gate.length > 0) state.gate = gate;
   if (game !== undefined) state.game = game;
   if (left !== undefined) state.left = left;
   if (v.sitOut !== undefined) state.sitOut = v.sitOut;
@@ -1406,6 +1685,10 @@ export function readRoomServerMessage(type: unknown, payload: unknown): RoomServ
       return { type };
     case 'roomClosed':
       return isOneOf(ROOM_CLOSED_REASONS, p.reason) ? { type, reason: p.reason } : null;
+    case 'idleCheck':
+      return isTime(p.deadline) || p.deadline === null ? { type, deadline: p.deadline } : null;
+    case 'roomNotice':
+      return isOneOf(ROOM_NOTICES, p.notice) ? { type, notice: p.notice } : null;
     default:
       return null;
   }
@@ -1419,7 +1702,8 @@ export function readRoomServerMessage(type: unknown, payload: unknown): RoomServ
  * the room, the app asked first). The owner only: `start` (2 lit lamps, phase 'waiting'), `setGameType`
  * (saved to rooms.game_type), `setSitOut` [R71], `setLocked` [R68] (resets when the room closes), `kick`
  * (a member now in the room, away included, or one of left[]; never the owner; a player in the game: at
- * gameOver, until then members[].leaving in the owner's copy).
+ * gameOver, until then members[].leaving in the owner's copy). Phase B: `stillHere`, the owner's answer to
+ * `idleCheck` ("אני כאן"): the public room stays public, and its idle clock starts again.
  */
 export type RoomCommand =
   | { type: 'setReady'; ready: boolean }
@@ -1428,7 +1712,8 @@ export type RoomCommand =
   | { type: 'setGameType'; gameType: GameType }
   | { type: 'setSitOut'; sitOut: boolean }
   | { type: 'setLocked'; locked: boolean }
-  | { type: 'kick'; playerId: PlayerId; kind: RoomBanKind };
+  | { type: 'kick'; playerId: PlayerId; kind: RoomBanKind }
+  | { type: 'stillHere' };
 export type RoomCommandType = RoomCommand['type'];
 
 export const ROOM_COMMAND_TYPES = [
@@ -1439,6 +1724,7 @@ export const ROOM_COMMAND_TYPES = [
   'setSitOut',
   'setLocked',
   'kick',
+  'stillHere',
 ] as const satisfies readonly RoomCommandType[];
 
 /** The commands only the owner may send (anyone else: commandRefused notOwner). */
@@ -1448,6 +1734,7 @@ export const ROOM_OWNER_COMMANDS = [
   'setSitOut',
   'setLocked',
   'kick',
+  'stillHere',
 ] as const satisfies readonly RoomCommandType[];
 
 export const isRoomOwnerCommand = (type: RoomCommandType): boolean =>
@@ -1461,6 +1748,7 @@ export function roomCommandOf(type: unknown, message: unknown): RoomCommand | nu
       return typeof m.ready === 'boolean' ? { type, ready: m.ready } : null;
     case 'leave':
     case 'start':
+    case 'stillHere':
       return { type };
     case 'setGameType':
       return isGameType(m.gameType) ? { type, gameType: m.gameType } : null;
@@ -1566,6 +1854,9 @@ export type RoomHostEvent =
   | RoomCommandRefusedMessage
   | RoomGameFailedMessage
   | RoomClosedMessage
+  /** Phase B, the owner only: "עדיין כאן?" (5.5), and the room turned private not by the owner. */
+  | RoomIdleCheckMessage
+  | RoomNoticeMessage
   /** The room connection: lost (reconnecting, "החיבור אבד…"), back, or the server is updating (15). */
   | { type: 'connection'; state: 'lost' | 'back' | 'serverUpdating' };
 
@@ -1597,11 +1888,390 @@ export interface RoomHost {
   /** "חסומים" (7.1), newest first. */
   bans(): Promise<RoomsResult<RoomBan[]>>;
   liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
-  /** "סגנון החדר" (A2, PATCH /v1/rooms/mine): my room's tagline, or none (null). The answer is my room now. */
-  setTagline(tagline: RoomTagline | null): Promise<RoomsResult<MyRoom>>;
+  /**
+   * My room's settings (PATCH /v1/rooms/mine): any of "סגנון החדר" (A2), "פרטי / ציבורי", "שער הדירוג", "רק
+   * שחקנים עם דירוג קבוע" and "שפת החדר" (phase B). The answer is my room now.
+   */
+  updateMine(patch: RoomPatchMineRequest): Promise<RoomsResult<MyRoom>>;
+  /** Phase B: a page of the Rooms tab's list (GET /v1/rooms/public). */
+  publicRooms(query?: PublicRoomsQuery): Promise<RoomsResult<PublicRoomsResponse>>;
+  /** Phase B: "הצטרף" on a card of the list (POST /v1/rooms/public/join; never a code). */
+  joinPublic(roomId: string, opts?: RoomEntryOptions): Promise<RoomsResult<RoomTicket>>;
   /**
    * "החלף קוד" (A2, POST /v1/rooms/mine/code): a new code for my room; the old one stops working at once. At the
    * cap: `tooManyRequests` with `cap: 'codeRotations'` and `retryAfterSec`.
    */
   rotateCode(): Promise<RoomsResult<MyRoom>>;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Phase B: the public rooms (rooms spec 4, 5.5, 8.2–8.6, 10; stage 20). Behind the server's switch `rooms.public`
+// (HealthReport.features.roomsPublic, appVersion.ts): with it off none of this is reachable, and the app shows
+// the four tabs of phase A.
+
+/**
+ * A room's language [R25]: the app's 19 languages, by their ids (the app's i18n LANGUAGES, the server's legal
+ * PAGE_LANGUAGES; tests keep the three equal). "השפה שלי" matches the exact id (pt-BR, zh-Hans and zh-Hant are
+ * three languages).
+ */
+export const ROOM_LANGUAGES = [
+  'he',
+  'en',
+  'ar',
+  'es',
+  'pt-BR',
+  'de',
+  'fr',
+  'ja',
+  'ru',
+  'ko',
+  'it',
+  'tr',
+  'zh-Hans',
+  'id',
+  'pl',
+  'zh-Hant',
+  'vi',
+  'th',
+  'nl',
+] as const;
+export type RoomLanguage = (typeof ROOM_LANGUAGES)[number];
+export const isRoomLanguage = (v: unknown): v is RoomLanguage => ROOM_LANGUAGES.includes(v as RoomLanguage);
+
+// -- the rating gate (8.2, 8.3) [R10, R11, R58] ------------------------------------------------------------
+
+/** One game type's limits; at least one of the two (a type with neither is no limit, and is left out). */
+export interface RoomGateRange {
+  min?: number;
+  max?: number;
+}
+
+/** rooms.gate: `{ fast?: {min?, max?}, normal?: …, hard?: … }`; `{}` is no limit at all (the default). */
+export type RoomGate = Partial<Record<GameType, RoomGateRange>>;
+
+/** The four options of a game type's row on the gate screen. */
+export const ROOM_GATE_OPTIONS = ['none', 'min', 'max', 'range'] as const;
+export type RoomGateOption = (typeof ROOM_GATE_OPTIONS)[number];
+
+export function gateOptionOf(range: RoomGateRange | undefined): RoomGateOption {
+  const min = range?.min !== undefined;
+  const max = range?.max !== undefined;
+  return min && max ? 'range' : min ? 'min' : max ? 'max' : 'none';
+}
+
+/** A bound of the control: a multiple of ROOM_RULES.gate.step between its min and max. */
+export const isGateValue = (v: unknown): v is number =>
+  typeof v === 'number' &&
+  Number.isInteger(v) &&
+  v >= ROOM_RULES.gate.min &&
+  v <= ROOM_RULES.gate.max &&
+  v % ROOM_RULES.gate.step === 0;
+
+/**
+ * A gate as stored and sent, canonical, or null: an object whose keys are game types, each with `min` and/or
+ * `max` (isGateValue, min ≤ max) and nothing else. A type with an empty object is dropped (no limit); an unknown
+ * key, a value off the steps, min > max: null (the server answers 400 badRequest field 'gate').
+ */
+export function readRoomGate(v: unknown): RoomGate | null {
+  if (!isRecord(v) || Array.isArray(v)) return null;
+  const gate: RoomGate = {};
+  for (const [key, range] of Object.entries(v)) {
+    if (!isGameType(key) || !isRecord(range) || Array.isArray(range)) return null;
+    if (Object.keys(range).some((k) => k !== 'min' && k !== 'max')) return null;
+    const { min, max } = range;
+    if (min !== undefined && !isGateValue(min)) return null;
+    if (max !== undefined && !isGateValue(max)) return null;
+    if (min !== undefined && max !== undefined && min > max) return null;
+    if (min === undefined && max === undefined) continue;
+    const r: RoomGateRange = {};
+    if (min !== undefined) r.min = min;
+    if (max !== undefined) r.max = max;
+    gate[key] = r;
+  }
+  // Canonical: the game types in their order.
+  const ordered: RoomGate = {};
+  for (const type of GAME_TYPES) if (gate[type] !== undefined) ordered[type] = gate[type];
+  return ordered;
+}
+
+export const isValidGate = (v: unknown): v is RoomGate => readRoomGate(v) !== null;
+
+/** One limited category, as a card, the plate and a refusal show it ("מהיר ⁦1100–1400⁩"). */
+export interface RoomGateLimit {
+  gameType: GameType;
+  min: number | null;
+  max: number | null;
+}
+
+/** The limited categories in GAME_TYPES order; `[]`: "פתוח לכולם". */
+export function gateSummary(gate: RoomGate): RoomGateLimit[] {
+  return GAME_TYPES.flatMap((gameType) => {
+    const r = gate[gameType];
+    if (r === undefined || (r.min === undefined && r.max === undefined)) return [];
+    return [{ gameType, min: r.min ?? null, max: r.max ?? null }];
+  });
+}
+
+/**
+ * A summary back into a gate (the readers): null bounds dropped; the result still goes through readRoomGate, so
+ * anything malformed comes out as a gate readRoomGate refuses.
+ */
+export function gateOfSummary(limits: readonly unknown[]): Record<string, unknown> {
+  const gate: Record<string, unknown> = {};
+  for (const l of limits) {
+    if (!isRecord(l) || typeof l.gameType !== 'string' || l.gameType in gate) return { bad: true };
+    const r: Record<string, unknown> = {};
+    if (l.min !== null) r.min = l.min;
+    if (l.max !== null) r.max = l.max;
+    if (Object.keys(r).length === 0) return { bad: true };
+    gate[l.gameType] = r;
+  }
+  return gate;
+}
+
+/** A rating row as the gate reads it (account.ts RatingEntry). */
+export type GateRatingEntry = { key: string; rating: number; games: number; provisional: boolean };
+
+/**
+ * The rating keys of a game type under a rating option (`gateKeysFor(RATING_OPTION, gameType)`, 8.2): option B
+ * its one key; option A its three, by player count (2p first).
+ */
+export function gateKeysFor(option: RatingOption, gameType: GameType): string[] {
+  if (option === 'B') return [gameType];
+  return RATED_PLAYER_COUNTS.map((n) => `${gameType}-${n}p`);
+}
+
+/**
+ * The number a player is checked by in a game type (8.2, 8.3) [R11]: under option B the rating of its key; under
+ * option A the rating of the type's key with the most rated games (a tie: the one with fewer players). No rated
+ * game in the type: INITIAL_RATING (1200), in both options. `settled`: that key's rating is no longer
+ * provisional (a player with no games is never settled).
+ */
+export function gateRatingOf(
+  entries: readonly GateRatingEntry[],
+  option: RatingOption,
+  gameType: GameType,
+): { rating: number; settled: boolean } {
+  let best: GateRatingEntry | null = null;
+  for (const key of gateKeysFor(option, gameType)) {
+    const e = entries.find((x) => x.key === key && x.games > 0);
+    if (e !== undefined && (best === null || e.games > best.games)) best = e;
+  }
+  if (best === null) return { rating: INITIAL_RATING, settled: false };
+  return { rating: Math.round(best.rating), settled: !best.provisional };
+}
+
+export type GateVerdict = { ok: true } | { ok: false; refusal: RoomGateRefusal };
+
+/**
+ * Does this player pass the room's gate (8.2–8.4)? "וגם": every limited category, its bounds inclusive (760
+ * passes "עד ⁦800⁩" and not "⁦800+⁩"). `settledOnly` is checked in every limited category, or in the room's game
+ * type when none is limited. The refusal is the first category that failed (GAME_TYPES order) and how many more.
+ * The owner is never checked (the caller's business).
+ */
+export function passesGate(o: {
+  ratings: readonly GateRatingEntry[];
+  option: RatingOption;
+  gate: RoomGate;
+  settledOnly: boolean;
+  roomGameType: GameType;
+}): GateVerdict {
+  const limits = gateSummary(o.gate);
+  const checked: RoomGateLimit[] =
+    limits.length > 0 || !o.settledOnly ? limits : [{ gameType: o.roomGameType, min: null, max: null }];
+  const failed: RoomGateRefusal[] = [];
+  for (const l of checked) {
+    const { rating, settled } = gateRatingOf(o.ratings, o.option, l.gameType);
+    const inRange = (l.min === null || rating >= l.min) && (l.max === null || rating <= l.max);
+    if (inRange && (!o.settledOnly || settled)) continue;
+    const refusal: RoomGateRefusal = { gameType: l.gameType, min: l.min, max: l.max, rating, more: 0 };
+    if (inRange) refusal.unsettled = true;
+    failed.push(refusal);
+  }
+  if (failed.length === 0) return { ok: true };
+  return { ok: false, refusal: { ...failed[0]!, more: failed.length - 1 } };
+}
+
+/**
+ * "קרוב אליי" (8.2): my rating rounded to the nearest 50, ROOM_RULES.nearMeSpan on each side, within the control's
+ * bounds (1180 → 1050–1350). It fills the range once: it does not follow my rating later.
+ */
+export function nearMeRange(rating: number): { min: number; max: number } {
+  const { step, min, max } = ROOM_RULES.gate;
+  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+  const center = Math.round(rating / step) * step;
+  return { min: clamp(center - ROOM_RULES.nearMeSpan), max: clamp(center + ROOM_RULES.nearMeSpan) };
+}
+
+/** The league shortcuts of the gate screen (8.2): "כסף ומעלה" 1100+, "זהב ומעלה" 1250+, "יהלום ומעלה" 1400+. */
+export const GATE_LEAGUE_SHORTCUTS: readonly { league: League; min: number }[] = (
+  ['silver', 'gold', 'diamond'] as const
+).map((league) => ({ league, min: DEFAULT_PROGRESS_RULES.leagues[league] }));
+
+// -- the public list (10.2–10.5) [R22, R23, R57] -----------------------------------------------------------
+
+/**
+ * A card's state for this viewer (10.3, 8.5): `open` (waiting or counting down, with a seat), `playing` (a game
+ * runs, with a seat), `full`, or `gated` (this viewer fails the rating gate: dimmed, with the reason). Account
+ * conditions (level, email, age, a block) are not a state: "הצטרף" answers them.
+ */
+export const PUBLIC_ROOM_STATES = ['open', 'playing', 'full', 'gated'] as const;
+export type PublicRoomState = (typeof PUBLIC_ROOM_STATES)[number];
+
+/** The owner on a card: as everywhere, plus the league tag and the rating in the room's game type. */
+export interface PublicRoomOwner extends RoomOwner {
+  /** playerLeague (null: every rating still provisional). */
+  league: League | null;
+  rating: number;
+}
+
+/** One card of the list (10.3). Never a code, never who is inside. */
+export interface PublicRoomCard {
+  roomId: string;
+  owner: PublicRoomOwner;
+  tagline?: RoomTagline;
+  gameType: GameType;
+  /** Seats taken (the owner's included). */
+  members: number;
+  maxMembers: number;
+  /** One per seat, in seat order: taken (a filled shape) or free (an outlined one). */
+  seats: boolean[];
+  /** "ממתינים" (the countdown too) or "במשחק". */
+  phase: 'waiting' | 'playing';
+  state: PublicRoomState;
+  /** The gate's limited categories; `[]`: "פתוח לכולם". */
+  gate: RoomGateLimit[];
+  settledOnly: boolean;
+  /** ROOM_LANGUAGES id, or null: none known. */
+  language: string | null;
+  /** "שיחקתם יחד": I played with the owner in a room, both invited [R47]. */
+  playedTogether: boolean;
+  /** `gated`: the first category this viewer fails. */
+  refusal?: RoomGateRefusal;
+}
+
+/** GET /v1/rooms/public. */
+export interface PublicRoomsResponse {
+  rooms: PublicRoomCard[];
+  /** The next page (opaque); null: this was the last. */
+  nextCursor: string | null;
+  /** Rooms that match the query now (the filters, not the paging). */
+  total: number;
+}
+
+/**
+ * The list's query (10.4, 10.5): `type` the chip; `q` the owner's name starts with it (after trimming, at least
+ * ROOM_RULES.searchMinChars; names compared as normalizeForCompare does); `lang` "השפה שלי" (a ROOM_LANGUAGES
+ * id); `joinable` "רק שאפשר להיכנס" (full and gated rooms left out); `together` only rooms of owners I played
+ * with (the Home dot, ROOMS_UI.tabDot); `cursor` the next page; `limit` 1…ROOM_RULES.listPageMax (default
+ * listPageSize; a refresh asks for as many cards as the screen has).
+ */
+export interface PublicRoomsQuery {
+  type?: GameType;
+  q?: string;
+  lang?: string;
+  joinable?: boolean;
+  together?: boolean;
+  cursor?: string;
+  limit?: number;
+}
+
+/** GET /v1/rooms/public with this query, as a path. */
+export function publicRoomsPath(query: PublicRoomsQuery = {}): string {
+  const params: string[] = [];
+  const add = (k: string, v: string) => params.push(`${k}=${encodeURIComponent(v)}`);
+  if (query.type !== undefined) add('type', query.type);
+  if (query.q !== undefined && query.q.trim() !== '') add('q', query.q.trim());
+  if (query.lang !== undefined) add('lang', query.lang);
+  if (query.joinable === true) add('joinable', '1');
+  if (query.together === true) add('together', '1');
+  if (query.cursor !== undefined) add('cursor', query.cursor);
+  if (query.limit !== undefined) add('limit', String(query.limit));
+  return params.length === 0 ? ROOMS_PATHS.publicList : `${ROOMS_PATHS.publicList}?${params.join('&')}`;
+}
+
+/** The list's cursor is opaque, and at most this long. */
+export const PUBLIC_ROOMS_CURSOR_MAX = 200;
+
+function readSeats(v: unknown, members: number, maxMembers: number): boolean[] | null {
+  if (!Array.isArray(v) || v.length !== maxMembers || !v.every((s) => typeof s === 'boolean')) return null;
+  return v.filter(Boolean).length === members ? [...v] : null;
+}
+
+function readCard(v: unknown): PublicRoomCard | null {
+  if (!isRecord(v) || !isRecord(v.owner)) return null;
+  const owner = readRoomOwner(v.owner);
+  const o = v.owner;
+  if (
+    owner === null ||
+    !(o.league === null || isOneOf(LEAGUES, o.league)) ||
+    typeof o.rating !== 'number' ||
+    !Number.isFinite(o.rating) ||
+    !isRoomId(v.roomId) ||
+    !(v.tagline === undefined || isRoomTagline(v.tagline)) ||
+    !isGameType(v.gameType) ||
+    !isCount(v.members) ||
+    !isCount(v.maxMembers) ||
+    v.members < 1 ||
+    v.members > v.maxMembers ||
+    !(v.phase === 'waiting' || v.phase === 'playing') ||
+    !isOneOf(PUBLIC_ROOM_STATES, v.state) ||
+    !Array.isArray(v.gate) ||
+    typeof v.settledOnly !== 'boolean' ||
+    !(v.language === null || isRoomLanguage(v.language)) ||
+    typeof v.playedTogether !== 'boolean'
+  )
+    return null;
+  const seats = readSeats(v.seats, v.members, v.maxMembers);
+  const gate = readRoomGate(gateOfSummary(v.gate));
+  const refusal = v.state === 'gated' ? readGateRefusal(v.refusal) : null;
+  if (seats === null || gate === null || (v.state === 'gated' && refusal === null)) return null;
+  const card: PublicRoomCard = {
+    roomId: v.roomId,
+    owner: { ...owner, league: o.league, rating: o.rating },
+    gameType: v.gameType,
+    members: v.members,
+    maxMembers: v.maxMembers,
+    seats,
+    phase: v.phase,
+    state: v.state,
+    gate: gateSummary(gate),
+    settledOnly: v.settledOnly,
+    language: v.language,
+    playedTogether: v.playedTogether,
+  };
+  if (v.tagline !== undefined) card.tagline = v.tagline;
+  if (refusal !== null) card.refusal = refusal;
+  return card;
+}
+
+/** GET /v1/rooms/public, read whole: a card that can't be read refuses the answer (never half used). */
+export function readPublicRooms(v: unknown): PublicRoomsResponse | null {
+  if (
+    !isRecord(v) ||
+    !Array.isArray(v.rooms) ||
+    !isCount(v.total) ||
+    !(
+      v.nextCursor === null ||
+      (typeof v.nextCursor === 'string' &&
+        v.nextCursor.length > 0 &&
+        v.nextCursor.length <= PUBLIC_ROOMS_CURSOR_MAX)
+    )
+  )
+    return null;
+  const rooms: PublicRoomCard[] = [];
+  for (const r of v.rooms) {
+    const card = readCard(r);
+    if (card === null) return null;
+    rooms.push(card);
+  }
+  return { rooms, nextCursor: v.nextCursor, total: v.total };
+}
+
+// -- levels (4) --------------------------------------------------------------------------------------------
+
+/** The total XP a level takes (engine levelFor: level n needs levelStep × n more): level 3 → 600, level 2 → 200. */
+export function xpOfLevel(level: number, levelStep: number = DEFAULT_PROGRESS_RULES.levelStep): number {
+  const n = Math.max(1, Math.floor(level));
+  return (levelStep * (n - 1) * n) / 2;
 }

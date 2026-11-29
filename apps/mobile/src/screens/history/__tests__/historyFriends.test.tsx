@@ -47,3 +47,30 @@ describe('a game with friends in the history', () => {
     expect(screen.getByTestId('history-card-f1-rating', hidden)).toHaveTextContent('Unrated');
   });
 });
+
+/** Stage 20 (rooms spec 9.4): a game of a room that was public when it started: "בחדר · בלי דירוג". */
+describe('a game of a public room in the history', () => {
+  it('says "בחדר" and "בלי דירוג"', async () => {
+    await i18n.changeLanguage('he');
+    await render(
+      <HistoryCard
+        entry={{ ...withFriends, publicRoom: true }}
+        myAvatar="lava-lamp"
+        now={NOW}
+        onOpen={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('ניצחון · בחדר · מהיר', hidden)).toBeTruthy();
+    expect(screen.getByTestId('history-card-f1-rating', hidden)).toHaveTextContent('בלי דירוג');
+    await i18n.changeLanguage('en');
+    await render(
+      <HistoryCard
+        entry={{ ...withFriends, publicRoom: true }}
+        myAvatar="lava-lamp"
+        now={NOW}
+        onOpen={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Win · In a room · Fast', hidden)).toBeTruthy();
+  });
+});

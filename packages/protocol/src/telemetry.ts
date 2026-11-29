@@ -31,7 +31,7 @@ export type Platform = (typeof PLATFORMS)[number];
  * The events the app reports: spec §22's analytics list, plus `screen_view` (§27.1), plus staged practice's
  * six (1.0.2, spec §5.3, §22), plus two that 1.0.4 named for its friends room (generation 3, kept by name, D168:
  * sharing a room's link and opening the app by one), plus `app_update_required` (1.2.0, generation 4) and the
- * thirteen of the permanent rooms (phases A1 and A2, generation 4: ROOM_EVENT_NAMES). The 1.0.4 room's own four
+ * sixteen of the permanent rooms (phases A1, A2 and B, generation 4: ROOM_EVENT_NAMES). The 1.0.4 room's own four
  * events (friends_room_*) are gone with it (stage 18, D167): the server skips them as names it does not know.
  * The server stores no other name, so a typo can't fill the table with junk: since 1.0.2 it skips an event
  * whose name it does not know and stores the rest of the batch (`ignored` in the answer). A server before
@@ -89,6 +89,9 @@ export const TELEMETRY_EVENT_NAMES = [
   'rooms_visited_remove',
   'room_settings',
   'room_code_rotate',
+  'rooms_list',
+  'rooms_search',
+  'rooms_join_refused',
 ] as const;
 export type TelemetryEventName = (typeof TELEMETRY_EVENT_NAMES)[number];
 
@@ -137,6 +140,9 @@ export const TELEMETRY_EVENT_GENERATION: Readonly<Record<TelemetryEventName, Tel
   rooms_visited_remove: 4,
   room_settings: 4,
   room_code_rotate: 4,
+  rooms_list: 4,
+  rooms_search: 4,
+  rooms_join_refused: 4,
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -305,8 +311,8 @@ export interface AppUpdateRequiredProps {
  * The room events of phase A1 (rooms.ts), in TELEMETRY_EVENT_NAMES at generation 4 (ROOM_EVENTS_GENERATION), with
  * their props checked by the server (telemetry/schema.ts) and a line each in the privacy policy. Never a code, a
  * room id, a player id or a name: counts, choices and outcomes only. A2 added room_settings (the tagline) and
- * room_code_rotate; the later phases add theirs (rooms_list, rooms_search, rooms_join_refused in B; voice_* and
- * age_gate in C1).
+ * room_code_rotate; B (stage 20) rooms_list, rooms_search and rooms_join_refused, and room_settings' visibility
+ * and limitedKeys; C1 will add voice_* and age_gate.
  */
 export const ROOM_EVENT_NAMES = [
   /** An attempt to enter a room, and how it ended: RoomEnterProps. */
@@ -335,6 +341,12 @@ export const ROOM_EVENT_NAMES = [
   'room_settings',
   /** The owner rotated the room's code ("החלף קוד", A2): RoomCodeRotateProps. */
   'room_code_rotate',
+  /** The Rooms tab's list shown (B), once per opening of the tab: RoomsListProps. */
+  'rooms_list',
+  /** A search of the list by the owner's name (B), once per search: RoomsSearchProps. */
+  'rooms_search',
+  /** "הצטרף" on a card was refused (B): RoomsJoinRefusedProps. */
+  'rooms_join_refused',
 ] as const satisfies readonly TelemetryEventName[];
 export type RoomEventName = (typeof ROOM_EVENT_NAMES)[number];
 
@@ -452,12 +464,35 @@ export interface RoomReadyProps {
 }
 
 /**
- * room_settings (A2): a setting of the room changed, as the owner set it. A2 has the tagline only; phase B adds
- * visibility, limitedKeys and C1 voice (rooms spec §18.1).
+ * room_settings (A2, B): the room's settings as the owner saved them. A2 has the tagline; B the visibility and
+ * how many game types the rating gate limits (never the numbers); C1 will add voice (rooms spec §18.1).
  */
 export interface RoomSettingsProps {
   /** rooms.ts ROOM_TAGLINES, or 'none'. */
   tagline: RoomTagline | 'none';
+  /** Phase B: 'private' or 'public'. Absent from an A2 app. */
+  visibility?: 'private' | 'public';
+  /** Phase B: game types the gate limits, 0–3. */
+  limitedKeys?: number;
+}
+
+/** rooms_list (B): the tab's list, once per opening of the tab. */
+export interface RoomsListProps {
+  /** Cards on the first page. */
+  shown: number;
+  /** Of them, open or playing (not full, not gated). */
+  joinable: number;
+}
+
+/** rooms_search (B): one search by the owner's name (debounced: once per search the server answered). */
+export interface RoomsSearchProps {
+  /** Rooms the search found (the answer's `total`). */
+  results: number;
+}
+
+/** rooms_join_refused (B): "הצטרף" refused, and why (rooms.ts ROOMS_ERROR_CODES, or the app's own). */
+export interface RoomsJoinRefusedProps {
+  reason: RoomEnterResult;
 }
 
 /** room_code_rotate (A2): the owner rotated the code. Never the code. */
@@ -488,6 +523,9 @@ export interface RoomEventProps {
   rooms_visited_remove: Record<string, never>;
   room_settings: RoomSettingsProps;
   room_code_rotate: RoomCodeRotateProps;
+  rooms_list: RoomsListProps;
+  rooms_search: RoomsSearchProps;
+  rooms_join_refused: RoomsJoinRefusedProps;
 }
 
 /** Flat values only; keys up to 64 characters, at most MAX_PROPS_BYTES of JSON in all. */

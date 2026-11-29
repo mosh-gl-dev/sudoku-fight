@@ -124,10 +124,25 @@ export const EVENT_DETAILS_FR: Record<TelemetryEventName, [string, string]> = {
     'Combien de salons elle contient, et dans combien tu peux entrer maintenant',
   ],
   rooms_visited_remove: ['Un salon est retiré de « Salons où j’étais »', '—'],
-  room_settings: ['Le propriétaire modifie les réglages du salon', 'Le style de salon choisi (ou aucun)'],
+  room_settings: [
+    'Le propriétaire modifie les réglages du salon',
+    'Le style de salon choisi (ou aucun), si le salon est privé ou public, et pour combien de types de partie il y a une limite de classement (pas les chiffres)',
+  ],
   room_code_rotate: [
     'Le propriétaire change le code du salon',
     'Combien de changements restent sur les 30 jours (pas le code)',
+  ],
+  rooms_list: [
+    'La liste des salons publics s’affiche',
+    'Combien de salons sont affichés, et dans combien d’entre eux tu peux entrer',
+  ],
+  rooms_search: [
+    'La liste des salons est recherchée par le nom du propriétaire',
+    'Combien de salons ont été trouvés (pas ce que tu as cherché)',
+  ],
+  rooms_join_refused: [
+    'Rejoindre un salon depuis la liste a été refusé',
+    'La raison (par exemple la limite de classement ou un niveau trop bas)',
   ],
 };
 
@@ -187,7 +202,7 @@ export const PRIVACY_FR: LegalDoc = {
         {
           list: [
             '**Parties classées** (conservées sur le serveur) : la grille, chaque coup avec le moment où il a été joué, les perturbations et les réactions que tu as envoyées, tes points, tes erreurs, ta place, ton classement avant et après, et la façon dont la partie s’est terminée. Elles constituent ton historique, tes replays et tes statistiques.',
-            '**Parties entre amis** (dans un salon avec un code ; conservées sur le serveur comme une partie classée, mais sans classement) : les mêmes informations, sauf le classement. Elles apparaissent dans ton historique et dans tes replays, et les joueurs avec qui tu as joué apparaissent sous « adversaires récents ». Le code et les réglages de ton salon, les joueurs que tu as sortis de ton salon ou bloqués (jusqu’à ce que tu l’annules) et ta liste « Salons où je suis allé » (jusqu’à 20 salons, chacun avec la date et la manière de ta dernière entrée ; tu peux en retirer un salon) sont conservés sur le serveur jusqu’à la suppression de ton compte, et qui est dans un salon en ce moment n’est conservé que dans la mémoire du serveur.',
+            '**Parties entre amis** (dans un salon avec un code ; conservées sur le serveur comme une partie classée, mais sans classement) : les mêmes informations, sauf le classement. Elles apparaissent dans ton historique et dans tes replays, et les joueurs avec qui tu as joué apparaissent sous « adversaires récents ». Le code et les réglages de ton salon, les joueurs que tu as sortis de ton salon ou bloqués (jusqu’à ce que tu l’annules) et ta liste « Salons où je suis allé » (jusqu’à 20 salons, chacun avec la date et la manière de ta dernière entrée ; tu peux en retirer un salon) sont conservés sur le serveur jusqu’à la suppression de ton compte, et qui est dans un salon en ce moment n’est conservé que dans la mémoire du serveur. Si tu ouvres ton salon au public, ton nom, ton avatar, ton pays, ta ligue et ton classement, ainsi que le nombre de joueurs dans le salon, sont affichés dans la liste des salons publics tant que tu y es. Un blocage des salons publics (par l’équipe, ou automatique après des exclusions répétées) est conservé sur le serveur jusqu’à sa fin ou jusqu’à ce que tu supprimes ton compte.',
             '**Classements, XP, niveau et succès.**',
             '**Les grilles que tu as jouées, et contre qui :** pour que tu ne retombes pas sur la même grille ou le même adversaire encore et encore.',
             '**Ton rythme :** à la fin de chaque partie classée, nous calculons, à partir de tes coups, ton temps moyen par coup (en tenant compte de la difficulté de chaque case), et nous le conservons avec la partie, ainsi que le nombre de coups sur lequel il a été mesuré. À partir de ce rythme, de ton taux d’erreurs et de tes résultats contre des adversaires contrôlés par ordinateur, nous fixons le rythme d’un adversaire contrôlé par ordinateur quand aucun joueur n’est disponible (voir les [Conditions d’utilisation](terms)). Ton rythme n’est pas montré aux autres joueurs.',

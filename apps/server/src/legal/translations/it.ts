@@ -130,11 +130,23 @@ export const EVENT_DETAILS_IT: Record<TelemetryEventName, [string, string]> = {
   rooms_visited_remove: ['Una stanza viene tolta da «Stanze in cui sono stato»', '—'],
   room_settings: [
     'Il proprietario cambia le impostazioni della stanza',
-    'Lo stile della stanza scelto (o nessuno)',
+    'Lo stile della stanza scelto (o nessuno), se la stanza è privata o pubblica e per quanti tipi di partita c’è un limite di punteggio (non i numeri)',
   ],
   room_code_rotate: [
     'Il proprietario cambia il codice della stanza',
     'Quanti cambi restano nei 30 giorni (non il codice)',
+  ],
+  rooms_list: [
+    'Viene mostrato l’elenco delle stanze pubbliche',
+    'Quante stanze vengono mostrate e in quante di esse puoi entrare',
+  ],
+  rooms_search: [
+    'Si cerca nell’elenco delle stanze per nome del proprietario',
+    'Quante stanze sono state trovate (non cosa hai cercato)',
+  ],
+  rooms_join_refused: [
+    'L’ingresso in una stanza dall’elenco è stato rifiutato',
+    'Il motivo (ad esempio il limite di punteggio o un livello troppo basso)',
   ],
 };
 
@@ -194,7 +206,7 @@ export const PRIVACY_IT: LegalDoc = {
         {
           list: [
             '**Partite classificate** (conservate sul server): la griglia, ogni mossa con i suoi tempi, i disturbi e le reazioni che hai inviato, i tuoi punti, gli errori, il piazzamento, il punteggio prima e dopo, e come è finita la partita. Formano la tua cronologia, i replay e le statistiche.',
-            '**Partite con amici** (in una stanza con un codice; conservate sul server come una partita classificata, ma senza punteggio): gli stessi dati, tranne il punteggio. Compaiono nella tua cronologia e nei replay, e i giocatori con cui hai giocato compaiono tra gli «avversari recenti». Il codice e le impostazioni della tua stanza, i giocatori che hai fatto uscire dalla tua stanza o che hai bloccato (finché non lo annulli) e il tuo elenco «Stanze in cui sono stato» (fino a 20 stanze, ognuna con quando e come ci sei entrato l’ultima volta; puoi togliere una stanza dall’elenco) vengono conservati sul server finché non elimini il tuo account, e chi è in una stanza in questo momento viene conservato solo nella memoria del server.',
+            '**Partite con amici** (in una stanza con un codice; conservate sul server come una partita classificata, ma senza punteggio): gli stessi dati, tranne il punteggio. Compaiono nella tua cronologia e nei replay, e i giocatori con cui hai giocato compaiono tra gli «avversari recenti». Il codice e le impostazioni della tua stanza, i giocatori che hai fatto uscire dalla tua stanza o che hai bloccato (finché non lo annulli) e il tuo elenco «Stanze in cui sono stato» (fino a 20 stanze, ognuna con quando e come ci sei entrato l’ultima volta; puoi togliere una stanza dall’elenco) vengono conservati sul server finché non elimini il tuo account, e chi è in una stanza in questo momento viene conservato solo nella memoria del server. Se apri la tua stanza al pubblico, il tuo nome, il tuo avatar, il tuo paese, la tua lega e il tuo punteggio, e quanti giocatori sono nella stanza, vengono mostrati nell’elenco delle stanze pubbliche finché sei nella stanza. Un blocco dalle stanze pubbliche (dal team, o automatico dopo espulsioni ripetute) viene conservato sul server finché non termina o finché non elimini il tuo account.',
             '**Punteggi, XP, livello e traguardi.**',
             '**Quali griglie hai giocato, e contro chi:** così non ti capitano di continuo la stessa griglia o lo stesso avversario.',
             '**Il tuo ritmo:** alla fine di ogni partita classificata calcoliamo, in base alle tue mosse, il tuo tempo medio per mossa (tenendo conto di quanto era difficile ogni casella), e lo conserviamo con la partita, insieme al numero di mosse su cui è stato misurato. In base al ritmo, al tuo tasso di errori e ai tuoi risultati contro avversari controllati dal computer, impostiamo il ritmo di un avversario controllato dal computer quando non ci sono giocatori disponibili (vedi i [Termini di utilizzo](terms)). Il tuo ritmo non viene mostrato agli altri giocatori.',

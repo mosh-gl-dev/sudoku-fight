@@ -35,7 +35,12 @@
     "disabled": "Rooms aren't available on this server.",
     "unavailable": "The server isn't available right now. Try again in a moment.",
     "internal": "Something went wrong. Try again in a moment.",
-    "other": "You can't enter this room right now."
+    "other": "You can't enter this room right now.",
+    "gateRefused": "This room is open only to players in a certain rating range.",
+    "emailNotVerified": "To join a public room, verify your email.",
+    "levelTooLow": "To join from the list you need level {{level}}.",
+    "accountTooNew": "Your account is too new. Try again tomorrow.",
+    "publicRoomsBlocked": "You can't join public rooms right now."
   },
   "wait": {
     "seconds_one": "a second",
@@ -59,7 +64,8 @@
       "open": "Open",
       "playing": "In a game",
       "full": "Full",
-      "closed": "Closed"
+      "closed": "Closed",
+      "gated": "Not eligible"
     },
     "rowLabel": "{{name}}'s room, {{state}}, {{n}} of {{max}}",
     "rowLabelClosed": "{{name}}'s room, {{state}}",
@@ -75,7 +81,10 @@
     "fullToast": "The room is full right now.",
     "loading": "Loading the rooms you've been in",
     "loadError": "We couldn't load this.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "showAllShort": "Show all",
+    "closedLine_one": "{{count}} room I've been in · closed now",
+    "closedLine_other": "{{count}} rooms I've been in · closed now"
   },
   "inRoom": {
     "switchTitle": "Move to {{name}}'s room?",
@@ -153,7 +162,9 @@
       "lost": "Connection lost. Reconnecting…",
       "serverUpdating": "The server is updating. Taking you back to the room…",
       "closing": "The owner left. The room closes when the game ends.",
-      "gameFailed": "We couldn't start the game. Try again."
+      "gameFailed": "We couldn't start the game. Try again.",
+      "public": "Your room is open to the public",
+      "makePrivate": "Make private"
     },
     "seat": {
       "me": "Me",
@@ -273,6 +284,26 @@
       "subtitle": "All vs. all on one board · unrated",
       "sitOut": "I'm sitting this one out",
       "sitOutHint": "Stay in the room and start the game for the others"
+    },
+    "idle": {
+      "title": "Still here?",
+      "here": "I'm here",
+      "body_one": "Without an answer, the room turns private in {{count}} second.",
+      "body_other": "Without an answer, the room turns private in {{count}} seconds."
+    },
+    "notice": {
+      "title": "Your room is private now",
+      "privateIdle": "The room went back to private because nothing happened in it.",
+      "privateBlocked": "You can't open your room to the public right now, so it's private.",
+      "privateAdmin": "The team made your room private.",
+      "privateSwitchOff": "Public rooms aren't available right now. Your room is private."
+    },
+    "reset": {
+      "title": "Your room is private now",
+      "level": "To open it to the public you need level {{level}}.",
+      "email": "To open it to the public you need a verified email.",
+      "blocked": "You can't open it to the public right now.",
+      "ok": "Got it"
     }
   },
   "settings": {
@@ -351,6 +382,23 @@
       "title": "Here this session",
       "empty": "No one has left the room since it opened",
       "ban": "Ban from room"
+    },
+    "public": {
+      "title": "Who can come in",
+      "private": "Private",
+      "public": "Public",
+      "privateHint": "Only people with the code or the link.",
+      "publicHint": "Shown in the Rooms tab while you're inside.",
+      "locked": "Unlocks at level {{level}}",
+      "email": "To open to the public, verify your email.",
+      "blocked": "You can't open your room to the public right now.",
+      "verify": "Verify now",
+      "gate": "Rating gate",
+      "gateHint": "Applies only when the room is public",
+      "language": "Room language",
+      "languageAuto": "Automatic · {{language}}",
+      "failed": "We couldn't save. Try again.",
+      "needLevel": "To open to the public you need level {{level}}."
     }
   },
   "results": {
@@ -364,5 +412,106 @@
     "notReady": "{{name}}: not ready",
     "locked": "The room is locked",
     "unlocked": "The room is unlocked"
+  },
+  "gateText": {
+    "upTo": "up to {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Rating gate",
+    "explain": "The gate applies to players who join from the list. Anyone with the code or the link can always come in.",
+    "and": "and",
+    "options": {
+      "none": "No limit",
+      "min": "Minimum",
+      "max": "Maximum",
+      "range": "Range"
+    },
+    "mine": "Yours {{rating}}",
+    "league": "{{league}} and up",
+    "nearMe": "Near me {{span}}",
+    "settled": "Only players with a settled rating",
+    "settledHint": "Not players whose rating is still provisional",
+    "summary": "In the list: {{gate}}",
+    "error": "The minimum is above the maximum.",
+    "save": "Save",
+    "saved": "The gate is saved",
+    "failed": "We couldn't save the gate. Try again.",
+    "leave": {
+      "title": "Leave without saving?",
+      "keep": "Keep editing",
+      "discard": "Leave without saving"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Rooms",
+    "mineClosed": "Your room is closed",
+    "mineOpen": "Your room is open · {{n}} inside",
+    "minePublic": "Open · public · {{n}} inside",
+    "listTitle": "Public rooms",
+    "search": "Search by owner's name or code",
+    "searchLabel": "Search rooms",
+    "searchClear": "Clear search",
+    "codeSuggest": "Join with code {{code}}",
+    "codeSuggestHint": "With a code, no gate",
+    "all": "All",
+    "joinable": "Only ones I can join",
+    "myLanguage": "My language",
+    "join": "Join",
+    "joinHint": "Enters the room",
+    "state": {
+      "waiting": "Waiting",
+      "playing": "In a game",
+      "full": "Full",
+      "gated": "Not eligible"
+    },
+    "card": {
+      "openToAll": "Open to all",
+      "settled": "Settled ratings",
+      "together": "Played together",
+      "need": "Needs {{type}} {{range}}",
+      "needSettled": "Needs a settled {{type}} rating",
+      "more": "and {{n}} more",
+      "label": "{{name}}'s room, {{type}}, {{n}} of {{max}}, {{state}}"
+    },
+    "loading": "Loading the rooms",
+    "loadError": "We couldn't load the rooms",
+    "retry": "Try again",
+    "offlineTitle": "No connection to the server",
+    "offlineBody": "Rooms are available when you're online.",
+    "emptyTitle": "No rooms are open right now.",
+    "emptyBody": "A room shows here when its owner is inside and it's open to the public.",
+    "openMine": "Open your room to the public",
+    "openLocked": "Unlocks at level {{level}}",
+    "playRanked": "Play ranked",
+    "filterEmptyTitle": "No rooms match the filter",
+    "clearFilter": "Clear filter",
+    "searchEmpty": "No active room of a player whose name starts with {{q}}",
+    "searchNote": "Private and closed rooms don't show in the search.",
+    "end": "That's all. A room shows here when its owner is inside and it's open to the public.",
+    "notAvailable": "Public rooms aren't available right now.",
+    "notEligible": {
+      "title": "Rating gate",
+      "subtitle": "Joining from the list goes through the gate",
+      "need": "{{type}}: needs {{range}}",
+      "unsettled": "Yours {{rating}} · not settled yet",
+      "note": "The gate only applies to joining from the list. With a code from the owner you can always come in.",
+      "ok": "Got it",
+      "below_one": "Yours {{rating}} · {{count}} point short",
+      "below_other": "Yours {{rating}} · {{count}} points short",
+      "above_one": "Yours {{rating}} · {{count}} point above",
+      "above_other": "Yours {{rating}} · {{count}} points above"
+    },
+    "email": {
+      "title": "Verify your email",
+      "verify": "Verify now"
+    },
+    "searchShort_one": "Type at least {{count}} character",
+    "searchShort_other": "Type at least {{count}} characters",
+    "newRooms_one": "{{count}} new room",
+    "newRooms_other": "{{count}} new rooms",
+    "filterEmptyBody_one": "{{count}} open room without the filter",
+    "filterEmptyBody_other": "{{count}} open rooms without the filter"
   }
 }

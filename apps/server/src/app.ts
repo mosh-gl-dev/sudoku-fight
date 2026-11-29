@@ -1,16 +1,20 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 
-import { createEndpoint, createRouter, defineRoom, defineServer } from '@colyseus/core';
+import { createEndpoint, createRouter, defineRoom, defineServer, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ENGINE_VERSION, type Scheduler } from '@sudoku-fight/engine';
 import {
   COUNTDOWN_MS,
   type GameRoomRuleOverrides,
+  type HealthReport,
   MATCHMAKING_ROOM_NAME,
+  NO_SERVER_FEATURES,
   PROTOCOL_VERSION,
   ROOM_GAME_NAME,
   ROOM_LOBBY_NAME,
+  type ServerFeatures,
 } from '@sudoku-fight/protocol';
 
 import { roomIdentityVerifier } from './accounts/identity';
@@ -49,8 +53,11 @@ import {
 import { createRoomGame } from './rooms/RoomGame';
 import { colyseusRooms, createRoomLobby } from './rooms/RoomLobby';
 import { closeOrphanSessions } from './roomsPermanent/liveStore';
+import { writeSample } from './roomsPermanent/publicStore';
+import { dbRoomsPublicSwitchStore, RoomsPublicSwitch } from './roomsPermanent/publicSwitch';
 import type { RoomSessionRules, RoomsLimits } from './roomsPermanent/rules';
-import { RoomsService } from './roomsPermanent/service';
+import { ServerSampler } from './roomsPermanent/sampler';
+import { DEFAULT_CONNECTIONS_HARD_LIMIT, RoomsService } from './roomsPermanent/service';
 import { serverStealthMatcher, type StealthMatcher } from './stealth/match';
 import type { StealthSeatDeps } from './stealth/seat';
 import { dbStealthSwitchStore, StealthSwitch } from './stealth/switch';
@@ -71,6 +78,10 @@ import { dbStealthSwitchStore, StealthSwitch } from './stealth/switch';
  * - "The app is too old" (src/appVersion/gate.ts; rooms spec §16.3) [R46]: OFF unless a minimum app version is
  *   set (the admin site's, in server_settings, or MIN_APP_VERSION_*). One gate for the process: the HTTP guard
  *   asks it about every request that says its version, the admin API sets it, with no restart.
+ * - The public rooms (phase B, stage 20; roomsPermanent/publicSwitch.ts) [R49]: the switch `rooms.public`, OFF
+ *   unless ROOMS_PUBLIC_DEFAULT or the admin site says on. One switch for the process: the rooms, GET /health's
+ *   `features` (the app's four or five tabs) and the admin API. And the server's samples every 5 minutes
+ *   (roomsPermanent/sampler.ts: server_samples, for the admin site's 18.2 rows).
  * - The database (src/db): opened and migrated before the server listens, closed on shutdown. Ranked games
  *   left running by the previous process are ended then (persistence endInterruptedGames: 'serverRestart').
  *
@@ -80,13 +91,15 @@ import { dbStealthSwitchStore, StealthSwitch } from './stealth/switch';
 
 export { DEFAULT_PORT };
 
-export interface HealthReport {
-  ok: true;
-  engine: string;
-  protocol: number;
-}
+export type { HealthReport };
 
-export const health = (): HealthReport => ({ ok: true, engine: ENGINE_VERSION, protocol: PROTOCOL_VERSION });
+/** GET /health (protocol appVersion.ts HealthReport): the versions, and the switches the app must know. */
+export const health = (features: ServerFeatures = NO_SERVER_FEATURES): HealthReport => ({
+  ok: true,
+  engine: ENGINE_VERSION,
+  protocol: PROTOCOL_VERSION,
+  features: { ...features },
+});
 
 /**
  * The WebSocket heartbeat. The server pings every connection each `pingInterval` ms, and cuts one that has
@@ -112,6 +125,8 @@ export interface AppServerOptions {
   now?: () => number;
   /** Passed through to the HTTP routes (tests: small rate limits). */
   telemetryLimits?: HttpDeps['telemetryLimits'];
+  /** The account routes' limits (a local load test registers hundreds of accounts from one address). */
+  accountLimits?: HttpDeps['accountLimits'];
   /**
    * The game room's dependencies (tests: a fixed puzzle, a quiet log, small limits). Default: the accounts'
    * identity verifier (accounts/identity roomIdentityVerifier), the puzzle bank, the system clock and timers.
@@ -141,6 +156,10 @@ export interface AppServerOptions {
     limits?: RoomsLimits;
     /** The per-IP flood limit of the /v1/rooms routes (tests: a large one). */
     floodLimit?: RateLimitRule;
+    /** Phase B: the switch `rooms.public` (tests hold one to turn it); default one on server_settings. */
+    publicSwitch?: RoomsPublicSwitch;
+    /** Phase B: the server's samples (default every 5 minutes; tests: none, 0). */
+    sampleEveryMs?: number;
   };
 }
 
@@ -248,6 +267,7 @@ export function createAppServer({
   db: injected,
   now = Date.now,
   telemetryLimits,
+  accountLimits,
   game,
   tokens = tokenVerifierFor(config, now),
   matchmaking: matchmakingOptions = {},
@@ -293,6 +313,15 @@ export function createAppServer({
   // matchmaking and the admin site. Its games are stored through the ranked games' persistence (unrated,
   // games.mode 'friends', with games.room_id).
   const ranked = gameDeps.ranked;
+  // Phase B: the switch `rooms.public` [R49]: ROOMS_PUBLIC_DEFAULT until an admin turns it (server_settings).
+  const publicSwitch =
+    roomsOptions.publicSwitch ??
+    new RoomsPublicSwitch({
+      defaultOn: config.rooms?.publicDefault ?? false,
+      store: dbRoomsPublicSwitchStore(openDb),
+      now: gameDeps.now,
+      log,
+    });
   const rooms =
     ranked === undefined
       ? undefined
@@ -312,7 +341,27 @@ export function createAppServer({
           gameRules: roomsOptions.gameRules,
           countdownMs: roomsOptions.countdownMs ?? COUNTDOWN_MS,
           gameJoinMs: roomsOptions.gameJoinMs,
+          publicSwitch,
+          publicRules: config.rooms?.publicRules,
+          connections: () => matchMaker.stats.local.ccu,
+          hardLimit: config.rooms?.hardLimit ?? DEFAULT_CONNECTIONS_HARD_LIMIT,
         });
+  // Phase B (18.2): the server's counts every 5 minutes, for the admin site.
+  const sampleEveryMs = roomsOptions.sampleEveryMs ?? (config.nodeEnv === 'test' ? 0 : undefined);
+  const sampler =
+    rooms === undefined || sampleEveryMs === 0
+      ? undefined
+      : new ServerSampler({
+          now: gameDeps.now,
+          scheduler: gameDeps.scheduler,
+          read: () => ({ ...rooms.sample(), queue: matchmaking.searching }),
+          write: (sample) => writeSample(openDb(), sample),
+          log,
+          ...(sampleEveryMs === undefined ? null : { everyMs: sampleEveryMs }),
+        });
+  // The event loop's delay, for /dev/metrics (not in production).
+  const loopDelay = monitorEventLoopDelay({ resolution: 20 });
+  if (config.nodeEnv !== 'production') loopDelay.enable();
   const server = defineServer({
     greet: false,
     gracefullyShutdown,
@@ -353,11 +402,26 @@ export function createAppServer({
       echo: defineRoom(EchoRoom),
     },
     routes: createRouter({
-      health: createEndpoint('/health', { method: 'GET' }, async () => Promise.resolve(health())),
+      health: createEndpoint('/health', { method: 'GET' }, async () =>
+        Promise.resolve(health({ roomsPublic: publicSwitch.isOn() })),
+      ),
       // Cheap numbers for the debug screen and load checks; not in production.
       devMetrics: createEndpoint('/dev/metrics', { method: 'GET' }, async (ctx) => {
         if (config.nodeEnv === 'production') throw ctx.error('NOT_FOUND');
-        return Promise.resolve({ ...gameDeps.metrics.report(), rooms: rooms?.report() ?? null });
+        // The process's memory too (rooms spec 16.7: the load test's lines). An in-process PGlite keeps its whole
+        // database in a WebAssembly memory, an ArrayBuffer: rss − arrayBuffers is the server without it.
+        const { rss, heapUsed, arrayBuffers } = process.memoryUsage();
+        const mb = (bytes: number) => Math.round(bytes / 2 ** 20);
+        // How late the event loop ran since the last read (a stall here delays every room and game).
+        const ms = (ns: number) => Math.round(ns / 1e5) / 10;
+        const loop = { p99Ms: ms(loopDelay.percentile(99)), maxMs: ms(loopDelay.max) };
+        loopDelay.reset();
+        return Promise.resolve({
+          ...gameDeps.metrics.report(),
+          rooms: rooms?.report() ?? null,
+          memory: { rssMb: mb(rss), heapUsedMb: mb(heapUsed), arrayBuffersMb: mb(arrayBuffers) },
+          eventLoop: loop,
+        });
       }),
     }),
     // Colyseus runs these in order inside listen(): beforeListen, then express.
@@ -377,6 +441,9 @@ export function createAppServer({
       // The minimum app version, read once before the first request (it never throws: a failed read is logged,
       // and nobody is refused until one succeeds).
       await appVersionGate.state().catch(() => undefined);
+      // The public rooms' switch too (a failed read keeps ROOMS_PUBLIC_DEFAULT).
+      await publicSwitch.state().catch(() => undefined);
+      sampler?.start();
       if (config.nodeEnv !== 'test') {
         const sizes = await rankedPoolSizes(database.db);
         const empty = Object.entries(sizes).filter(([, n]) => n === 0);
@@ -394,11 +461,13 @@ export function createAppServer({
         db: database.db,
         now,
         telemetryLimits,
+        ...(accountLimits === undefined ? null : { accountLimits }),
         tokens,
         blockWatch,
         rooms,
         ...(roomsOptions.floodLimit === undefined ? null : { roomsFloodLimit: roomsOptions.floodLimit }),
         stealthSwitch: stealth.switch,
+        roomsPublicSwitch: publicSwitch,
         appVersionGate,
         appTooOld: (req) => judgeAppVersion(req, appVersionGate, storeUrls),
       });
@@ -406,9 +475,11 @@ export function createAppServer({
   });
   // An update: every room session is told "roomClosed" (serverRestart) before the rooms go (§15).
   server.onBeforeShutdown(async () => {
+    await sampler?.stop();
     await rooms?.shutdown();
   });
   server.onShutdown(async () => {
+    loopDelay.disable();
     matchmaking.close();
     if (injected === undefined) await database?.close();
   });

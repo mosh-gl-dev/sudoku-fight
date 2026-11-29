@@ -1624,3 +1624,40 @@ select.input {
   max-inline-size: 640px;
   margin-block-start: 12px;
 }
+
+/* The public rooms (stage 20): a sanction's length and reason inside its confirmation dialog. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-block-end: 6px;
+  font-weight: 600;
+}
+
+.choice-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 32px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field textarea {
+  resize: vertical;
+  inline-size: 100%;
+}

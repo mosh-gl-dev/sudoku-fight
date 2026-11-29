@@ -2,21 +2,29 @@ import type {
   AdminCheatFlag,
   AdminRating,
   AdminRoomDetail,
+  AdminSanctions,
   AdminUserDetail,
   AdminUserGame,
 } from '@sudoku-fight/protocol';
-import { useCallback } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 
 import { AvatarImg } from '../components/AvatarImg';
 import { type Column, DataTable } from '../components/DataTable';
 import {
   AccountActions,
+  ActionButton,
   type Moderation,
   ModerationBadges,
   RoomActions,
   StealthBadge,
   useModeration,
 } from '../components/moderation';
+import {
+  PublicBlockDialog,
+  type SanctionAsk,
+  SanctionDialog,
+  SanctionsTable,
+} from '../components/publicRooms';
 import {
   AsyncView,
   DateTime,
@@ -43,7 +51,8 @@ import { installColumns } from './InstallsPage';
  * (spec §3.5) with its actions: reset the name, suspend the account or lift the suspension. A stealth bot's
  * persona (stealth-bot.md §8) says so, and its games against people are its only games; a person's games
  * against the stealth bot carry its tag. And the player's permanent room (rooms spec §16.8, A2), never its code,
- * with "סגור את החדר" and "הפוך לפרטי".
+ * with "סגור את החדר" and "הפוך לפרטי". And the public rooms (stage 20, rooms spec §13.3) [R52]: the player's
+ * public-rooms blocks, automatic or by an admin, with "חסימת חדרים ציבוריים" (how long, and why), "בטל" and "הארך".
  */
 export function UserDetailPage({ id }: { id: string }) {
   const { t } = useI18n();
@@ -318,6 +327,8 @@ function UserBody({
 
       <RoomSection room={room} moderation={moderation} busy={busy} />
 
+      <PublicRoomsSection userId={data.id} name={data.displayName} deleted={data.deletedAt !== null} />
+
       <Section title={t('user.stats')}>
         <dl className="stats stats-compact">
           {stats.map((s) => (
@@ -466,6 +477,89 @@ function RoomSection({
           )
         }
       </AsyncView>
+    </Section>
+  );
+}
+
+/**
+ * "חדרים ציבוריים" (rooms spec §13.3) [R52]: the player's public-rooms blocks, newest first (in force, lifted or
+ * over; the server's automatic ones say so), "חסימת חדרים ציבוריים" when none is in force, and "בטל" / "הארך" on
+ * the one that is. A server without sanctions (404) leaves the section out.
+ */
+function PublicRoomsSection({ userId, name, deleted }: { userId: string; name: string; deleted: boolean }) {
+  const { t } = useI18n();
+  const api = useApi();
+  const load = useCallback(
+    () =>
+      api.userSanctions(userId).catch((error: unknown): AdminSanctions | null => {
+        if (toApiError(error).code === 'notFound') return null;
+        throw error;
+      }),
+    [api, userId],
+  );
+  const result = useAsync(load);
+  const [blocking, setBlocking] = useState(false);
+  const [asking, setAsking] = useState<SanctionAsk | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
+  // Nothing until the server answered: a server without sanctions (404) leaves the section out.
+  if (result.data === null || (result.data === undefined && result.error === undefined)) return null;
+  const done = (outcome: ReactNode) => {
+    setNotice(outcome);
+    setBlocking(false);
+    setAsking(null);
+    result.reload();
+  };
+  return (
+    <Section title={t('user.publicRooms')} hint={t('user.publicRoomsHint')}>
+      {/* Always there (empty without a message), so screen readers hear each new one. */}
+      <div className={notice === null ? 'notice-slot' : 'notice-slot notice'}>
+        <p className="notice-text" role="status">
+          {notice}
+        </p>
+      </div>
+      <AsyncView result={result}>
+        {(data) => {
+          if (data === null) return null;
+          const inForce = data.sanctions.some((s) => s.active && s.kind === 'publicRooms');
+          return (
+            <>
+              {data.sanctions.length === 0 ? (
+                <Empty>{t('user.noSanctions')}</Empty>
+              ) : (
+                <SanctionsTable
+                  caption={t('user.publicRooms')}
+                  rows={data.sanctions}
+                  busy={result.loading}
+                  onAsk={setAsking}
+                />
+              )}
+              {!deleted && !inForce && (
+                <div className="section-actions">
+                  <ActionButton
+                    label={t('action.publicBlock')}
+                    target={name}
+                    danger
+                    disabled={result.loading}
+                    onClick={() => setBlocking(true)}
+                  />
+                </div>
+              )}
+            </>
+          );
+        }}
+      </AsyncView>
+      {blocking && (
+        <PublicBlockDialog
+          userId={userId}
+          name={name}
+          onClose={() => setBlocking(false)}
+          onFailed={result.reload}
+          onDone={done}
+        />
+      )}
+      {asking !== null && (
+        <SanctionDialog ask={asking} onClose={() => setAsking(null)} onFailed={result.reload} onDone={done} />
+      )}
     </Section>
   );
 }

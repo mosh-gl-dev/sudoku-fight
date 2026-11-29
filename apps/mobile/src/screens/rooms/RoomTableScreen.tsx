@@ -41,9 +41,11 @@ import {
   closedDialogOf,
   goldButtonOf,
   headerOf,
+  idleSecondsLeft,
   kickQuestionOf,
   leaveQuestionOf,
   type MemberSeat,
+  ownerNoteOf,
   type PlayerAction,
   plateOf,
   playerSheetOf,
@@ -51,7 +53,7 @@ import {
   rimLitOf,
   seatsOf,
   type TableConnection,
-  titleScaleOf,
+  titleFitOf,
 } from './tableModel';
 
 /** A player the safety rows are about. */
@@ -98,6 +100,18 @@ export interface RoomTableScreenProps {
    * is announced only then (heard later as the table is drawn again).
    */
   focused?: boolean;
+  /** Phase B, the owner of a public room: "עדיין כאן?" waits for an answer (`deadline` in server ms). */
+  idleCheck?: { deadline: number; seq: number } | null;
+  /** "אני כאן". */
+  onStillHere?: () => void;
+  /** Phase B, the owner: a note said once (the room turned private, and why). */
+  ownerNote?: { kind: 'notice' | 'reset'; notice?: string; reset?: string; seq: number } | null;
+  /** The note was said. */
+  onOwnerNoteSeen?: () => void;
+  /** "הפוך לפרטי" on the public notice (DEC-21). */
+  onMakePrivate?: () => void;
+  /** The level "ציבורי" needs (the reset note's "צריך רמה ⁦3⁩"). */
+  publicLevel?: number;
   clock?: Clock;
   testID?: string;
 }
@@ -125,6 +139,12 @@ export function RoomTableScreen({
   backLeaves = false,
   onActivity,
   focused = true,
+  idleCheck = null,
+  onStillHere,
+  ownerNote = null,
+  onOwnerNoteSeen,
+  onMakePrivate,
+  publicLevel,
   clock = systemClock,
   testID = 'room-table',
 }: RoomTableScreenProps) {
@@ -137,8 +157,8 @@ export function RoomTableScreen({
   if (view !== null && view !== lastView) setLastView(view);
   const shown = view ?? (closed ? lastView : null);
 
-  // The count and the running game's clock tick; nothing else does.
-  const ticking = shown?.phase === 'starting' || shown?.phase === 'playing';
+  // The count, the running game's clock and "עדיין כאן?" tick; nothing else does.
+  const ticking = shown?.phase === 'starting' || shown?.phase === 'playing' || idleCheck !== null;
   const phoneNow = useNow(ticking && shown?.game?.startsAt != null ? 100 : 1_000, {
     enabled: ticking,
     clock,
@@ -163,7 +183,31 @@ export function RoomTableScreen({
     if (message) toast(message);
   }, [refused, t, toast]);
 
-  const input = { view: shown, connection: closed ? 'ok' : connection, serverNow, gameFailed: failedShown };
+  // "החדר שלך פתוח לציבור" (DEC-21 [R42]): once per entry of mine into a public room, until closed or
+  // ROOMS_UI.publicNoticeMs; heard as it comes (the bar is a live region).
+  const ownPublic = shown?.isOwner === true && shown.visibility === 'public' ? shown.roomId : null;
+  // The room this screen gave its notice for (one per entry), and whether it is still up.
+  const [noticeFor, setNoticeFor] = useState<string | null>(null);
+  const [noticeOn, setNoticeOn] = useState(false);
+  if (ownPublic !== null && ownPublic !== noticeFor) {
+    setNoticeFor(ownPublic);
+    setNoticeOn(true);
+  }
+  const publicShown = noticeOn && ownPublic !== null;
+  const setPublicShown = setNoticeOn;
+  useEffect(() => {
+    if (!noticeOn) return;
+    const timer = setTimeout(() => setNoticeOn(false), ROOMS_UI.publicNoticeMs);
+    return () => clearTimeout(timer);
+  }, [noticeOn]);
+
+  const input = {
+    view: shown,
+    connection: closed ? 'ok' : connection,
+    serverNow,
+    gameFailed: failedShown,
+    publicNotice: publicShown,
+  };
   const header = headerOf(t, shown);
   const banner = closed ? null : bannerOf(t, input);
   const seats = seatsOf(input);
@@ -288,29 +332,36 @@ export function RoomTableScreen({
           {header.title ? (
             <Text
               accessibilityRole="header"
+              // The name alone still reads as the whole title.
+              accessibilityLabel={header.title}
               style={[styles.title, titleFit.style]}
               numberOfLines={1}
-              // Until both widths are known; then the size is computed (titleScaleOf: Android has no floor).
+              // Until both widths are known; then the size is computed (titleFitOf: Android has no floor).
               adjustsFontSizeToFit={titleFit.style === null}
               minimumFontScale={T.titleMinFontScale}
               ellipsizeMode="middle"
               testID="room-title"
             >
-              {header.title}
+              {titleFit.form === 'name' && header.name ? header.name : header.title}
             </Text>
           ) : null}
           {header.title ? (
-            // The title at full size, unseen and never read out: the width its size is taken from.
+            // The title and the name alone at full size, unseen and never read out: the widths the fit is taken from.
             <View
               style={styles.titleMeasure}
               pointerEvents="none"
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              {/* One line by its room alone (MEASURE_WIDTH): no numberOfLines, so nothing cuts it. */}
+              {/* One line each by its room alone (MEASURE_WIDTH): no numberOfLines, so nothing cuts them. */}
               <Text style={styles.title} onLayout={titleFit.onTitle} testID="room-title-measure">
                 {header.title}
               </Text>
+              {header.name ? (
+                <Text style={styles.title} onLayout={titleFit.onName} testID="room-title-name-measure">
+                  {header.name}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           {header.subtitle ? (
@@ -357,7 +408,15 @@ export function RoomTableScreen({
       >
         <View style={styles.signRow}>
           {banner ? (
-            <RoomBanner banner={banner} reduce={reduce} />
+            <RoomBanner
+              banner={banner}
+              reduce={reduce}
+              onAction={() => {
+                setPublicShown(false);
+                onMakePrivate?.();
+              }}
+              onClose={() => setPublicShown(false)}
+            />
           ) : plate ? (
             <RoomPlate
               plate={plate}
@@ -460,6 +519,33 @@ export function RoomTableScreen({
           testID="room-leave-question"
         />
       ) : null}
+      {shown?.isOwner && idleCheck ? (
+        <ConfirmModal
+          visible={!closed && !faded}
+          placement="center"
+          icon="history"
+          title={t('table.idle.title')}
+          body={t('table.idle.body', { count: idleSecondsLeft(idleCheck.deadline, serverNow) })}
+          confirmLabel={t('table.idle.here')}
+          notice
+          onConfirm={() => onStillHere?.()}
+          onCancel={() => onStillHere?.()}
+          testID="room-idle-check"
+        />
+      ) : null}
+      {ownerNote && !closed ? (
+        <ConfirmModal
+          visible
+          placement="center"
+          icon="lock"
+          notice
+          {...ownerNoteOf(t, { ...ownerNote, level: publicLevel })}
+          confirmLabel={t('table.reset.ok')}
+          onConfirm={() => onOwnerNoteSeen?.()}
+          onCancel={() => onOwnerNoteSeen?.()}
+          testID={`room-owner-note-${ownerNote.kind}`}
+        />
+      ) : null}
       {closedDialog ? (
         <ConfirmModal
           visible={answered !== closed?.seq}
@@ -487,25 +573,29 @@ const MEASURE_WIDTH = 4000;
 const OFFSCREEN = 10000;
 
 /**
- * The header's title, shrunk to fit down to its floor (titleScaleOf), then cut in the middle: its box's width and
- * the title's own width at full size, as laid out. Null style until both are known (the first frame).
+ * The header's title (titleFitOf): the whole title shrunk to fit down to its floor; past that the owner's name
+ * alone, shrunk the same way, and only then cut in the middle. Its box's width and the widths of the title and of
+ * the name at full size, as laid out. Null style until the box and the title are known (the first frame).
  */
 function useTitleFit() {
   const [box, setBox] = useState(0);
   const [title, setTitle] = useState(0);
-  const scale = titleScaleOf({ box, title }, T.titleMinFontScale);
+  const [name, setName] = useState(0);
+  const fit = titleFitOf({ box, full: title, name }, T.titleMinFontScale);
   const full = styles.title;
   const style: TextStyle | null =
     box > 0 && title > 0
       ? {
-          fontSize: (full.fontSize ?? 0) * scale,
-          ...(full.lineHeight !== undefined && { lineHeight: full.lineHeight * scale }),
+          fontSize: (full.fontSize ?? 0) * fit.scale,
+          ...(full.lineHeight !== undefined && { lineHeight: full.lineHeight * fit.scale }),
         }
       : null;
   return {
     style,
+    form: fit.form,
     onBox: (e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.width),
     onTitle: (e: LayoutChangeEvent) => setTitle(e.nativeEvent.layout.width),
+    onName: (e: LayoutChangeEvent) => setName(e.nativeEvent.layout.width),
   };
 }
 
@@ -518,7 +608,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     gap: space[2],
   },
-  // Shrunk first, then cut in the middle, so the owner's name stays (T10: "Комната игрока …אחוו").
+  // Shrunk first, then the name alone, then cut in the middle, so the owner's name stays (T10, titleFitOf).
   titles: { flex: 1, minWidth: 0, alignItems: 'center' },
   title: { ...text('sheetTitle'), color: color.text },
   titleMeasure: {

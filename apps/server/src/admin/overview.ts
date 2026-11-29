@@ -26,7 +26,17 @@ const RANKED_GAME = sql`mode = 'ranked'`;
 const SEEN_AT = sql`least(t_client, t_server)`;
 const IN_WINDOW = sql`t_server >= (select start from bounds) and ${SEEN_AT} >= (select start from bounds)`;
 
-export async function getOverview(db: Db, window: StatsWindow): Promise<AdminOverview> {
+/** The rooms now, for the overview (phase B): the service's counts and the switch. */
+export interface OverviewRooms {
+  counts: () => { open: number; publicOpen?: number; members: number };
+  publicOn: () => boolean;
+}
+
+export async function getOverview(
+  db: Db,
+  window: StatsWindow,
+  rooms?: OverviewRooms,
+): Promise<AdminOverview> {
   const { tz, now } = window;
   const perDay = async (source: SQL): Promise<AdminDayCount[]> =>
     queryRows<{ day: string; count: number }>(db, perDaySql(window, source));
@@ -73,5 +83,14 @@ export async function getOverview(db: Db, window: StatsWindow): Promise<AdminOve
     gamesPerDay,
     practicePerDay,
     stealth,
+    rooms: roomsNow(rooms),
   };
+}
+
+/** Phase B (rooms spec 16.8): the open sessions private and public, the people in rooms, and the switch. */
+function roomsNow(rooms: OverviewRooms | undefined): NonNullable<AdminOverview['rooms']> {
+  if (rooms === undefined) return { privateOpen: 0, publicOpen: 0, members: 0, publicSwitch: false };
+  const c = rooms.counts();
+  const publicOpen = c.publicOpen ?? 0;
+  return { privateOpen: c.open - publicOpen, publicOpen, members: c.members, publicSwitch: rooms.publicOn() };
 }

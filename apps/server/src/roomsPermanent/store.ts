@@ -19,6 +19,7 @@ import { type RoomRow, roomBans, roomCodesRetired, rooms, roomVisits, users } fr
 import { bansView, isBanActive, nextBan } from './bans';
 import { type CodeRotationRules, codeRotationsOf, retryAfterMsOf } from './codeRotation';
 import { drawFreeRoomCode } from './codeStore';
+import { forgetPublicRows } from './publicStore';
 import type { RandomInt } from './codes';
 import { recordVisit, type VisitRow } from './visits';
 
@@ -227,8 +228,8 @@ export async function setRoomTagline(
 }
 
 /**
- * A room's visibility (the admin's "הפוך לפרטי", A2; phase B's settings), in the caller's transaction when it
- * gives one: `from`, what it was, or null when there is no such room. The same value again writes nothing
+ * A room's visibility (the admin's "הפוך לפרטי", A2; phase B: a block, the idle question), in the caller's
+ * transaction when it gives one: `from`, what it was, or null when there is no such room. The same value again writes nothing
  * (`changed` false).
  */
 export async function setRoomVisibility(
@@ -464,4 +465,6 @@ export async function forgetRooms(db: Db, userId: PlayerId, now: number): Promis
   }
   await db.delete(roomBans).where(eq(roomBans.userId, userId));
   await db.delete(roomVisits).where(eq(roomVisits.userId, userId));
+  // Phase B: the account's public-rooms blocks, and the strikes of [R52] either way.
+  await forgetPublicRows(db, userId);
 }

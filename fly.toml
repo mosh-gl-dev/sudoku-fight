@@ -42,6 +42,15 @@ kill_timeout = "30s"
   # (Moshe, 2026-10-24: staging keeps no money or private data).
   QA_ENABLED = "true"
   QA_OPEN = "true"
+  # Public rooms (stage 20; docs/05-ROOMS-SPEC.md 10.6, R49): on by default on every server since D201 (Moshe,
+  # 29.11.2026: "הכל דלוק"); written here only to make it explicit. The admin site's switch ("חדרים ציבוריים: המתג",
+  # server_settings) overrides this default at once.
+  ROOMS_PUBLIC_DEFAULT = "on"
+  # The rooms' connection budget (16.7): 800 here after the local load test of 29.11.2026 passed (100 public rooms,
+  # 60 ranked, 100 list readers; rooms spec §32). Production keeps the default 400 (ROOM_RULES).
+  ROOMS_MAX_CONNECTIONS = "800"
+  # Equal to [http_service.concurrency] hard_limit below: the admin site's "all connections vs hard_limit".
+  CONNECTIONS_HARD_LIMIT = "2000"
 
 [http_service]
   internal_port = 2567
@@ -52,11 +61,12 @@ kill_timeout = "30s"
   min_machines_running = 1
   processes = ["app"]
 
-  # Each WebSocket is one connection for as long as its game lasts (Fly's default hard limit is 25).
+  # Each WebSocket is one connection for as long as its game lasts (Fly's default hard limit is 25). Staging: 1600 /
+  # 2000 since stage 20 (public rooms, 16.7: memory and hard_limit go up together); production stays 800 / 1000.
   [http_service.concurrency]
     type = "connections"
-    soft_limit = 800
-    hard_limit = 1000
+    soft_limit = 1600
+    hard_limit = 2000
 
   # The server answers only once the database is open and migrated.
   [[http_service.checks]]
@@ -66,6 +76,8 @@ kill_timeout = "30s"
     timeout = "5s"
     grace_period = "30s"
 
+# 1 GB since stage 20 (rooms spec 16.7: the room budget of 800 and hard_limit 2000). Production stays 512 MB until
+# Moshe turns the public rooms on there.
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "1gb"

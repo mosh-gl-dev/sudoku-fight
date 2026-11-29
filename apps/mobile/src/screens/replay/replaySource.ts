@@ -23,6 +23,8 @@ export interface ReplayMeta {
    * this, as the history card does. Absent: not one.
    */
   friends?: true;
+  /** A public room's game (rooms spec 9.4): "בחדר". */
+  publicRoom?: true;
 }
 
 export type ReplayLoad =
@@ -78,7 +80,12 @@ async function fromServer(id: string, api: HistoryApi | null): Promise<ReplayLoa
     return {
       kind: 'found',
       replay: buildReplay(events, { me, avatars, names }),
-      meta: { source: 'ranked', countries, ...(game.friends === true && { friends: true as const }) },
+      meta: {
+        source: 'ranked',
+        countries,
+        ...(game.friends === true && { friends: true as const }),
+        ...(game.friends === true && game.publicRoom === true && { publicRoom: true as const }),
+      },
     };
   } catch (error) {
     if (!isHistoryApiError(error)) return { kind: 'unavailable' };

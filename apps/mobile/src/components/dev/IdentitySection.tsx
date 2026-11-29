@@ -28,7 +28,7 @@ const SIZES = Object.keys(AVATAR_SIZES) as AvatarSize[];
 const SEATS = tokens.color.players.map((_, i) => i);
 const FLAG_SIZES: readonly FlagSize[] = ['home', 'game', 'compact', 'sheet'];
 const COUNTRIES = ['IL', 'DE', 'JP', 'BR', 'US'] as const;
-const RATING_SIZES: readonly RatingSize[] = ['home', 'list', 'card', 'compact'];
+const RATING_SIZES: readonly RatingSize[] = ['home', 'homeRow', 'list', 'card', 'compact'];
 const RESULTS: readonly GameResultKind[] = ['win', 'loss', 'draw'];
 
 /** A rating inside each league (§5.2): the lower edge of the tier plus a little. */

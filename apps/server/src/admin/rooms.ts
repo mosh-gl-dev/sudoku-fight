@@ -20,7 +20,8 @@ import { type Db, queryRows } from '../db';
 import { roomBans, rooms, roomSessions, roomVisits, users } from '../db/schema';
 import { sendError } from '../http/errors';
 import { adminName, recordRoomAction } from '../moderation/admin';
-import type { RoomsService } from '../roomsPermanent/service';
+import { DEFAULT_CONNECTIONS_HARD_LIMIT, type RoomsService } from '../roomsPermanent/service';
+import { getPublicSwitch, type RoomsPublicSwitchControl } from './publicRooms';
 import { rotationTimesOf, setRoomVisibility } from '../roomsPermanent/store';
 import type { AdminIdentity } from './session';
 import { localDay, perDaySql, type StatsWindow } from './sql';
@@ -34,6 +35,8 @@ import { localDay, perDaySql, type StatsWindow } from './sql';
  *                                            30 days, and latest sessions
  *   POST /admin/api/rooms/:roomId/close  {} → AdminRoomActionResult: "סגור את החדר" (A2, D163)
  *   POST /admin/api/rooms/:roomId/private {} → AdminRoomActionResult: "הפוך לפרטי" (A2, D164)
+ * Phase B (stage 20): each live session's gate and language, the public ones counted, and the switch `rooms.public`
+ * (./publicRooms.ts has its routes, the 18.2 metrics and the public-rooms blocks).
  *
  * - Never a code: an admin sees a room (its id, owner, state, seats), not the key into it. Each row is copied field
  *   by field, so nothing else the service holds rides along. The audit rows carry no code and no names.
@@ -57,6 +60,8 @@ function rowOf(r: AdminRoomSessionRow): AdminRoomSessionRow {
     ownerId: r.ownerId,
     ownerName: r.ownerName,
     visibility: r.visibility,
+    gate: (r.gate ?? []).map((g) => ({ gameType: g.gameType, min: g.min, max: g.max })),
+    language: r.language ?? null,
     phase: r.phase,
     locked: r.locked,
     closing: r.closing,
@@ -74,6 +79,7 @@ export async function getRooms(
   db: Db,
   view: RoomsView | undefined,
   window: StatsWindow,
+  publicSwitch?: RoomsPublicSwitchControl,
 ): Promise<AdminRooms> {
   const [gamesPerDay, sessionsPerDay, [made]] = await Promise.all([
     queryRows<{ day: string; count: number }>(
@@ -94,10 +100,16 @@ export async function getRooms(
     ) as Promise<AdminDayCount[]>,
     db.select({ n: count() }).from(rooms),
   ]);
-  const live = view?.adminCounts() ?? { open: 0, waiting: 0, playing: 0, members: 0 };
+  const live = view?.adminCounts() ?? { open: 0, publicOpen: 0, waiting: 0, playing: 0, members: 0 };
   return {
     counts: { ...live, rooms: made?.n ?? 0 },
-    connections: view?.connections() ?? { used: 0, budget: ROOM_RULES.maxRoomConnections },
+    connections: view?.connections() ?? {
+      used: 0,
+      budget: ROOM_RULES.maxRoomConnections,
+      total: 0,
+      hardLimit: DEFAULT_CONNECTIONS_HARD_LIMIT,
+    },
+    publicSwitch: await getPublicSwitch(publicSwitch),
     sessions: (view?.adminSessions() ?? []).map(rowOf),
     days: window.days,
     gamesPerDay,

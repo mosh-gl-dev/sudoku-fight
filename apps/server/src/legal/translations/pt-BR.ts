@@ -127,8 +127,23 @@ export const EVENT_DETAILS_PT_BR: Record<TelemetryEventName, [string, string]> =
     'Quantas salas há nela e em quantas você pode entrar agora',
   ],
   rooms_visited_remove: ['Uma sala é removida de “Salas em que estive”', '—'],
-  room_settings: ['O dono muda as configurações da sala', 'O estilo de sala escolhido (ou nenhum)'],
+  room_settings: [
+    'O dono muda as configurações da sala',
+    'O estilo de sala escolhido (ou nenhum), se a sala é privada ou pública e em quantos tipos de partida há um limite de rating (não os números)',
+  ],
   room_code_rotate: ['O dono troca o código da sala', 'Quantas trocas restam nos 30 dias (não o código)'],
+  rooms_list: [
+    'A lista de salas públicas é exibida',
+    'Quantas salas são exibidas e em quantas delas você pode entrar',
+  ],
+  rooms_search: [
+    'A lista de salas é pesquisada pelo nome do dono',
+    'Quantas salas foram encontradas (não o que você pesquisou)',
+  ],
+  rooms_join_refused: [
+    'Entrar em uma sala pela lista foi recusado',
+    'O motivo (por exemplo, o limite de rating ou um nível baixo demais)',
+  ],
 };
 
 const eventRows = () =>
@@ -187,7 +202,7 @@ export const PRIVACY_PT_BR: LegalDoc = {
         {
           list: [
             '**Partidas ranqueadas** (guardadas no servidor): o tabuleiro, cada jogada com o seu tempo, as interferências e as reações que você enviou, sua pontuação, seus erros, sua colocação, seu rating antes e depois, e como a partida terminou. Com elas se formam o seu histórico, os seus replays e as suas estatísticas.',
-            '**Partidas com amigos** (em uma sala com código; guardadas no servidor como uma partida ranqueada, mas sem rating): os mesmos dados, exceto o rating. Elas aparecem no seu histórico e nos seus replays, e os jogadores com quem você jogou aparecem em “adversários recentes”. O código e as configurações da sua sala, os jogadores que você tirou da sua sala ou bloqueou nela (até você desfazer isso) e a sua lista “Salas em que estive” (até 20 salas, cada uma com quando e como você entrou nela pela última vez; você pode remover uma sala dela) ficam guardados no servidor até você excluir sua conta, e quem está em uma sala neste momento fica guardado apenas na memória do servidor.',
+            '**Partidas com amigos** (em uma sala com código; guardadas no servidor como uma partida ranqueada, mas sem rating): os mesmos dados, exceto o rating. Elas aparecem no seu histórico e nos seus replays, e os jogadores com quem você jogou aparecem em “adversários recentes”. O código e as configurações da sua sala, os jogadores que você tirou da sua sala ou bloqueou nela (até você desfazer isso) e a sua lista “Salas em que estive” (até 20 salas, cada uma com quando e como você entrou nela pela última vez; você pode remover uma sala dela) ficam guardados no servidor até você excluir sua conta, e quem está em uma sala neste momento fica guardado apenas na memória do servidor. Se você abrir sua sala ao público, seu nome, avatar, país, liga e rating, e quantos jogadores estão na sala, aparecem na lista de salas públicas enquanto você estiver nela. Um bloqueio de salas públicas (da equipe, ou automático após remoções repetidas) fica guardado no servidor até terminar ou até você excluir sua conta.',
             '**Ratings, XP, nível e conquistas.**',
             '**Quais tabuleiros você jogou, e contra quem:** para que você não receba o mesmo tabuleiro ou o mesmo adversário repetidas vezes.',
             '**Seu ritmo:** ao final de cada partida ranqueada, calculamos, a partir das suas jogadas, o seu tempo médio por jogada (levando em conta a dificuldade de cada célula) e o guardamos com a partida, junto com o número de jogadas em que ele foi medido. A partir dele, da sua taxa de erros e dos seus resultados contra adversários controlados por computador, definimos o ritmo de um adversário controlado por computador quando não há jogadores disponíveis (veja os [Termos de uso](terms)). Seu ritmo não é mostrado a outros jogadores.',

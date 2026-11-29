@@ -26,6 +26,7 @@ import {
   seatsOf,
   seatStatusOf,
   type TableInput,
+  titleFitOf,
   titleScaleOf,
 } from '../tableModel';
 
@@ -180,6 +181,7 @@ describe('M3 the states of 17.5', () => {
     expect(centerOf(input(null))).toEqual({ kind: 'entering' });
     expect(headerOf(t, null)).toEqual({
       title: null,
+      name: null,
       subtitle: null,
       tagline: null,
       subtitleLabel: null,
@@ -482,12 +484,33 @@ describe('M4 the code on the sign; M13 left to right in Hebrew', () => {
     expect(titleScaleOf({ box: 150, title: 400 }, 0.65)).toBe(0.65);
   });
 
+  it('29.11.2026: past its floor the title gives way to the owner’s name alone, never "Комнат…а Dana"', () => {
+    const fit = (box: number, full: number, name: number) => titleFitOf({ box, full, name }, 0.65);
+    // Unknown widths (the first frame): the whole title at full size, as before.
+    expect(fit(0, 400, 60)).toEqual({ form: 'full', scale: 1 });
+    expect(fit(150, 0, 60)).toEqual({ form: 'full', scale: 1 });
+    // Fits, or fits shrunk no further than its floor: the whole title.
+    expect(fit(420, 400, 60)).toEqual({ form: 'full', scale: 1 });
+    expect(fit(300, 400, 60)).toEqual({ form: 'full', scale: 0.75 });
+    expect(fit(260, 400, 60)).toEqual({ form: 'full', scale: 0.65 });
+    // Past the floor (Russian at display size 600: 400 × 0.65 = 260 > 150): the name alone, at full size.
+    expect(fit(150, 400, 60)).toEqual({ form: 'name', scale: 1 });
+    // A long name shrinks the same way, and only past the floor is it cut (in the middle, by the screen).
+    expect(fit(150, 400, 180)).toEqual({ form: 'name', scale: 0.83 });
+    expect(fit(100, 400, 180)).toEqual({ form: 'name', scale: 0.65 });
+    // The name's width not known yet: the whole title at its floor, as before.
+    expect(fit(150, 400, 0)).toEqual({ form: 'full', scale: 0.65 });
+    // The same widths give the same answer (both widths are of unseen copies: no back and forth).
+    expect(fit(150, 400, 60)).toEqual(fit(150, 400, 60));
+  });
+
   it('"⁦3⁩ מתוך ⁦4⁩ בחדר" in the header, each number isolated; "החדר של Dana"', () => {
     const v = guest({
       members: [memberOf(DANA_ID, { role: 'owner', ready: true }), memberOf(ME_ID), memberOf(AVI_ID)],
     });
     expect(headerOf(t, v)).toEqual({
       title: 'החדר של ⁨Dana⁩',
+      name: '⁨Dana⁩',
       subtitle: `${iso('3')} מתוך ${iso('4')} בחדר`,
       tagline: null,
       subtitleLabel: `${iso('3')} מתוך ${iso('4')} בחדר`,

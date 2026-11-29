@@ -45,7 +45,7 @@ describe('the rooms service logs a failed query without its values', () => {
       countdownMs: 0,
     });
     const r = await service.enter(
-      { userId: 'u1', name: 'Una', suspended: false },
+      { userId: 'u1', name: 'Una', suspended: false, emailVerified: false },
       { route: 'code', code: CODE, leaveRoom: false },
     );
     expect(r).toMatchObject({ ok: false, error: 'unavailable' });

@@ -151,6 +151,8 @@ describe('the app reports, the admin reads', () => {
       practicePerDay: onlyToday,
       // The stealth bot (stealth-bot.md §8): nothing yet.
       stealth: expect.objectContaining({ personas: 0, rankedGames: 0, stealthGames: 0, winRate: null }),
+      // Phase B (stage 20): the rooms now, and the switch (off by default).
+      rooms: { privateOpen: 0, publicOpen: 0, members: 0, publicSwitch: false },
     });
   });
 

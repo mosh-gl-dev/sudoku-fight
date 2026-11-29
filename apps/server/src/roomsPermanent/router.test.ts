@@ -10,7 +10,8 @@ import { createTestDb, type TestDb } from '../testing/db';
 import { addAccounts } from '../testing/ranked';
 import { testTokens, type TestTokens } from '../testing/tokens';
 import { createRoomsLimiters } from './limits';
-import { createRoomsRouter } from './router';
+import { encodeCursor } from './publicList';
+import { createRoomsRouter, parsePatchMine, parsePublicQuery } from './router';
 import { DEFAULT_ROOMS_LIMITS, type RoomsLimits } from './rules';
 import type { EntryRequest, RoomsCaller, RoomsRefusal, RoomsService } from './service';
 
@@ -45,6 +46,8 @@ afterAll(async () => {
 
 /** What PATCH /v1/rooms/mine passed to the service. */
 const patched: [string, unknown][] = [];
+/** What GET /v1/rooms/public passed to the service (phase B). */
+const listed: unknown[] = [];
 
 const refusal = (error: RoomsRefusal['error'], countsAsMiss: boolean): RoomsRefusal => ({
   ok: false,
@@ -73,10 +76,15 @@ async function serve(limits: RoomsLimits): Promise<Served> {
     liveRoomIdOfCode: () => null,
     playsInGame: () => false,
     myRoom: () => Promise.resolve({ room: null }),
-    // A2: the settings. "החלף קוד" answers the cap for 'cy', a 404 for 'dan' (no room).
-    patchMine: (userId: string, patch: unknown) => {
-      patched.push([userId, patch]);
+    // A2, B: the settings (updateMine, stage 20). "החלף קוד" answers the cap for 'cy', a 404 for 'dan' (no room).
+    updateMine: (caller: RoomsCaller, patch: unknown) => {
+      patched.push([caller.userId, patch]);
       return Promise.resolve({ ok: true, room: { room: null } });
+    },
+    // B: the list answers what it was asked, so the test reads the parsed query.
+    publicList: (_caller: RoomsCaller, query: unknown) => {
+      listed.push(query);
+      return Promise.resolve({ ok: true, list: { rooms: [], nextCursor: null, total: 0 } });
     },
     rotateCode: (userId: string) =>
       Promise.resolve(
@@ -222,6 +230,17 @@ describe('S15 the buckets of §8.7 on every route (429 with Retry-After)', () =>
     expect((await ask(s, 'ana', 'GET', ROOMS_PATHS.visited)).status).toBe(200);
   });
 
+  it('[S53] the public list shares that bucket: 30 a minute per account with "חדרים שהייתי בהם"', async () => {
+    for (let i = 0; i < 20; i++)
+      expect((await ask(s, 'ana', 'GET', ROOMS_PATHS.publicList)).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await ask(s, 'ana', 'GET', ROOMS_PATHS.visited)).status).toBe(200);
+    tooMany(await ask(s, 'ana', 'GET', ROOMS_PATHS.publicList));
+    tooMany(await ask(s, 'ana', 'GET', ROOMS_PATHS.visited));
+    expect((await ask(s, 'ben', 'GET', ROOMS_PATHS.publicList)).status).toBe(200);
+    clock.advance(60_000);
+    expect((await ask(s, 'ana', 'GET', ROOMS_PATHS.publicList)).status).toBe(200);
+  });
+
   it('"חסומים": 20 in 10 minutes per account, read and lift together', async () => {
     for (let i = 0; i < 10; i++) {
       expect((await ask(s, 'ana', 'GET', ROOMS_PATHS.mineBans)).status).toBe(200);
@@ -275,7 +294,6 @@ describe('[S38] the settings routes (A2): bodies, the cap, no room', () => {
   });
 
   it.each([
-    ['no tagline', {}],
     ['a tagline that is none', { tagline: 'party' }],
     ['a tagline in another case', { tagline: 'ForFun' }],
     ['a number', { tagline: 3 }],
@@ -307,5 +325,132 @@ describe('[S38] the settings routes (A2): bodies, the cap, no room', () => {
     // No room yet: 404 notOpen.
     const none = await ask(s, 'dan', 'POST', ROOMS_PATHS.mineCode);
     expect([none.status, none.body.error, none.body.rooms]).toEqual([404, 'notOpen', true]);
+  });
+});
+
+describe('[S53][S55] phase B (stage 20): the query of the list, the body of the settings and of public/join', () => {
+  let s: Served;
+  beforeAll(async () => {
+    s = await serve(only({}));
+  });
+  afterAll(() => s.close());
+  beforeEach(() => {
+    patched.splice(0);
+    listed.splice(0);
+  });
+
+  it('PATCH mine: any of tagline, visibility, gate (canonical), settledOnly, language; none of them is 400 body', () => {
+    expect(
+      parsePatchMine({ visibility: 'public', gate: { hard: { max: 1400 }, fast: { min: 1100 } } }),
+    ).toEqual({
+      ok: true,
+      value: { visibility: 'public', gate: { fast: { min: 1100 }, hard: { max: 1400 } } },
+    });
+    expect(parsePatchMine({ settledOnly: true, language: null, tagline: null })).toEqual({
+      ok: true,
+      value: { settledOnly: true, language: null, tagline: null },
+    });
+    expect(parsePatchMine({ language: 'pt-BR' })).toEqual({ ok: true, value: { language: 'pt-BR' } });
+    for (const [body, field] of [
+      [{}, 'body'],
+      [{ extra: 1 }, 'body'],
+      [{ visibility: 'friends' }, 'visibility'],
+      [{ gate: { fast: { min: 1400, max: 1100 } } }, 'gate'],
+      [{ gate: { fast: { min: 1260 } } }, 'gate'],
+      [{ gate: { insane: { min: 1100 } } }, 'gate'],
+      [{ settledOnly: 'yes' }, 'settledOnly'],
+      [{ language: 'xx' }, 'language'],
+      [{ language: 'pt' }, 'language'],
+    ] as const)
+      expect([body, parsePatchMine(body)]).toEqual([body, expect.objectContaining({ ok: false, field })]);
+  });
+
+  it('PATCH mine over HTTP: the parsed patch reaches the service; a bad gate is 400 field gate, nothing asked', async () => {
+    const ok = await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, { visibility: 'public', gate: {} });
+    expect(ok.status).toBe(200);
+    expect(patched).toEqual([['ana', { visibility: 'public', gate: {} }]]);
+    const bad = await ask(s, 'ana', 'PATCH', ROOMS_PATHS.mine, { gate: { normal: { max: 750 } } });
+    expect([bad.status, bad.body.error, bad.body.field, bad.body.rooms]).toEqual([
+      400,
+      'badRequest',
+      'gate',
+      true,
+    ]);
+    expect(patched).toHaveLength(1);
+  });
+
+  it('the query of the list: each parameter once and well formed; a short search searches nothing', () => {
+    const key = [2, 30, '00000000-0000-4000-8000-000000000009'] as const;
+    expect(parsePublicQuery({})).toEqual({ ok: true, value: { after: null, limit: 20 } });
+    expect(
+      parsePublicQuery({
+        type: 'fast',
+        q: '  Da ',
+        lang: 'zh-Hant',
+        joinable: '1',
+        together: 'true',
+        cursor: encodeCursor(key),
+        limit: '60',
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        type: 'fast',
+        q: 'Da',
+        lang: 'zh-Hant',
+        joinable: true,
+        together: true,
+        after: key,
+        limit: 60,
+      },
+    });
+    expect(parsePublicQuery({ q: ' d ' })).toEqual({ ok: true, value: { after: null, limit: 20 } });
+    expect(parsePublicQuery({ joinable: '0' })).toEqual({ ok: true, value: { after: null, limit: 20 } });
+    for (const bad of [
+      { type: 'insane' },
+      { lang: 'pt' },
+      { joinable: 'yes' },
+      { cursor: 'not-a-cursor' },
+      { cursor: Buffer.from('[1,2]').toString('base64url') },
+      { limit: '0' },
+      { limit: '61' },
+      { limit: '1e1' },
+      { q: 'x'.repeat(65) },
+      { type: ['fast', 'hard'] },
+    ])
+      expect([bad, parsePublicQuery(bad)]).toEqual([
+        bad,
+        expect.objectContaining({ ok: false, field: 'query' }),
+      ]);
+  });
+
+  it('GET public over HTTP: no-store, the query parsed, a bad one 400 field query', async () => {
+    const r = await ask(s, 'ana', 'GET', `${ROOMS_PATHS.publicList}?type=hard&limit=5`);
+    expect([r.status, r.headers.get('cache-control'), r.body]).toEqual([
+      200,
+      'no-store',
+      { rooms: [], nextCursor: null, total: 0 },
+    ]);
+    expect(listed).toEqual([{ type: 'hard', after: null, limit: 5 }]);
+    const bad = await ask(s, 'ana', 'GET', `${ROOMS_PATHS.publicList}?lang=klingon`);
+    expect([bad.status, bad.body.field, bad.body.rooms]).toEqual([400, 'query', true]);
+    // No token: 401, as every room route.
+    const anon = await fetch(`${s.url}${ROOMS_PATHS.publicList}`, { headers: { connection: 'close' } });
+    expect(anon.status).toBe(401);
+  });
+
+  it('POST public/join: a room id and the common fields of an entry; it reaches the service as the route `list`', async () => {
+    const r = await ask(s, 'ana', 'POST', ROOMS_PATHS.publicJoin, { roomId: ROOM_ID, leaveRoom: true });
+    expect([r.status, r.body.error]).toEqual([404, 'notOpen']);
+    expect(s.entered.at(-1)).toEqual({ route: 'list', roomId: ROOM_ID, leaveRoom: true });
+    const bad = await ask(s, 'ana', 'POST', ROOMS_PATHS.publicJoin, { roomId: 'K7M4QX' });
+    expect([bad.status, bad.body.field]).toEqual([400, 'roomId']);
+  });
+
+  it('mine/enter takes the language of the app (one of the 19); another is 400 field appLanguage', async () => {
+    await ask(s, 'ana', 'POST', ROOMS_PATHS.mineEnter, { appLanguage: 'he' });
+    expect(s.entered.at(-1)).toEqual({ route: 'mine', leaveRoom: false, appLanguage: 'he' });
+    const bad = await ask(s, 'ana', 'POST', ROOMS_PATHS.mineEnter, { appLanguage: 'klingon' });
+    expect([bad.status, bad.body.field]).toEqual([400, 'appLanguage']);
   });
 });

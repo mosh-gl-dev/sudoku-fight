@@ -87,12 +87,24 @@ describe('a guest by code or by a visited row', () => {
     expect(decideEntry(facts({ session: session({ phase: 'playing' }) }))).toEqual(enters('new', 'code'));
   });
 
-  it('a `list` row: only while the room is public with its owner in it (never in A1)', () => {
+  it("a `list` row: only while the room is public with its owner in it (phase B: the list's checks, entryList.test.ts)", () => {
     expect(decideEntry(facts({ route: 'visited', visit: 'list' }))).toEqual(notOpen(false));
     const pub = session({ visibility: 'public' });
-    expect(decideEntry(facts({ route: 'visited', visit: 'list', session: pub }))).toEqual(
-      enters('new', 'list'),
-    );
+    // The list's facts (the switch on, an account that may join, the gate passed): it enters as `list`.
+    const list = {
+      publicBlocked: false,
+      ownerPublicBlocked: false,
+      emailVerified: true,
+      level: 2,
+      accountAgeMs: 86_400_000,
+      gate: { ok: true as const },
+      listJoinAllowed: true,
+    };
+    expect(
+      decideEntry(facts({ route: 'visited', visit: 'list', session: pub, publicOn: true, list })),
+    ).toEqual(enters('new', 'list'));
+    // Without them (the switch off): the row is closed.
+    expect(decideEntry(facts({ route: 'visited', visit: 'list', session: pub }))).toEqual(notOpen(false));
     expect(
       decideEntry(
         facts({

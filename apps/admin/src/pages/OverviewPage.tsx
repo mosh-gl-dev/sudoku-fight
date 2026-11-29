@@ -25,7 +25,9 @@ import { roomCounts } from './RoomsPage';
  * And the stealth bot (stealth-bot.md §8), once it has personas or games: the share of ranked games against
  * it, the players' win rate against it (target 45%–55%), the search time, reports and blocks of personas,
  * who played again soon after, against the bot and against people, and the close calls (two people who each
- * got the bot within a minute, §3.5). Users are people only.
+ * got the bot within a minute, §3.5). Users are people only. The public rooms (stage 20, rooms spec §16.8): how
+ * many open rooms are public and how many private, the players in rooms, and whether the `rooms.public` switch is
+ * on (from the overview itself).
  */
 export function OverviewPage({ days }: { days: number }) {
   const { t } = useI18n();
@@ -96,6 +98,21 @@ function OverviewBody({ data, rooms }: { data: AdminOverview; rooms: AdminRooms 
               </dt>
               <dd className="stat-value">{open.total}</dd>
               <dd className="stat-hint">{open.hint}</dd>
+            </div>
+          )}
+          {data.rooms && (
+            <div className="stat card">
+              <dt>
+                <a href={routeHref({ name: 'rooms' })}>{t('overview.publicRooms')}</a>
+              </dt>
+              <dd className="stat-value">{formatNumber(lang, data.rooms.publicOpen)}</dd>
+              <dd className="stat-hint">
+                {t('overview.publicRoomsHint', {
+                  switch: t(data.rooms.publicSwitch ? 'roomsPublic.on' : 'roomsPublic.off'),
+                  private: formatNumber(lang, data.rooms.privateOpen),
+                  members: formatNumber(lang, data.rooms.members),
+                })}
+              </dd>
             </div>
           )}
         </dl>

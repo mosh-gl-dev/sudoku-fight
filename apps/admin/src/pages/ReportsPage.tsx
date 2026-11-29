@@ -3,10 +3,11 @@ import {
   type AdminReport,
   type AdminReportedPlayer,
   type AdminReportFilter,
+  type AdminSanctions,
   REPORT_REASONS,
   REPORT_RESPONSE_HOURS,
 } from '@sudoku-fight/protocol';
-import { useCallback, useId } from 'react';
+import { type ReactNode, useCallback, useId, useState } from 'react';
 
 import { AvatarImg } from '../components/AvatarImg';
 import { type Column, DataTable } from '../components/DataTable';
@@ -18,7 +19,19 @@ import {
   ReportActions,
   useModeration,
 } from '../components/moderation';
-import { AsyncView, Empty, Ltr, Num, PageHeader, Pager, RelativeTime, Select } from '../components/ui';
+import { type SanctionAsk, SanctionDialog, SanctionsTable } from '../components/publicRooms';
+import {
+  AsyncView,
+  Empty,
+  Ltr,
+  Num,
+  PageHeader,
+  Pager,
+  RelativeTime,
+  Section,
+  Select,
+} from '../components/ui';
+import { toApiError } from '../api';
 import { useApi, useAsync, useNow } from '../data';
 import { formatNumber, shortId } from '../format';
 import { useI18n } from '../i18n';
@@ -36,6 +49,10 @@ const HOUR = 3_600_000;
  * An open report waiting longer than REPORT_RESPONSE_HOURS (the promise in the terms of use) is flagged: the
  * server says when the player's oldest open report came (oldestOpenAt), even when it is not among the reports
  * listed. The server puts the players with the most different reporters first.
+ *
+ * Above them (stage 20, rooms spec §13.3) [R52]: the automatic public-rooms blocks in force, to review: the server
+ * blocks a player whom 3 owners removed from their public rooms within 7 days, for 7 days; an admin lifts or
+ * extends each. A server without them (404) leaves the section out.
  */
 export function ReportsPage({ status, page }: { status: AdminReportFilter; page: number }) {
   const { t, label } = useI18n();
@@ -62,6 +79,7 @@ export function ReportsPage({ status, page }: { status: AdminReportFilter; page:
         </div>
       </PageHeader>
       {moderation.notice}
+      <AutoSanctionsSection />
       <AsyncView result={result}>
         {(data) => (
           <>
@@ -290,5 +308,59 @@ function ReportStatusCell({ report }: { report: AdminReport }) {
         </span>
       )}
     </span>
+  );
+}
+
+function AutoSanctionsSection() {
+  const { t } = useI18n();
+  const api = useApi();
+  const load = useCallback(
+    () =>
+      api.autoSanctions().catch((error: unknown): AdminSanctions | null => {
+        if (toApiError(error).code === 'notFound') return null;
+        throw error;
+      }),
+    [api],
+  );
+  const result = useAsync(load);
+  const [asking, setAsking] = useState<SanctionAsk | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
+  // Nothing until the server answered: a server without sanctions (404) leaves the section out.
+  if (result.data === null || (result.data === undefined && result.error === undefined)) return null;
+  return (
+    <Section title={t('reports.autoBlocks')} hint={t('reports.autoBlocksHint')}>
+      <div className={notice === null ? 'notice-slot' : 'notice-slot notice'}>
+        <p className="notice-text" role="status">
+          {notice}
+        </p>
+      </div>
+      <AsyncView result={result}>
+        {(data) =>
+          data === null ? null : data.sanctions.length === 0 ? (
+            <Empty>{t('reports.autoBlocksEmpty')}</Empty>
+          ) : (
+            <SanctionsTable
+              caption={t('reports.autoBlocks')}
+              rows={data.sanctions}
+              showPlayer
+              busy={result.loading}
+              onAsk={setAsking}
+            />
+          )
+        }
+      </AsyncView>
+      {asking !== null && (
+        <SanctionDialog
+          ask={asking}
+          onClose={() => setAsking(null)}
+          onFailed={result.reload}
+          onDone={(outcome) => {
+            setNotice(outcome);
+            setAsking(null);
+            result.reload();
+          }}
+        />
+      )}
+    </Section>
   );
 }

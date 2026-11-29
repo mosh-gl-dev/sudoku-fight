@@ -2,9 +2,13 @@ import { router } from 'expo-router';
 
 import type { NavTab } from '../../components/ui';
 
-/** The routes of the bottom navigation's tabs (spec §4.2: בית · טבלת מובילים · היסטוריה · הישגים). */
+/**
+ * The routes of the bottom navigation's tabs (spec §4.2: בית · טבלת מובילים · היסטוריה · הישגים; with the public
+ * rooms on, "חדרים" second: rooms spec 10.1).
+ */
 export const TAB_PATHS = {
   home: '/',
+  rooms: '/rooms',
   leaderboard: '/leaderboard',
   history: '/history',
   achievements: '/achievements',

@@ -34,7 +34,12 @@
     "disabled": "Les salons ne sont pas disponibles sur ce serveur.",
     "unavailable": "Le serveur n’est pas disponible pour l’instant. Réessaie dans un moment.",
     "internal": "Un problème est survenu. Réessaie dans un moment.",
-    "other": "Tu ne peux pas entrer dans ce salon pour l’instant."
+    "other": "Tu ne peux pas entrer dans ce salon pour l’instant.",
+    "gateRefused": "Ce salon est ouvert seulement aux joueurs d’une certaine plage de classement.",
+    "emailNotVerified": "Pour entrer dans un salon public, vérifie ton e-mail.",
+    "levelTooLow": "Pour rejoindre depuis la liste, il faut le niveau {{level}}.",
+    "accountTooNew": "Ton compte est trop récent. Réessaie demain.",
+    "publicRoomsBlocked": "Tu ne peux pas rejoindre de salon public pour l’instant."
   },
   "wait": {
     "seconds_one": "{{count}} seconde",
@@ -55,7 +60,8 @@
       "open": "Ouvert",
       "playing": "En partie",
       "full": "Plein",
-      "closed": "Fermé"
+      "closed": "Fermé",
+      "gated": "Non admis"
     },
     "rowLabel": "Le salon de {{name}}, {{state}}, {{n}} sur {{max}}",
     "rowLabelClosed": "Le salon de {{name}}, {{state}}",
@@ -71,7 +77,11 @@
     "fullToast": "Le salon est plein pour l’instant.",
     "loading": "Chargement des salons où tu es allé",
     "loadError": "Impossible de charger.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "showAllShort": "Tout voir",
+    "closedLine_one": "{{count}} salon où je suis allé · fermé",
+    "closedLine_many": "{{count}} de salons où je suis allé · fermés",
+    "closedLine_other": "{{count}} salons où je suis allé · fermés"
   },
   "inRoom": {
     "switchTitle": "Passer au salon de {{name}} ?",
@@ -203,7 +213,24 @@
     },
     "lockHint": "Personne de nouveau n’entre tant que tu n’ouvres pas ou que le salon ne ferme pas",
     "subtitle": "Le salon de {{name}}",
-    "title": "Réglages du salon"
+    "title": "Réglages du salon",
+    "public": {
+      "title": "Qui peut entrer",
+      "private": "Privé",
+      "public": "Ouvert au public",
+      "privateHint": "Seulement ceux qui ont le code ou le lien.",
+      "publicHint": "Visible dans l’onglet Salons quand tu es dedans.",
+      "locked": "Débloqué au niveau {{level}}",
+      "email": "Pour l’ouvrir au public, vérifie ton e-mail.",
+      "blocked": "Tu ne peux pas ouvrir ton salon au public pour l’instant.",
+      "verify": "Vérifier maintenant",
+      "gate": "Filtre de classement",
+      "gateHint": "Ne s’applique que si le salon est public",
+      "language": "Langue du salon",
+      "languageAuto": "Automatique · {{language}}",
+      "failed": "Impossible d’enregistrer. Réessaie.",
+      "needLevel": "Pour l’ouvrir au public, il faut le niveau {{level}}."
+    }
   },
   "table": {
     "badge": {
@@ -216,7 +243,9 @@
       "closing": "Le propriétaire est parti. Le salon fermera à la fin de la partie.",
       "gameFailed": "La partie n’a pas pu démarrer. Réessaie.",
       "lost": "Connexion perdue. Reconnexion…",
-      "serverUpdating": "Le serveur se met à jour. Retour au salon…"
+      "serverUpdating": "Le serveur se met à jour. Retour au salon…",
+      "public": "Ton salon est ouvert au public",
+      "makePrivate": "Rendre privé"
     },
     "button": {
       "invite": "Inviter des amis",
@@ -347,6 +376,133 @@
       "codeRotatedA11y": "Le code du salon a changé. Demande le nouveau code à son propriétaire."
     },
     "shareMessage": "Viens jouer à Sudoku Fight avec moi ! Code du salon : {{code}}\n{{link}}",
-    "title": "Le salon de {{name}}"
+    "title": "Le salon de {{name}}",
+    "idle": {
+      "title": "Toujours là ?",
+      "here": "Je suis là",
+      "body_one": "Sans réponse, le salon devient privé dans {{count}} seconde.",
+      "body_many": "Sans réponse, le salon devient privé dans {{count}} de secondes.",
+      "body_other": "Sans réponse, le salon devient privé dans {{count}} secondes."
+    },
+    "notice": {
+      "title": "Ton salon est privé maintenant",
+      "privateIdle": "Le salon est redevenu privé faute d’activité.",
+      "privateBlocked": "Tu ne peux pas ouvrir ton salon au public pour l’instant, il est donc privé.",
+      "privateAdmin": "L’équipe a rendu ton salon privé.",
+      "privateSwitchOff": "Les salons publics ne sont pas disponibles pour l’instant. Ton salon est privé."
+    },
+    "reset": {
+      "title": "Ton salon est privé maintenant",
+      "level": "Pour l’ouvrir au public, il faut le niveau {{level}}.",
+      "email": "Pour l’ouvrir au public, il faut un e-mail vérifié.",
+      "blocked": "Tu ne peux pas l’ouvrir au public pour l’instant.",
+      "ok": "Compris"
+    }
+  },
+  "gateText": {
+    "upTo": "jusqu’à {{max}}",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "Filtre de classement",
+    "explain": "Le filtre s’applique à ceux qui rejoignent depuis la liste. Avec le code ou le lien, on entre toujours.",
+    "and": "et",
+    "options": {
+      "none": "Sans limite",
+      "min": "Au moins",
+      "max": "Au plus",
+      "range": "Plage"
+    },
+    "mine": "Le tien {{rating}}",
+    "league": "{{league}} et plus",
+    "nearMe": "Proche de moi {{span}}",
+    "settled": "Seulement les joueurs au classement établi",
+    "settledHint": "Pas de joueurs au classement provisoire",
+    "summary": "Dans la liste : {{gate}}",
+    "error": "Le minimum dépasse le maximum.",
+    "save": "Enregistrer",
+    "saved": "Filtre enregistré",
+    "failed": "Impossible d’enregistrer le filtre. Réessaie.",
+    "leave": {
+      "title": "Quitter sans enregistrer ?",
+      "keep": "Continuer",
+      "discard": "Quitter sans enregistrer"
+    },
+    "rowLabel": "{{type}}, {{value}}"
+  },
+  "tab": {
+    "title": "Salons",
+    "mineClosed": "Ton salon est fermé",
+    "mineOpen": "Ton salon est ouvert · {{n}} dedans",
+    "minePublic": "Ouvert · public · {{n}} dedans",
+    "listTitle": "Salons publics",
+    "search": "Chercher par nom du propriétaire ou code",
+    "searchLabel": "Chercher des salons",
+    "searchClear": "Effacer la recherche",
+    "codeSuggest": "Rejoindre avec le code {{code}}",
+    "codeSuggestHint": "Avec un code, sans filtre",
+    "all": "Tous",
+    "joinable": "Seulement ceux où j’entre",
+    "myLanguage": "Ma langue",
+    "join": "Rejoindre",
+    "joinHint": "Entre dans le salon",
+    "state": {
+      "waiting": "En attente",
+      "playing": "En partie",
+      "full": "Complet",
+      "gated": "Non admis"
+    },
+    "card": {
+      "openToAll": "Ouvert à tous",
+      "settled": "Classement établi",
+      "together": "Déjà joué ensemble",
+      "need": "Requiert {{type}} {{range}}",
+      "needSettled": "Requiert un classement établi en {{type}}",
+      "more": "et {{n}} de plus",
+      "label": "Le salon de {{name}}, {{type}}, {{n}} sur {{max}}, {{state}}"
+    },
+    "loading": "Chargement des salons",
+    "loadError": "Impossible de charger les salons",
+    "retry": "Réessayer",
+    "offlineTitle": "Pas de connexion au serveur",
+    "offlineBody": "Les salons sont disponibles avec une connexion.",
+    "emptyTitle": "Aucun salon ouvert pour l’instant.",
+    "emptyBody": "Un salon apparaît ici quand son propriétaire est dedans et qu’il est ouvert au public.",
+    "openMine": "Ouvre ton salon au public",
+    "openLocked": "Débloqué au niveau {{level}}",
+    "playRanked": "Jouer en classé",
+    "filterEmptyTitle": "Aucun salon ne correspond au filtre",
+    "clearFilter": "Effacer le filtre",
+    "searchEmpty": "Aucun salon actif d’un joueur dont le nom commence par {{q}}",
+    "searchNote": "Les salons privés et fermés n’apparaissent pas dans la recherche.",
+    "end": "C’est tout. Un salon apparaît ici quand son propriétaire est dedans et qu’il est ouvert au public.",
+    "notAvailable": "Les salons publics ne sont pas disponibles pour l’instant.",
+    "notEligible": {
+      "title": "Filtre de classement",
+      "subtitle": "Depuis la liste, on passe par le filtre",
+      "need": "{{type}} : requiert {{range}}",
+      "unsettled": "Le tien {{rating}} · pas encore établi",
+      "note": "Le filtre ne s’applique qu’en rejoignant depuis la liste. Avec un code du propriétaire, tu entres toujours.",
+      "ok": "Compris",
+      "below_one": "Le tien {{rating}} · il manque {{count}} point",
+      "below_many": "Le tien {{rating}} · il manque {{count}} de points",
+      "below_other": "Le tien {{rating}} · il manque {{count}} points",
+      "above_one": "Le tien {{rating}} · {{count}} point au-dessus",
+      "above_many": "Le tien {{rating}} · {{count}} de points au-dessus",
+      "above_other": "Le tien {{rating}} · {{count}} points au-dessus"
+    },
+    "email": {
+      "title": "Vérifie ton e-mail",
+      "verify": "Vérifier maintenant"
+    },
+    "searchShort_one": "Tape au moins {{count}} caractère",
+    "searchShort_many": "Tape au moins {{count}} de caractères",
+    "searchShort_other": "Tape au moins {{count}} caractères",
+    "newRooms_one": "{{count}} nouveau salon",
+    "newRooms_many": "{{count}} de nouveaux salons",
+    "newRooms_other": "{{count}} nouveaux salons",
+    "filterEmptyBody_one": "{{count}} salon ouvert sans le filtre",
+    "filterEmptyBody_many": "{{count}} de salons ouverts sans le filtre",
+    "filterEmptyBody_other": "{{count}} salons ouverts sans le filtre"
   }
 }

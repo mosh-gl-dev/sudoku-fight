@@ -101,11 +101,11 @@ describe('01-SPEC.md', () => {
     expect(FRIENDS_UI.rankedChip).toBe(false);
   });
 
-  it('§5.4 is "חדרים" since phase A1; 1.0.4 is its history (5.4.10); every FRIENDS_UI value quoted is the app’s', () => {
+  it('§5.4 is "חדרים" since phase A1; 1.0.4 is its history (5.4.11 since stage 20); every FRIENDS_UI value quoted is the app’s', () => {
     // [D1] Rewritten for the permanent rooms (rooms spec 22.1; its parts are checked by roomsDocs.test.ts).
     const rooms = section(spec, '### 5.4', '## 6.');
-    expect(rooms.split('\n')[1]).toMatch(/^### 5\.4 חדרים \[D135–D153\]/);
-    const history = section(rooms, '#### 5.4.10 ', '## 6.');
+    expect(rooms.split('\n')[1]).toMatch(/^### 5\.4 חדרים \[D135–D153, D154–D168, D169–D198\]/);
+    const history = section(rooms, '#### 5.4.11 ', '## 6.');
     expect(history).toContain('כן כן כן, לך עם ברירות המחדל, תמשיך לבנות');
     // Each 1.0.4 decision it replaced, by name.
     for (const id of ['D80a', 'D83', 'D84a', 'D84b', 'D85a', 'D86', 'D87', 'D100'])

@@ -12,11 +12,15 @@ import { color, space, text, tokens } from '../../theme';
 import { maxFontScale, Text, type TextScale } from '../ui/Text';
 import { metrics } from './metrics';
 
-export type RatingSize = 'home' | 'list' | 'card' | 'compact';
+export type RatingSize = 'home' | 'homeRow' | 'list' | 'card' | 'compact';
 
-/** components.md §5.1: 44 Home · 22 lists · 16 the 2P card · 15 the compact card. */
+/**
+ * components.md §5.1: 44 Home · 22 lists · 16 the 2P card · 15 the compact card. 30: Home's ratings as rows on a
+ * narrow screen (a large display size: ProfileCardFit).
+ */
 const NUMBER_STYLE: Record<RatingSize, TextStyle> = {
   home: text('rating'),
+  homeRow: metrics.rating.homeRowStyle,
   list: metrics.rating.listStyle,
   card: metrics.card.ratingStyle,
   compact: text('ratingCompact'),
@@ -51,7 +55,13 @@ export interface RatingProps {
  * the number, not beside it (Moshe's device test, 14.10.2026: "זמני" squeezed the numbers), and the number
  * stays whole on one line, shrinking a little rather than being cut at the largest text sizes.
  */
-const STACKED: Record<RatingSize, boolean> = { home: true, list: false, card: false, compact: false };
+const STACKED: Record<RatingSize, boolean> = {
+  home: true,
+  homeRow: false,
+  list: false,
+  card: false,
+  compact: false,
+};
 const FIT_NUMBER = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } as const;
 /**
  * Under the number the chip has its column's width: a word too long for one line takes a second, broken between

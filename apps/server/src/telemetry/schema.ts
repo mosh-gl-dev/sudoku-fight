@@ -1,4 +1,4 @@
-import { BOT_LEVEL_IDS, LEVEL_KINDS, LEVEL_RULES, maxLevel } from '@sudoku-fight/engine';
+import { BOT_LEVEL_IDS, GAME_TYPES, LEVEL_KINDS, LEVEL_RULES, maxLevel } from '@sudoku-fight/engine';
 import {
   type AppUpdateRequiredProps,
   FRIENDS_SHARE_BY,
@@ -177,8 +177,21 @@ const ROOM_EVENT_PROPS: { [N in keyof RoomEventProps]: z.ZodType<RoomEventProps[
   rooms_visited: z.looseObject({ shown: int(0, ROOM_RULES.maxVisited), open: int(0, ROOM_RULES.maxVisited) }),
   rooms_visited_remove: z.looseObject({}) as unknown as z.ZodType<Record<string, never>>,
   // A2: the tagline the owner set (or none), and the rotations left after "החלף קוד". Never the code.
-  room_settings: z.looseObject({ tagline: oneOf([...ROOM_TAGLINES, 'none']) }),
+  // B: the visibility, and how many game types the gate limits (never the numbers).
+  room_settings: z.looseObject({
+    tagline: oneOf([...ROOM_TAGLINES, 'none']),
+    visibility: oneOf(ROOM_VISIBILITIES).optional(),
+    limitedKeys: int(0, GAME_TYPES.length).optional(),
+  }),
   room_code_rotate: z.looseObject({ left: int(0, ROOM_RULES.codeRotations.max - 1) }),
+  // B (stage 20): the tab's list (cards on its first page, how many of them can be entered), a search's results,
+  // and why "הצטרף" was refused.
+  rooms_list: z.looseObject({
+    shown: int(0, ROOM_RULES.listPageMax),
+    joinable: int(0, ROOM_RULES.listPageMax),
+  }),
+  rooms_search: z.looseObject({ results: count }),
+  rooms_join_refused: z.looseObject({ reason: oneOf(ROOM_ENTER_RESULTS) }),
 };
 
 /**

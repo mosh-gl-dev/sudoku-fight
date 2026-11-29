@@ -135,11 +135,23 @@ export const EVENT_DETAILS_DE: Record<TelemetryEventName, [string, string]> = {
   rooms_visited_remove: ['Ein Raum wird aus „Räume, in denen ich war“ entfernt', '—'],
   room_settings: [
     'Der Raumbesitzer ändert die Einstellungen des Raums',
-    'Der gewählte Raumstil (oder keiner)',
+    'Der gewählte Raumstil (oder keiner), ob der Raum privat oder öffentlich ist und für wie viele Spieltypen eine Wertungsgrenze gilt (nicht die Zahlen)',
   ],
   room_code_rotate: [
     'Der Raumbesitzer ändert den Code des Raums',
     'Wie viele Änderungen in den 30 Tagen bleiben (nicht der Code)',
+  ],
+  rooms_list: [
+    'Die Liste der öffentlichen Räume wird angezeigt',
+    'Wie viele Räume angezeigt werden und wie viele davon du betreten kannst',
+  ],
+  rooms_search: [
+    'Die Raumliste wird nach dem Namen des Raumbesitzers durchsucht',
+    'Wie viele Räume gefunden wurden (nicht, wonach du gesucht hast)',
+  ],
+  rooms_join_refused: [
+    'Der Beitritt zu einem Raum aus der Liste wurde abgelehnt',
+    'Der Grund (zum Beispiel die Wertungsgrenze oder ein zu niedriges Level)',
   ],
 };
 
@@ -199,7 +211,7 @@ export const PRIVACY_DE: LegalDoc = {
         {
           list: [
             '**Ranglistenspiele** (auf dem Server gespeichert): das Spielfeld, jeder Zug mit seinem Zeitpunkt, die Störungen und Reaktionen, die du gesendet hast, deine Punkte, Fehler, Platzierung, Wertung vorher und nachher und wie das Spiel endete. Daraus entstehen dein Verlauf, deine Wiederholungen und deine Statistiken.',
-            '**Spiele mit Freunden** (in einem Raum mit Code; auf dem Server gespeichert wie ein Ranglistenspiel, aber ohne Wertung): dieselben Angaben, mit Ausnahme der Wertung. Sie erscheinen in deinem Verlauf und deinen Wiederholungen, und die Spieler, mit denen du gespielt hast, erscheinen unter „Deine letzten Gegner“. Der Code und die Einstellungen deines Raums, die Spieler, die du aus deinem Raum entfernt oder daraus gesperrt hast (bis du das aufhebst), und deine Liste „Räume, in denen ich war“ (bis zu 20 Räume, jeweils mit dem Zeitpunkt und der Art deines letzten Betretens; du kannst einen Raum daraus entfernen) werden auf dem Server gespeichert, bis du dein Konto löschst, und wer gerade in einem Raum ist, wird nur im Arbeitsspeicher des Servers gespeichert.',
+            '**Spiele mit Freunden** (in einem Raum mit Code; auf dem Server gespeichert wie ein Ranglistenspiel, aber ohne Wertung): dieselben Angaben, mit Ausnahme der Wertung. Sie erscheinen in deinem Verlauf und deinen Wiederholungen, und die Spieler, mit denen du gespielt hast, erscheinen unter „Deine letzten Gegner“. Der Code und die Einstellungen deines Raums, die Spieler, die du aus deinem Raum entfernt oder daraus gesperrt hast (bis du das aufhebst), und deine Liste „Räume, in denen ich war“ (bis zu 20 Räume, jeweils mit dem Zeitpunkt und der Art deines letzten Betretens; du kannst einen Raum daraus entfernen) werden auf dem Server gespeichert, bis du dein Konto löschst, und wer gerade in einem Raum ist, wird nur im Arbeitsspeicher des Servers gespeichert. Wenn du deinen Raum öffentlich machst, werden dein Name, dein Avatar, dein Land, deine Liga und deine Wertung sowie die Zahl der Spieler im Raum in der Liste der öffentlichen Räume angezeigt, solange du im Raum bist. Eine Sperre für öffentliche Räume (durch das Team oder automatisch nach wiederholtem Hinauswerfen) wird auf dem Server gespeichert, bis sie endet oder du dein Konto löschst.',
             '**Wertungen, XP, Level und Erfolge.**',
             '**Welche Rätsel du gespielt hast und gegen wen:** damit du nicht immer wieder dasselbe Rätsel oder denselben Gegner bekommst.',
             '**Dein Tempo:** Am Ende jedes Ranglistenspiels ermitteln wir aus deinen Zügen deine durchschnittliche Zeit pro Zug (unter Berücksichtigung dessen, wie schwierig jedes Feld war) und speichern sie mit dem Spiel, zusammen mit der Anzahl der Züge, anhand derer sie gemessen wurde. Daraus, aus deiner Fehlerquote und aus deinen Ergebnissen gegen computergesteuerte Gegner legen wir das Tempo eines computergesteuerten Gegners fest, wenn keine Spieler verfügbar sind (siehe die [Nutzungsbedingungen](terms)). Dein Tempo wird anderen Spielern nicht angezeigt.',

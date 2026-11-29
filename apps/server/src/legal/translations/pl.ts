@@ -115,8 +115,23 @@ export const EVENT_DETAILS_PL: Record<TelemetryEventName, [string, string]> = {
     'Ile pokoi na niej jest i do ilu możesz teraz wejść',
   ],
   rooms_visited_remove: ['Pokój zostaje usunięty z listy „Pokoje, w których byłem”', '—'],
-  room_settings: ['Właściciel zmienia ustawienia pokoju', 'Wybrany styl pokoju (lub żaden)'],
+  room_settings: [
+    'Właściciel zmienia ustawienia pokoju',
+    'Wybrany styl pokoju (albo brak), czy pokój jest prywatny czy publiczny i dla ilu rodzajów gry jest próg rankingu (nie same liczby)',
+  ],
   room_code_rotate: ['Właściciel zmienia kod pokoju', 'Ile zmian zostało w ciągu 30 dni (nie sam kod)'],
+  rooms_list: [
+    'Wyświetla się lista pokojów publicznych',
+    'Ile pokojów jest wyświetlanych i do ilu z nich możesz wejść',
+  ],
+  rooms_search: [
+    'Lista pokojów jest przeszukiwana po nazwie właściciela',
+    'Ile pokojów znaleziono (nie to, czego szukasz)',
+  ],
+  rooms_join_refused: [
+    'Dołączenie do pokoju z listy zostało odrzucone',
+    'Powód (na przykład próg rankingu albo za niski poziom)',
+  ],
 };
 
 const eventRows = () =>
@@ -175,7 +190,7 @@ export const PRIVACY_PL: LegalDoc = {
         {
           list: [
             '**Partie rankingowe** (przechowywane na serwerze): plansza, każdy ruch z jego czasem, wysłane przez ciebie zakłócenia i reakcje, twoje punkty, błędy, miejsce, ranking przed partią i po niej oraz sposób zakończenia partii. Z nich powstają twoja historia, powtórki i statystyki.',
-            '**Partie ze znajomymi** (w pokoju z kodem; przechowywane na serwerze tak jak partia rankingowa, ale bez rankingu): te same dane, z wyjątkiem rankingu. Pojawiają się w twojej historii i powtórkach, a gracze z tych partii pojawiają się na liście „Twoi ostatni przeciwnicy”. Kod i ustawienia twojego pokoju, gracze, których usunąłeś ze swojego pokoju lub w nim zablokowałeś (dopóki tego nie cofniesz), oraz twoja lista „Pokoje, w których byłem” (do 20 pokoi, każdy z informacją, kiedy i jak ostatnio do niego wszedłeś; możesz usunąć z niej pokój) są przechowywane na serwerze do usunięcia konta, a to, kto jest teraz w pokoju, jest przechowywane tylko w pamięci serwera.',
+            '**Partie ze znajomymi** (w pokoju z kodem; przechowywane na serwerze tak jak partia rankingowa, ale bez rankingu): te same dane, z wyjątkiem rankingu. Pojawiają się w twojej historii i powtórkach, a gracze z tych partii pojawiają się na liście „Twoi ostatni przeciwnicy”. Kod i ustawienia twojego pokoju, gracze, których usunąłeś ze swojego pokoju lub w nim zablokowałeś (dopóki tego nie cofniesz), oraz twoja lista „Pokoje, w których byłem” (do 20 pokoi, każdy z informacją, kiedy i jak ostatnio do niego wszedłeś; możesz usunąć z niej pokój) są przechowywane na serwerze do usunięcia konta, a to, kto jest teraz w pokoju, jest przechowywane tylko w pamięci serwera. Jeśli otworzysz swój pokój publicznie, twoja nazwa, awatar, kraj, liga i ranking oraz liczba graczy w pokoju są widoczne na liście pokojów publicznych, dopóki jesteś w pokoju. Blokada pokojów publicznych (nałożona przez zespół albo automatycznie po wielokrotnym usunięciu z pokojów) jest przechowywana na serwerze do jej końca albo do usunięcia konta.',
             '**Rankingi, XP, poziom i osiągnięcia.**',
             '**Jakie plansze były rozgrywane i z kim:** żeby nie trafiała ci się raz za razem ta sama plansza ani ten sam przeciwnik.',
             '**Twoje tempo:** na koniec każdej partii rankingowej obliczamy na podstawie twoich ruchów twój średni czas na ruch (z uwzględnieniem tego, jak trudne było każde pole) i przechowujemy go razem z partią, wraz z liczbą ruchów, na podstawie której go zmierzono. Na jego podstawie, a także na podstawie twojego odsetka błędów i twoich wyników z przeciwnikami sterowanymi przez komputer, ustalamy tempo przeciwnika sterowanego przez komputer, gdy nie ma dostępnych graczy (zobacz [Warunki korzystania](terms)). Twoje tempo nie jest pokazywane innym graczom.',

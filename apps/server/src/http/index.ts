@@ -19,6 +19,7 @@ import { BlockWatch } from '../moderation/watch';
 import type { QaCatalogSource } from '../qa';
 import { createRoomsRouter } from '../roomsPermanent/router';
 import type { RoomsService } from '../roomsPermanent/service';
+import type { RoomsPublicSwitchControl } from '../admin/publicRooms';
 import {
   createProgressRouter,
   type ProgressLimits,
@@ -97,6 +98,11 @@ export interface HttpDeps {
    */
   stealthSwitch?: StealthSwitchControl;
   /**
+   * Phase B: the switch `rooms.public` (roomsPermanent/publicSwitch.ts), which createAppServer shares with the rooms
+   * and GET /health, for the admin API's /rooms/public-switch. Absent: off, no switch to turn.
+   */
+  roomsPublicSwitch?: RoomsPublicSwitchControl;
+  /**
    * "The app is too old" [R46] (src/appVersion/gate.ts): the gate createAppServer gives its HTTP guard, for the
    * admin API's GET /admin/api/app-version and POST /admin/api/app-version/min. Absent: the admin API makes one
    * of its own on the same database. The refusing itself is not here: it is the guard's (./guard), in front of
@@ -104,7 +110,7 @@ export interface HttpDeps {
    */
   appVersionGate?: AppVersionControl;
   /**
-   * "The app is too old" for the routes that judge it themselves, the four room entries (roomsPermanent/router.ts:
+   * "The app is too old" for the routes that judge it themselves, the room entries (roomsPermanent/router.ts:
    * a player of the room's running game gets back in) [R77]: appVersion/gate.ts judgeAppVersion. Absent: nobody
    * is refused there.
    */

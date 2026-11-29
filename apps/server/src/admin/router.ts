@@ -47,6 +47,7 @@ import {
   usersQuerySchema,
 } from './params';
 import { qaAdminRoutes } from './qa';
+import { publicRoomsAdminRoutes, type PublicRoomsView, type RoomsPublicSwitchControl } from './publicRooms';
 import { getRoomOfOwner, getRooms, roomsAdminRoutes, type RoomsView } from './rooms';
 import { getScreens } from './screens';
 import {
@@ -111,12 +112,16 @@ export interface AdminRouterDeps {
    * sessions, no codes), the room actions (A2) and the suspension's effect on them. Absent (a server without
    * them): no live sessions (close answers 404); the history still comes from the database.
    */
-  rooms?: RoomsView & { suspended(userId: string): void };
+  rooms?: RoomsView & { suspended(userId: string): void } & Partial<PublicRoomsView> & {
+      publicOn?(): boolean;
+    };
   /**
    * The stealth bot's switch (stealth-bot.md §8; src/stealth/switch.ts), for GET /stealth and POST
    * /stealth/switch. Absent (a server without it): as STEALTH_BOT_ENABLED off, no switch.
    */
   stealthSwitch?: StealthSwitchControl;
+  /** Phase B: the switch `rooms.public` (./publicRooms.ts). Absent: off, nothing to turn (PUT answers 404). */
+  roomsPublicSwitch?: RoomsPublicSwitchControl;
   /**
    * "The app is too old" [R46]: the server's gate (src/appVersion/gate.ts), which createAppServer shares with the
    * HTTP guard, for GET /app-version and POST /app-version/min. Absent (a test, a server wired without it): a
@@ -219,6 +224,7 @@ export function createAdminRouter({
   moderationTools,
   rooms,
   stealthSwitch,
+  roomsPublicSwitch,
   appVersionGate,
   qaCatalog = bundledQaCatalog,
   qaAgentLimit,
@@ -422,7 +428,15 @@ export function createAdminRouter({
 
   api.get(
     '/overview',
-    handle(daysQuerySchema, (q) => getOverview(db, windowOf(q.days))),
+    handle(daysQuerySchema, (q) =>
+      getOverview(
+        db,
+        windowOf(q.days),
+        rooms === undefined
+          ? undefined
+          : { counts: () => rooms.adminCounts(), publicOn: () => rooms.publicOn?.() ?? false },
+      ),
+    ),
   );
   api.get(
     '/screens',
@@ -437,7 +451,7 @@ export function createAdminRouter({
   // The permanent rooms (phase A1): the live sessions (no codes), the games and sessions per day; one player's room.
   api.get(
     ADMIN_ROOMS_PATH,
-    handle(daysQuerySchema, (q) => getRooms(db, rooms, windowOf(q.days))),
+    handle(daysQuerySchema, (q) => getRooms(db, rooms, windowOf(q.days), roomsPublicSwitch)),
   );
   api.get(
     `${ADMIN_ROOMS_PATH}/owner/:id`,
@@ -449,6 +463,25 @@ export function createAdminRouter({
       db,
       now,
       ...(rooms === undefined ? null : { rooms }),
+      adminOf: (req) => sessionOf(req)?.admin ?? null,
+      googleRequired: google !== null,
+    }),
+  );
+  // Phase B: the switch `rooms.public`, the 18.2 metrics, and the public-rooms blocks (each in the audit log).
+  api.use(
+    publicRoomsAdminRoutes({
+      db,
+      now,
+      tz: config.adminTz,
+      ...(roomsPublicSwitch === undefined ? null : { control: roomsPublicSwitch }),
+      ...(rooms?.publicBlockBegan === undefined || rooms.adminSessions === undefined
+        ? null
+        : {
+            rooms: {
+              publicBlockBegan: (userId: string) => rooms.publicBlockBegan!(userId),
+              adminSessions: () => rooms.adminSessions(),
+            },
+          }),
       adminOf: (req) => sessionOf(req)?.admin ?? null,
       googleRequired: google !== null,
     }),

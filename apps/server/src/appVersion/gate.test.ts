@@ -428,6 +428,9 @@ const PATHS: [string, string, boolean][] = [
   ['POST', '/v1/rooms/code/join/', false],
   ['POST', '/v1/rooms/back', false],
   ['POST', '/v1/rooms/visited/join', false],
+  // Phase B: the entry from the list too; the list itself is judged by the guard.
+  ['POST', '/v1/rooms/public/join', false],
+  ['GET', '/v1/rooms/public', true],
   ['GET', '/v1/rooms/code/join', true],
   ['GET', '/v1/anything/new', true],
   ['GET', '/V1/Me', true],

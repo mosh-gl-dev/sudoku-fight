@@ -113,6 +113,8 @@ function toHistoryGame(g: Game, seats: HistoryPlayer[], userId: string): History
     players: seats,
     // Only on a friends game: the others' answers stay exactly as they were.
     ...(g.mode === FRIENDS_GAME_MODE ? { friends: true } : null),
+    // Phase B (9.4): a room's game of a public session.
+    ...(g.mode === FRIENDS_GAME_MODE && g.roomPublic === true ? { publicRoom: true as const } : null),
   };
 }
 

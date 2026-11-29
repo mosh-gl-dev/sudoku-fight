@@ -146,7 +146,8 @@ describe('M7 the words of a refusal (8.6), M13 isolated', () => {
       'tooLarge',
     ] as const)
       expect(failureText(t, { code })).not.toMatch(/errors\./);
-    expect(failureText(t, { code: 'gateRefused' })).toBe('אי אפשר להיכנס לחדר הזה כרגע.');
+    // Stage 20: the list's own refusals have their own words now.
+    expect(failureText(t, { code: 'gateRefused' })).toBe('החדר הזה פתוח רק לשחקנים בטווח דירוג מסוים.');
     expect(failureText(t, { code: 'cantJoin' })).toBe('חסמת שחקן שנמצא בחדר הזה.');
   });
 });

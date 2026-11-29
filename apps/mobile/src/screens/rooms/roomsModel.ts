@@ -148,14 +148,27 @@ const OWN_TEXT: ReadonlySet<string> = new Set([
   'disabled',
   'unavailable',
   'internal',
+  // Phase B (stage 20): the list's own refusals.
+  'gateRefused',
+  'emailNotVerified',
+  'accountTooNew',
+  'publicRoomsBlocked',
 ]);
 
 /**
  * The words of a refusal (8.6), the same on every screen that can meet it. A block, a kick, a locked or a
- * closed room all read as "not open" [D85c]. Phase B's codes (never sent in A1) read as a plain refusal.
+ * closed room all read as "not open" [D85c]. Phase B's (the list's) have their own words; `levelTooLow` names the
+ * level the server asked for.
  */
-export function failureText(t: RoomsT, problem: Pick<RoomsProblem, 'code' | 'retryAfterSec'>): string {
+export function failureText(
+  t: RoomsT,
+  problem: Pick<RoomsProblem, 'code' | 'retryAfterSec'> & { need?: { level: number } },
+): string {
   switch (problem.code) {
+    case 'levelTooLow':
+      return t('errors.levelTooLow', {
+        level: ltr(String(problem.need?.level ?? ROOM_RULES.listJoinLevel)),
+      });
     case 'roomFull':
       return t('errors.roomFull', {
         n: ltr(String(ROOM_RULES.maxMembers)),
@@ -296,6 +309,8 @@ const MARKS: Readonly<Record<VisitedRoomState, VisitedRowModel['mark']>> = {
   open: { kind: 'dot', filled: true },
   playing: { kind: 'icon', icon: 'swords' },
   full: { kind: 'icon', icon: 'users' },
+  // Phase B: a `list` row whose gate this player fails (rooms spec 8.5): the lock, dimmed, as a gated card.
+  gated: { kind: 'icon', icon: 'lock' },
   closed: { kind: 'dot', filled: false },
 };
 
@@ -327,6 +342,7 @@ export function visitedRowOf(t: RoomsT, room: VisitedRoom): VisitedRowModel {
 /** A tap on a row that can't be entered: what the Toast says. Null: the row enters. */
 export function visitedTapToast(t: RoomsT, state: VisitedRoomState): string | null {
   if (state === 'full') return t('visited.fullToast');
+  if (state === 'gated') return t('errors.gateRefused');
   if (state === 'closed') return t('visited.closedToast');
   return null;
 }

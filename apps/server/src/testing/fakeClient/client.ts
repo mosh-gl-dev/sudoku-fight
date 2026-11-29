@@ -10,6 +10,7 @@ import {
   type EndReason,
   type GameEvent,
   type GameState,
+  type GameType,
   INTERFERENCE_KINDS,
   isSoftOffline,
   type PlayerStatus,
@@ -41,8 +42,10 @@ import {
   normalizeDevRoomCode,
   normalizeRoomCode,
   parseQueueKey,
+  publicRoomsPath,
   type QueueKey,
   type RatingEntry,
+  readPublicRooms,
   readRoomsProblem,
   readRoomServerMessage,
   readRoomTicket,
@@ -162,6 +165,13 @@ export interface FakeClientOptions {
    * "אני מוכן", and the room's game when its owner (the app) starts it. One game, then it leaves the room.
    */
   room?: string;
+  /**
+   * …or (phase B, stage 20) join a public room from the list, as an account: GET /v1/rooms/public (only rooms it
+   * may enter; of `type` when given), a card at random, POST /v1/rooms/public/join, then as `room`. The server's
+   * switch must be on, and the account must pass the list's conditions (a dev token with an email is verified;
+   * a load test lowers the level and the age with ROOMS_PUBLIC_RULES).
+   */
+  publicJoin?: { type?: GameType };
   /** With `code`, `create` or `room`: play as an account (a rated room needs one). */
   account?: FakeAccountOptions;
   /** The bot level to play like (spec §9), default 3. */
@@ -431,9 +441,13 @@ export class FakeClient {
    * account route's error).
    */
   static async connect(opts: FakeClientOptions): Promise<FakeClient> {
-    const ways = [opts.code, opts.create, opts.queue, opts.room].filter((w) => w !== undefined).length;
+    const ways = [opts.code, opts.create, opts.queue, opts.room, opts.publicJoin].filter(
+      (w) => w !== undefined,
+    ).length;
     if (ways !== 1)
-      throw new Error('Give exactly one of: a room code to join, create options, a queue, or a room code');
+      throw new Error(
+        'Give exactly one of: a room code to join, create options, a queue, a room code, or publicJoin',
+      );
     if (opts.queue) {
       const origin = httpOrigin(opts.url);
       const token = opts.queue.token ?? devToken(opts.id ?? defaultFakeId(opts.name));
@@ -451,7 +465,7 @@ export class FakeClient {
       await client.search();
       return client;
     }
-    if (opts.account || opts.room !== undefined) {
+    if (opts.account || opts.room !== undefined || opts.publicJoin !== undefined) {
       const account = opts.account ?? {};
       const origin = httpOrigin(opts.url);
       const token = account.token ?? devToken(opts.id ?? defaultFakeId(opts.name));
@@ -463,6 +477,7 @@ export class FakeClient {
       const client = new FakeClient(opts, me.id, { origin, token, registered, me });
       client.log(`${registered ? 'registered' : 'signed in as'} ${me.displayName} (${me.id})`);
       if (opts.room !== undefined) await client.joinRoom();
+      else if (opts.publicJoin !== undefined) await client.joinPublic(opts.publicJoin);
       else await client.join();
       return client;
     }
@@ -603,6 +618,45 @@ export class FakeClient {
     this.log(
       `joined room ${this.roomCode} (${members}/${maxMembers}, owner ${owner.name}) as ${this.playerId}; ` +
         'ready: the owner starts the game',
+    );
+  }
+
+  /** A permanent room, by code or from the public list (the waiting room, `roomGame`, `back`). */
+  private get inPermanentRoom(): boolean {
+    return this.opts.room !== undefined || this.opts.publicJoin !== undefined;
+  }
+
+  /**
+   * Phase B: a public room from the list (GET /v1/rooms/public with joinable=1), one of its cards at random, and
+   * POST /v1/rooms/public/join. No room to join, or a refusal: an error naming it.
+   */
+  private async joinPublic(o: { type?: GameType }): Promise<void> {
+    const { origin, token } = this.account!;
+    const res = await fetch(
+      origin + publicRoomsPath({ joinable: true, ...(o.type ? { type: o.type } : {}) }),
+      {
+        headers: { authorization: `Bearer ${token}`, connection: 'close', ...this.opts.headers },
+      },
+    );
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = text === '' ? null : JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    const page = res.ok ? readPublicRooms(json) : null;
+    if (page === null)
+      throw new Error(`GET the public list: ${res.status} ${readRoomsProblem(res.status, json).code}`);
+    const open = page.rooms.filter((c) => c.state === 'open' || c.state === 'playing');
+    if (open.length === 0) throw new Error('no public room to join');
+    const card = open[randomInt(open.length)]!;
+    const ticket = await this.roomTicket(ROOMS_PATHS.publicJoin, { roomId: card.roomId });
+    this.roomCode = `list:${card.owner.name}`;
+    this.stage = 'lobby';
+    await this.enterLobby(ticket);
+    this.log(
+      `joined ${card.owner.name}'s public room (${ticket.room.members}/${ticket.room.maxMembers}) from the list`,
     );
   }
 
@@ -779,7 +833,7 @@ export class FakeClient {
       this.run(this.comeBack(token, performance.now(), retryForMs));
       return;
     }
-    if (this.stage === 'lobby' && this.opts.room !== undefined) {
+    if (this.stage === 'lobby' && this.inPermanentRoom) {
       // A permanent room's game before GO. Closed by the server: the game did not start (the waiting room
       // says gameFailed, or sends a new ticket). Dropped: back with the token while the seat is held.
       if (code === CloseCode.CONSENTED) return this.log('the game room closed before the game');
@@ -831,7 +885,7 @@ export class FakeClient {
     }
     if (room === null) {
       // A permanent room's game is entered with a ticket only: its waiting room offers a new one.
-      if (this.opts.room !== undefined)
+      if (this.inPermanentRoom)
         return this.finish('lostConnection', "could not come back to the room's game");
       try {
         room = await this.sdk.joinById(this.roomCode, this.roomJoinOptions);

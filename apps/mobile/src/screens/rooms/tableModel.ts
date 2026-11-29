@@ -35,6 +35,11 @@ export interface TableInput {
   serverNow: number;
   /** "לא הצלחנו להתחיל את המשחק. נסה שוב." is shown (4 s after a gameFailed: the screen's timer). */
   gameFailed?: boolean;
+  /**
+   * "החדר שלך פתוח לציבור" is shown (phase B, DEC-21 [R42]): the owner's entry into a public room, until closed or
+   * ROOMS_UI.publicNoticeMs (the screen's timer). The bar of the lowest priority.
+   */
+  publicNotice?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -186,6 +191,11 @@ export const ownerOf = (view: RoomView): RoomMemberView =>
 export interface TableHeader {
   /** "החדר של Dana"; while entering, null (the screen shows the room store's entry words). */
   title: string | null;
+  /**
+   * The owner's name alone, isolated ("⁨Dana⁩"): what the header shows when the whole title would not fit even at
+   * its floor (titleFitOf), so the name stays whole and the words around it go. Null while entering.
+   */
+  name: string | null;
   /** "⁦3⁩ מתוך ⁦4⁩ בחדר", isolated left to right. */
   subtitle: string | null;
   /**
@@ -200,14 +210,17 @@ export interface TableHeader {
 }
 
 export function headerOf(t: RoomsT, view: RoomView | null): TableHeader {
-  if (!view) return { title: null, subtitle: null, tagline: null, subtitleLabel: null, settings: false };
+  if (!view)
+    return { title: null, name: null, subtitle: null, tagline: null, subtitleLabel: null, settings: false };
   const subtitle = t('table.members', {
     n: ltr(String(view.members.length)),
     max: ltr(String(view.maxMembers)),
   });
   const tagline = view.tagline ? t(`tagline.${view.tagline}`) : null;
+  const name = isolateName(ownerOf(view).name);
   return {
-    title: t('table.title', { name: isolateName(ownerOf(view).name) }),
+    title: t('table.title', { name }),
+    name,
     subtitle,
     tagline,
     subtitleLabel: tagline ? t('table.subtitleTagline', { tagline, members: subtitle }) : subtitle,
@@ -282,6 +295,36 @@ export function titleScaleOf(room: { box: number; title: number }, minScale: num
   return Math.max(minScale, Math.floor((room.box / room.title) * 100) / 100);
 }
 
+/**
+ * What the header's title shows: the whole title ("Комната игрока Dana"), or the owner's name alone ("Dana").
+ * The second line already says it is a room ("В комнате 1 из 4"), and a screen reader still hears the whole title.
+ */
+export type TitleForm = 'full' | 'name';
+
+export interface TitleFit {
+  form: TitleForm;
+  /** The size of what shows, as a share of its full size (titleScaleOf). */
+  scale: number;
+}
+
+/**
+ * The header's title in its box (29.11.2026; Russian at display size 600 showed "Комнат…а ⁨Dana⁩": the middle cut
+ * took the word "игрока" and half of "Комната"). The whole title while it fits at its floor (shrunk just enough);
+ * else the words around the name go first and the name alone shows, as large as it fits, down to the same floor;
+ * only a name wider than that is cut, in the middle. `full` and `name` are their widths at full size (dp, as laid
+ * out); 0 while unknown (then the whole title, as before).
+ */
+export function titleFitOf(room: { box: number; full: number; name: number }, minScale: number): TitleFit {
+  const full = (): TitleFit => ({
+    form: 'full',
+    scale: titleScaleOf({ box: room.box, title: room.full }, minScale),
+  });
+  if (!(room.box > 0) || !(room.full > 0)) return full();
+  // At its floor the whole title still fits: it stays whole.
+  if (room.full * minScale <= room.box || !(room.name > 0)) return full();
+  return { form: 'name', scale: titleScaleOf({ box: room.box, title: room.name }, minScale) };
+}
+
 export function plateFitOf(current: PlateFit, room: PlateRoom): PlateFit {
   const floor = codeFloorOf(room.code, room.minScale);
   const labelShows = current === 'full';
@@ -294,9 +337,9 @@ export function plateFitOf(current: PlateFit, room: PlateRoom): PlateFit {
 
 /**
  * The bar that takes the sign's row while it shows (17.5 "המצבים"): one at a time, by priority: the connection,
- * "החדר ייסגר בסוף המשחק", an error. (Phase B adds "החדר שלך פתוח לציבור" last.)
+ * "החדר ייסגר בסוף המשחק", an error, and last (phase B) "החדר שלך פתוח לציבור" with "הפוך לפרטי".
  */
-export type BannerKind = 'lost' | 'serverUpdating' | 'closing' | 'gameFailed';
+export type BannerKind = 'lost' | 'serverUpdating' | 'closing' | 'gameFailed' | 'public';
 
 export interface BannerModel {
   kind: BannerKind;
@@ -304,6 +347,8 @@ export interface BannerModel {
   tone: 'info' | 'warning' | 'error';
   /** A spinner (reduced motion: three still dots) while the phone works its way back. */
   working: boolean;
+  /** The bar's own action ("הפוך לפרטי") and its close button: the public notice's. */
+  action?: string;
 }
 
 export function bannerOf(t: RoomsT, input: TableInput): BannerModel | null {
@@ -314,7 +359,34 @@ export function bannerOf(t: RoomsT, input: TableInput): BannerModel | null {
     return { kind: 'closing', text: t('table.banner.closing'), tone: 'warning', working: false };
   if (input.gameFailed)
     return { kind: 'gameFailed', text: t('table.banner.gameFailed'), tone: 'error', working: false };
+  if (input.publicNotice && view?.isOwner && view.visibility === 'public')
+    return {
+      kind: 'public',
+      text: t('table.banner.public'),
+      tone: 'info',
+      working: false,
+      action: t('table.banner.makePrivate'),
+    };
   return null;
+}
+
+/** "עדיין כאן?" (5.5 [R41], DEC-22): the seconds left to answer, counted on the server's clock (never below 0). */
+export const idleSecondsLeft = (deadline: number, serverNow: number): number =>
+  Math.max(0, Math.ceil((deadline - serverNow) / 1000));
+
+/** The owner's notes (phase B), as one dialog: the room turned private, and why. */
+export function ownerNoteOf(
+  t: RoomsT,
+  note: { kind: 'notice' | 'reset'; notice?: string; reset?: string; level?: number },
+): { title: string; body: string } {
+  if (note.kind === 'reset')
+    return {
+      title: t('table.reset.title'),
+      body: t(`table.reset.${note.reset ?? 'blocked'}`, {
+        level: ltr(String(note.level ?? ROOM_RULES.publicLevel)),
+      }),
+    };
+  return { title: t('table.notice.title'), body: t(`table.notice.${note.notice ?? 'privateAdmin'}`) };
 }
 
 // ---------------------------------------------------------------------------------------------------------

@@ -32,7 +32,12 @@
     "disabled": "このサーバーではルームを利用できません。",
     "unavailable": "サーバーは現在利用できません。少し待ってからもう一度試してください。",
     "internal": "問題が発生しました。少し待ってからもう一度試してください。",
-    "other": "今はこのルームに入れません。"
+    "other": "今はこのルームに入れません。",
+    "gateRefused": "このルームは特定のレート帯のプレイヤーだけが入れます。",
+    "emailNotVerified": "公開ルームに入るには、メールを確認してください。",
+    "levelTooLow": "リストから参加するにはレベル{{level}}が必要です。",
+    "accountTooNew": "アカウントが新しすぎます。明日もう一度試してください。",
+    "publicRoomsBlocked": "今は公開ルームに参加できません。"
   },
   "wait": {
     "seconds_other": "{{count}}秒",
@@ -47,7 +52,8 @@
       "open": "開いています",
       "playing": "ゲーム中",
       "full": "満員",
-      "closed": "閉じています"
+      "closed": "閉じています",
+      "gated": "条件外"
     },
     "rowLabel": "{{name}}のルーム、{{state}}、{{max}}人中{{n}}人",
     "rowLabelClosed": "{{name}}のルーム、{{state}}",
@@ -63,7 +69,9 @@
     "fullToast": "ルームは今満員です。",
     "loading": "入ったことのあるルームを読み込み中",
     "loadError": "読み込めませんでした。",
-    "retry": "再試行"
+    "retry": "再試行",
+    "showAllShort": "すべて表示",
+    "closedLine_other": "入ったことのあるルーム{{count}}件 · 今は閉じています"
   },
   "inRoom": {
     "switchTitle": "{{name}}のルームに移動しますか？",
@@ -185,7 +193,24 @@
     },
     "lockHint": "開けるかルームが閉じるまで、新しい人は入れません",
     "subtitle": "{{name}}のルーム",
-    "title": "ルーム設定"
+    "title": "ルーム設定",
+    "public": {
+      "title": "だれが入れるか",
+      "private": "非公開",
+      "public": "公開",
+      "privateHint": "コードかリンクを持っている人だけ。",
+      "publicHint": "あなたが中にいる間、ルームタブに表示されます。",
+      "locked": "レベル{{level}}で解放",
+      "email": "公開するには、メールを確認してください。",
+      "blocked": "今はルームを公開できません。",
+      "verify": "今すぐ確認",
+      "gate": "レート条件",
+      "gateHint": "ルームが公開のときだけ適用",
+      "language": "ルームの言語",
+      "languageAuto": "自動 · {{language}}",
+      "failed": "保存できませんでした。もう一度試してください。",
+      "needLevel": "公開するにはレベル{{level}}が必要です。"
+    }
   },
   "table": {
     "badge": {
@@ -198,7 +223,9 @@
       "closing": "オーナーが退出しました。ゲーム終了後にルームは閉じます。",
       "gameFailed": "ゲームを開始できませんでした。もう一度お試しください。",
       "lost": "接続が切れました。再接続中…",
-      "serverUpdating": "サーバーを更新中です。ルームに戻ります…"
+      "serverUpdating": "サーバーを更新中です。ルームに戻ります…",
+      "public": "あなたのルームは公開中です",
+      "makePrivate": "非公開にする"
     },
     "button": {
       "invite": "友達を招待",
@@ -315,6 +342,121 @@
       "codeRotatedA11y": "ルームコードが変更されました。新しいコードはルームのオーナーに聞いてください。"
     },
     "shareMessage": "一緒にSudoku Fightで遊ぼう！ルームコード：{{code}}\n{{link}}",
-    "title": "{{name}}のルーム"
+    "title": "{{name}}のルーム",
+    "idle": {
+      "title": "まだいますか？",
+      "here": "いるよ",
+      "body_other": "応答がないと、{{count}}秒後にルームは非公開になります。"
+    },
+    "notice": {
+      "title": "ルームは非公開になりました",
+      "privateIdle": "動きがなかったため、ルームは非公開に戻りました。",
+      "privateBlocked": "今はルームを公開できないため、非公開になっています。",
+      "privateAdmin": "運営チームがルームを非公開にしました。",
+      "privateSwitchOff": "公開ルームは今利用できません。ルームは非公開です。"
+    },
+    "reset": {
+      "title": "ルームは非公開になりました",
+      "level": "公開するにはレベル{{level}}が必要です。",
+      "email": "公開するには確認済みのメールが必要です。",
+      "blocked": "今は公開できません。",
+      "ok": "わかりました"
+    }
+  },
+  "gateText": {
+    "upTo": "{{max}}まで",
+    "limit": "{{type}} {{range}}"
+  },
+  "gate": {
+    "title": "レート条件",
+    "explain": "条件はリストから参加する人に適用されます。コードやリンクがあれば、いつでも入れます。",
+    "and": "かつ",
+    "options": {
+      "none": "制限なし",
+      "min": "下限",
+      "max": "上限",
+      "range": "範囲"
+    },
+    "mine": "あなた {{rating}}",
+    "league": "{{league}}以上",
+    "nearMe": "自分の近く {{span}}",
+    "settled": "レート確定済みのプレイヤーのみ",
+    "settledHint": "レートが暫定のプレイヤーは入れません",
+    "summary": "リストでの条件：{{gate}}",
+    "error": "下限が上限より高くなっています。",
+    "save": "保存",
+    "saved": "条件を保存しました",
+    "failed": "条件を保存できませんでした。もう一度試してください。",
+    "leave": {
+      "title": "保存せずに戻りますか？",
+      "keep": "編集を続ける",
+      "discard": "保存せずに戻る"
+    },
+    "rowLabel": "{{type}}、{{value}}"
+  },
+  "tab": {
+    "title": "ルーム",
+    "mineClosed": "あなたのルームは閉じています",
+    "mineOpen": "あなたのルームは開いています · {{n}}人",
+    "minePublic": "開いています · 公開 · {{n}}人",
+    "listTitle": "公開ルーム",
+    "search": "オーナー名またはコードで検索",
+    "searchLabel": "ルームを検索",
+    "searchClear": "検索をクリア",
+    "codeSuggest": "コード {{code}} で参加",
+    "codeSuggestHint": "コードなら条件なし",
+    "all": "すべて",
+    "joinable": "入れるルームのみ",
+    "myLanguage": "自分の言語",
+    "join": "参加",
+    "joinHint": "ルームに入ります",
+    "state": {
+      "waiting": "待機中",
+      "playing": "対戦中",
+      "full": "満員",
+      "gated": "条件外"
+    },
+    "card": {
+      "openToAll": "だれでも参加可",
+      "settled": "確定レートのみ",
+      "together": "一緒に遊んだ",
+      "need": "{{type}} {{range}} が必要",
+      "needSettled": "{{type}}の確定レートが必要",
+      "more": "ほか{{n}}件",
+      "label": "{{name}}のルーム、{{type}}、{{max}}人中{{n}}人、{{state}}"
+    },
+    "loading": "ルームを読み込み中",
+    "loadError": "ルームを読み込めませんでした",
+    "retry": "再試行",
+    "offlineTitle": "サーバーに接続できません",
+    "offlineBody": "ルームは接続中に利用できます。",
+    "emptyTitle": "今開いているルームはありません。",
+    "emptyBody": "オーナーが中にいて公開中のルームがここに表示されます。",
+    "openMine": "自分のルームを公開する",
+    "openLocked": "レベル{{level}}で解放",
+    "playRanked": "ランク戦をする",
+    "filterEmptyTitle": "条件に合うルームはありません",
+    "clearFilter": "絞り込みを解除",
+    "searchEmpty": "名前が{{q}}で始まるプレイヤーの開いているルームはありません",
+    "searchNote": "非公開のルームや閉じたルームは検索に出ません。",
+    "end": "これで全部です。オーナーが中にいて公開中のルームがここに表示されます。",
+    "notAvailable": "公開ルームは今利用できません。",
+    "notEligible": {
+      "title": "レート条件",
+      "subtitle": "リストからは条件を満たした人だけ",
+      "need": "{{type}}：{{range}} が必要",
+      "unsettled": "あなた {{rating}} · まだ暫定",
+      "note": "条件はリストから参加するときだけです。オーナーからコードをもらえば、いつでも入れます。",
+      "ok": "わかりました",
+      "below_other": "あなた {{rating}} · あと{{count}}ポイント",
+      "above_other": "あなた {{rating}} · {{count}}ポイント上回っています"
+    },
+    "email": {
+      "title": "メールを確認",
+      "verify": "今すぐ確認"
+    },
+    "searchShort_other": "{{count}}文字以上入力してください",
+    "newRooms_other": "新しいルーム{{count}}件",
+    "filterEmptyBody_other": "絞り込みなしなら開いているルーム{{count}}件"
   }
 }

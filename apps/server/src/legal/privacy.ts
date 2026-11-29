@@ -203,12 +203,36 @@ const ORIGINAL_EVENT_DETAILS: Record<TelemetryEventName, Record<OriginalLegalLan
     en: ['A room is removed from “Rooms I was in”', '—'],
   },
   room_settings: {
-    he: ['בעל החדר משנה את הגדרות החדר', 'סגנון החדר שנבחר (או בלי)'],
-    en: ['The owner changes the room’s settings', 'The room style picked (or none)'],
+    he: [
+      'בעל החדר משנה את הגדרות החדר',
+      'סגנון החדר שנבחר (או בלי), האם החדר פרטי או ציבורי, ובכמה סוגי משחק יש שער דירוג (לא המספרים)',
+    ],
+    en: [
+      'The owner changes the room’s settings',
+      'The room style picked (or none), whether the room is private or public, and how many game types have a rating gate (not the numbers)',
+    ],
   },
   room_code_rotate: {
     he: ['בעל החדר מחליף את קוד החדר', 'כמה החלפות נשארו ב־30 הימים (לא את הקוד)'],
     en: ['The owner changes the room’s code', 'How many changes are left in the 30 days (not the code)'],
+  },
+  rooms_list: {
+    he: ['רשימת החדרים הציבוריים מוצגת', 'כמה חדרים מוצגים, ולכמה מהם אפשר להיכנס'],
+    en: ['The list of public rooms is shown', 'How many rooms are shown, and how many of them you can enter'],
+  },
+  rooms_search: {
+    he: ['חיפוש ברשימת החדרים לפי שם בעל החדר', 'כמה חדרים נמצאו (לא מה חיפשתם)'],
+    en: [
+      'The list of rooms is searched by the owner’s name',
+      'How many rooms were found (not what you searched for)',
+    ],
+  },
+  rooms_join_refused: {
+    he: ['ההצטרפות לחדר מהרשימה נדחתה', 'הסיבה (למשל שער הדירוג או רמה נמוכה מדי)'],
+    en: [
+      'Joining a room from the list was refused',
+      'The reason (for example the rating gate, or a level too low)',
+    ],
   },
 };
 
@@ -281,7 +305,7 @@ const ORIGINALS: OriginalTexts = {
           {
             list: [
               '**משחקים מדורגים** (נשמרים בשרת): הלוח, כל מהלך עם הזמן שלו, ההפרעות והתגובות ששלחתם, הניקוד, הטעויות, המיקום, הדירוג לפני המשחק ואחריו, ואיך המשחק הסתיים. מהם נבנים ההיסטוריה, הצפייה החוזרת (Replay) והסטטיסטיקה.',
-              '**משחקים עם חברים** (בחדר עם קוד; נשמרים בשרת כמו משחק מדורג, אבל בלי דירוג): אותם פרטים, חוץ מהדירוג. הם מופיעים בהיסטוריה ובצפייה החוזרת שלכם, ומי ששיחק איתכם מופיע ב"יריבים אחרונים". הקוד וההגדרות של החדר שלכם, השחקנים שהוצאתם מהחדר שלכם או חסמתם ממנו (עד שתבטלו), והרשימה "חדרים שהייתי בהם" (עד 20 חדרים, ולכל אחד מתי ואיך נכנסתם אליו לאחרונה; אפשר להסיר ממנה חדר) נשמרים בשרת עד שתמחקו את החשבון, ומי נמצא בחדר ברגע זה נשמר רק בזיכרון של השרת.',
+              '**משחקים עם חברים** (בחדר עם קוד; נשמרים בשרת כמו משחק מדורג, אבל בלי דירוג): אותם פרטים, חוץ מהדירוג. הם מופיעים בהיסטוריה ובצפייה החוזרת שלכם, ומי ששיחק איתכם מופיע ב"יריבים אחרונים". הקוד וההגדרות של החדר שלכם, השחקנים שהוצאתם מהחדר שלכם או חסמתם ממנו (עד שתבטלו), והרשימה "חדרים שהייתי בהם" (עד 20 חדרים, ולכל אחד מתי ואיך נכנסתם אליו לאחרונה; אפשר להסיר ממנה חדר) נשמרים בשרת עד שתמחקו את החשבון, ומי נמצא בחדר ברגע זה נשמר רק בזיכרון של השרת. אם תפתחו את החדר שלכם לציבור, השם, האווטאר, המדינה, הליגה והדירוג שלכם, וכמה שחקנים נמצאים בחדר, מוצגים ברשימת החדרים הציבוריים כל עוד אתם בחדר. חסימה מחדרים ציבוריים (של הצוות, או אוטומטית אחרי הוצאות חוזרות) נשמרת בשרת עד שהיא מסתיימת או עד שתמחקו את החשבון.',
               '**דירוגים, XP, רמה והישגים.**',
               '**אילו לוחות שיחקתם ומול מי:** כדי לא לתת לכם את אותו לוח או את אותו יריב שוב ושוב.',
               '**קצב המשחק שלכם:** בסוף כל משחק מדורג אנחנו מחשבים מהמהלכים שלכם את הזמן הממוצע שלכם למהלך (בהתחשב בקושי של המשבצות), ושומרים אותו עם המשחק, יחד עם מספר המהלכים שנמדדו. ממנו, משיעור הטעויות שלכם ומהתוצאות שלכם מול יריבים ממוחשבים נקבע הקצב של יריב ממוחשב, כשאין שחקנים זמינים (ראו [תנאי השימוש](terms)). הקצב לא מוצג לשחקנים אחרים.',
@@ -517,7 +541,7 @@ const ORIGINALS: OriginalTexts = {
           {
             list: [
               '**Ranked games** (kept on the server): the board, every move with its timing, the interferences and reactions you sent, your score, mistakes, place, rating before and after, and how the game ended. They make your history, replays and stats.',
-              '**Games with friends** (in a room with a code; kept on the server like a ranked game, but without a rating): the same details, except the rating. They appear in your history and replays, and the players you played with appear under “recent opponents”. Your room’s code and settings, the players you took out of your room or banned from it (until you lift that), and your list “Rooms I’ve been in” (up to 20 rooms, each with when and how you last entered it; you can remove a room from it) are kept on the server until you delete your account, and who is in a room right now is kept only in the server’s memory.',
+              '**Games with friends** (in a room with a code; kept on the server like a ranked game, but without a rating): the same details, except the rating. They appear in your history and replays, and the players you played with appear under “recent opponents”. Your room’s code and settings, the players you took out of your room or banned from it (until you lift that), and your list “Rooms I’ve been in” (up to 20 rooms, each with when and how you last entered it; you can remove a room from it) are kept on the server until you delete your account, and who is in a room right now is kept only in the server’s memory. If you open your room to the public, your name, avatar, country, league and rating, and how many players are in the room, are shown in the list of public rooms while you are in it. A block from public rooms (by the team, or automatic after repeated removals) is kept on the server until it ends or you delete your account.',
               '**Ratings, XP, level and achievements.**',
               '**Which puzzles you played, and against whom:** so you don’t get the same puzzle or opponent again and again.',
               '**Your pace:** at the end of each ranked game we work out, from your moves, your average time per move (allowing for how hard each cell was), and keep it with the game, with the number of moves it was measured on. From it, your mistake rate and your results against computer-controlled opponents, we set the pace of a computer-controlled opponent when no players are available (see the [Terms of Use](terms)). Your pace is not shown to other players.',

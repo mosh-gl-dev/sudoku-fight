@@ -58,6 +58,61 @@ export class CodeMissCounter {
   }
 }
 
+/**
+ * Phase B (§8.7) [R52]: the different rooms an account joined from the list within the window (12 an hour). A room
+ * joined again within the window is not a new one; the oldest join leaves the window by itself. Ask allows() with
+ * the room before the join and record() after it succeeded. In memory: a server update forgets it.
+ */
+export class ListJoinCounter {
+  private readonly joins = new Map<string, Map<string, number>>();
+  private readonly rule: RateLimitRule;
+  private readonly maxKeys: number;
+
+  constructor(
+    private readonly now: () => number,
+    rule: RateLimitRule = DEFAULT_ROOMS_LIMITS.listJoins,
+    maxKeys = 50_000,
+  ) {
+    this.rule = rule;
+    this.maxKeys = maxKeys;
+  }
+
+  /** The rooms this account joined from the list in the window, by when (old ones dropped). */
+  private recent(accountId: string): Map<string, number> {
+    const rooms = this.joins.get(accountId) ?? new Map<string, number>();
+    const from = this.now() - this.rule.windowMs;
+    for (const [roomId, at] of rooms) if (at <= from) rooms.delete(roomId);
+    return rooms;
+  }
+
+  /** May this account join this room from the list now? A room already in its window always may. */
+  allows(accountId: string, roomId: string): boolean {
+    const rooms = this.recent(accountId);
+    return rooms.has(roomId) || rooms.size < this.rule.limit;
+  }
+
+  /** How long until one more room may be joined (0: now). */
+  retryAfterMs(accountId: string): number {
+    const rooms = this.recent(accountId);
+    if (rooms.size < this.rule.limit) return 0;
+    const oldest = Math.min(...rooms.values());
+    return Math.max(0, oldest + this.rule.windowMs - this.now());
+  }
+
+  /** A join from the list succeeded. */
+  record(accountId: string, roomId: string): void {
+    const rooms = this.recent(accountId);
+    rooms.set(roomId, this.now());
+    this.joins.delete(accountId);
+    this.joins.set(accountId, rooms);
+    while (this.joins.size > this.maxKeys) {
+      const oldest = this.joins.keys().next();
+      if (oldest.done === true) break;
+      this.joins.delete(oldest.value);
+    }
+  }
+}
+
 /** The buckets of §8.7 the routes take from (the per-IP miss count included). */
 export interface RoomsLimiters {
   /** Per account. */
@@ -68,10 +123,12 @@ export interface RoomsLimiters {
   joinPerIp: RateLimiter;
   /** Per account: "חדרים שהייתי בהם", read and remove. */
   list: RateLimiter;
-  /** Per account: "חסומים", read and lift. */
+  /** Per account: "חסומים", read and lift, and every settings change. */
   settings: RateLimiter;
   /** Per IP. */
   codeMisses: CodeMissCounter;
+  /** Phase B, per account: the different rooms joined from the list. */
+  listJoins: ListJoinCounter;
 }
 
 export function createRoomsLimiters(
@@ -87,6 +144,7 @@ export function createRoomsLimiters(
     list: bucket(limits.list),
     settings: bucket(limits.settings),
     codeMisses: new CodeMissCounter({ rule: limits.codeMissesPerIp, now }),
+    listJoins: new ListJoinCounter(now, limits.listJoins),
   };
 }
 

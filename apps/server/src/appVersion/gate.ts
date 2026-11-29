@@ -47,7 +47,7 @@ import type { GameRoomLog } from '../rooms/GameRoom';
  * - GET /health: the app's own check (at start, on every return to the foreground);
  * - everything under /v1, before sign-in and rate limits, EXCEPT POST /v1/events: the usage reports must still
  *   arrive (`app_update_required`, and installs.app_version, which shows who is stuck on an old version); and
- *   EXCEPT the four room entries (POST /v1/rooms/mine/enter, code/join, back, visited/join), which the rooms
+ *   EXCEPT the room entries (POST /v1/rooms/mine/enter, code/join, back, visited/join, public/join), which the rooms
  *   router judges itself (roomsPermanent/router.ts, judgeAppVersion): a player of the room's running game gets a
  *   ticket back into it (the way back to its game), anyone else gets the 426;
  * - POST /matchmake/{create,join,joinOrCreate}/…: a new game or seat.
@@ -283,6 +283,8 @@ const ROOM_ENTRY_PATHS: ReadonlySet<string> = new Set([
   ROOMS_PATHS.codeJoin,
   ROOMS_PATHS.back,
   ROOMS_PATHS.visitedJoin,
+  // Phase B (stage 20): the entry from the public list.
+  ROOMS_PATHS.publicJoin,
 ]);
 
 /**

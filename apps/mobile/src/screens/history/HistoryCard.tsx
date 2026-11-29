@@ -92,7 +92,12 @@ export function HistoryCard({ entry: e, myAvatar, now, onOpen, onOpenPlayer }: H
     : e.ratingDelta === null
       ? null
       : signedText(e.ratingDelta, decimal);
-  const mode = e.friends ? t('friends:mode') : t(`card.mode.${e.mode}`);
+  // A public room's game (9.4): "בחדר · בלי דירוג"; else a room's with friends: "עם חברים".
+  const mode = e.publicRoom
+    ? t('friends:modePublic')
+    : e.friends
+      ? t('friends:mode')
+      : t(`card.mode.${e.mode}`);
   const type = tg(`type.${e.gameType}`);
   const outcome = t(`card.outcome.${e.outcome}`);
   const label = t('card.label', {

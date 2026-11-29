@@ -3,7 +3,11 @@ import {
   AVATAR_CATALOG,
   AVATAR_CATALOG_HEADER,
   type MyRoom,
+  publicRoomsPath,
+  type PublicRoomsQuery,
+  type PublicRoomsResponse,
   readMyRoom,
+  readPublicRooms,
   readRoomBans,
   readRoomsProblem,
   readRoomTicket,
@@ -14,6 +18,7 @@ import {
   type RoomCodeJoinRequest,
   type RoomEnterMineRequest,
   type RoomPatchMineRequest,
+  type RoomPublicJoinRequest,
   ROOMS_PATHS,
   type RoomsProblem,
   type RoomsResult,
@@ -61,8 +66,12 @@ export interface RoomsHttp {
   liftBan(playerId: PlayerId): Promise<RoomsResult<void>>;
   visited(): Promise<RoomsResult<VisitedRoom[]>>;
   removeVisited(roomId: string): Promise<RoomsResult<void>>;
-  /** PATCH /v1/rooms/mine (A2): the tagline. */
+  /** PATCH /v1/rooms/mine: the tagline (A2), the visibility, the gate, settled only and the language (B). */
   patchMine(body: RoomPatchMineRequest): Promise<RoomsResult<MyRoom>>;
+  /** GET /v1/rooms/public (phase B): a page of the Rooms tab's list. */
+  publicList(query: PublicRoomsQuery): Promise<RoomsResult<PublicRoomsResponse>>;
+  /** POST /v1/rooms/public/join (phase B): "הצטרף" on a card. */
+  publicJoin(body: RoomPublicJoinRequest): Promise<RoomsResult<RoomTicket>>;
   /** POST /v1/rooms/mine/code (A2): "החלף קוד". A cap answer keeps `cap` and `retryAfterSec`. */
   rotateCode(): Promise<RoomsResult<MyRoom>>;
 }
@@ -169,6 +178,8 @@ export function createRoomsHttp(deps: RoomsHttpDeps): RoomsHttp {
     removeVisited: (roomId) => call('DELETE', visitedRoomPath(roomId)).then(none),
     patchMine: (body) => call('PATCH', ROOMS_PATHS.mine, body).then(myRoom),
     rotateCode: () => call('POST', ROOMS_PATHS.mineCode).then(myRoom),
+    publicList: (query) => call('GET', publicRoomsPath(query)).then(as(readPublicRooms)),
+    publicJoin: (body) => call('POST', ROOMS_PATHS.publicJoin, body).then(ticket),
   };
 }
 

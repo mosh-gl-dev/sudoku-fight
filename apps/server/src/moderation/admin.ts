@@ -136,6 +136,26 @@ export async function recordMinAppVersion(
  * phase, members }` or `roomPrivate` `{ roomId, from }`; the player is the room's owner. Never the room's code
  * and never names. In the caller's transaction when it gives one.
  */
+/**
+ * Phase B's admin actions (rooms spec 16.8): `roomsPublicSwitch` (no player), `publicRoomsBlock`, `sanctionLift`,
+ * `sanctionExtend` (the player the sanction is on). Never a code, never a name.
+ */
+export async function recordPublicRoomsAction(
+  db: Db,
+  admin: string,
+  action: 'roomsPublicSwitch' | 'publicRoomsBlock' | 'sanctionLift' | 'sanctionExtend',
+  targetUserId: string | null,
+  details: AuditDetails,
+  now: number,
+): Promise<AdminAuditEntry> {
+  const [row] = await db
+    .insert(adminAudit)
+    .values({ adminEmail: admin, action, targetUserId, details, createdAt: new Date(now) })
+    .returning();
+  if (row === undefined) throw new Error('insert into admin_audit returned nothing');
+  return toAuditEntry(row);
+}
+
 export async function recordRoomAction(
   db: Db,
   admin: string,

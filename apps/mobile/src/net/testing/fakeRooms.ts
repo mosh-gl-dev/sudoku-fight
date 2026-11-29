@@ -3,6 +3,8 @@ import type { PlayerId } from '@sudoku-fight/engine';
 import type {
   MatchSeatReservation,
   MyRoom,
+  PublicRoomCard,
+  PublicRoomsResponse,
   RoomBan,
   RoomClosedReason,
   RoomMemberView,
@@ -31,9 +33,17 @@ export const reservationOf = (roomId = 'lobby-1'): MatchSeatReservation => ({
 });
 
 export function ticketOf(
-  o: { roomId?: string; back?: string; owner?: string; phase?: RoomTicket['room']['phase'] } = {},
+  o: {
+    roomId?: string;
+    back?: string;
+    owner?: string;
+    phase?: RoomTicket['room']['phase'];
+    visibility?: RoomTicket['room']['visibility'];
+    visibilityReset?: RoomTicket['visibilityReset'];
+  } = {},
 ): RoomTicket {
   return {
+    ...(o.visibilityReset && { visibilityReset: o.visibilityReset }),
     reservation: reservationOf(),
     room: {
       roomId: o.roomId ?? ROOM_ID,
@@ -42,6 +52,7 @@ export function ticketOf(
       members: 2,
       maxMembers: 4,
       phase: o.phase ?? 'waiting',
+      visibility: o.visibility ?? 'private',
     },
     back: o.back ?? 'back-1',
   };
@@ -95,7 +106,35 @@ export function myRoomOf(o: Partial<MyRoom> = {}): MyRoom {
     members: 0,
     maxMembers: 4,
     rotations: { left: 3, max: 3, nextAt: null },
+    // Phase B (stage 20): private, no gate, automatic language; the switch off.
+    visibility: 'private',
+    gate: {},
+    settledOnly: false,
+    language: null,
+    publicCheck: { ok: false, missing: 'switchOff', xp: 0, needXp: 600, level: 1, needLevel: 3 },
     ...o,
+  };
+}
+
+/** A card of the Rooms tab's list (phase B): Dana's open room by default, two of four seats taken. */
+export function publicCardOf(o: Partial<PublicRoomCard> & { name?: string } = {}): PublicRoomCard {
+  const { name, ...rest } = o;
+  const members = rest.members ?? 2;
+  const maxMembers = rest.maxMembers ?? 4;
+  return {
+    roomId: ROOM_ID,
+    owner: { name: name ?? 'Dana', avatarId: 'av00', country: null, league: 'gold', rating: 1318 },
+    gameType: 'fast',
+    members,
+    maxMembers,
+    seats: Array.from({ length: maxMembers }, (_, i) => i < members),
+    phase: 'waiting',
+    state: 'open',
+    gate: [],
+    settledOnly: false,
+    language: 'he',
+    playedTogether: false,
+    ...rest,
   };
 }
 
@@ -158,6 +197,8 @@ export class FakeRoomsServer {
   visitedRooms: VisitedRoom[] = [];
   myRoomValue: MyRoom | null = null;
   bansValue: RoomBan[] = [];
+  /** GET /v1/rooms/public (phase B): every query answers this page unless `answers` says otherwise. */
+  publicValue: PublicRoomsResponse = { rooms: [], nextCursor: null, total: 0 };
   private readonly answers = new Map<Route, Answer[]>();
   private readonly always = new Map<Route, Answer>();
 
@@ -202,14 +243,25 @@ export class FakeRoomsServer {
       this.answer('removeVisited', { roomId }, () => {
         this.visitedRooms = this.visitedRooms.filter((r) => r.roomId !== roomId);
       }),
-    // A2: the tagline and "החלף קוד" change my room as the server would (myRoomValue, made when there is none).
+    // A2 and B: the settings and "החלף קוד" change my room as the server would (myRoomValue, made when there is
+    // none). A tagline of null takes it away; every other key given replaces its value.
     patchMine: (body) =>
       this.answer('patchMine', body, () => {
-        const { tagline, ...rest } = this.myRoomValue ?? myRoomOf();
-        void tagline;
-        this.myRoomValue = body.tagline === null ? rest : { ...rest, tagline: body.tagline };
+        const { tagline: was, ...rest } = this.myRoomValue ?? myRoomOf();
+        const tagline = body.tagline === undefined ? was : body.tagline;
+        const room: MyRoom = {
+          ...rest,
+          ...(body.visibility !== undefined && { visibility: body.visibility }),
+          ...(body.gate !== undefined && { gate: body.gate }),
+          ...(body.settledOnly !== undefined && { settledOnly: body.settledOnly }),
+          ...(body.language !== undefined && { language: body.language }),
+        };
+        this.myRoomValue = tagline == null ? room : { ...room, tagline };
         return this.myRoomValue;
       }),
+    publicList: (query) => this.answer('publicList', query, () => this.publicValue),
+    publicJoin: (body) =>
+      this.answer('publicJoin', body, () => ticketOf({ roomId: body.roomId, visibility: 'public' })),
     rotateCode: () =>
       this.answer('rotateCode', undefined, () => {
         const room = this.myRoomValue ?? myRoomOf();

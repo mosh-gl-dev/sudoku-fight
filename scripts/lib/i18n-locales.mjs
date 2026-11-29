@@ -269,6 +269,7 @@ export const SAME_AS_ENGLISH_OK = {
       'account:fields.avatar',
       'player:bot',
       'ui:nav.tabs.home',
+      'ui:nav.tabs5.home',
     ),
     ...same('glossary: boss stays boss in Italian', 'levels:boss.chip'),
   },

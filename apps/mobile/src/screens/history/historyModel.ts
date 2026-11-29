@@ -54,6 +54,8 @@ export interface HistoryEntry {
    * [D81a]; the card says "עם חברים · בלי דירוג", and the "מדורג" filter leaves it out. Absent: not one.
    */
   friends?: true;
+  /** A game of a room that was public when it started (rooms spec 9.4, HistoryGame.publicRoom): "בחדר · בלי דירוג". */
+  publicRoom?: true;
 }
 
 const outcomeOfPlace = (place: number | null, players: readonly { place: number | null }[]) =>
@@ -95,6 +97,7 @@ export function rankedEntry(game: HistoryGame): HistoryEntry {
         ? Math.round(me.ratingAfter - me.ratingBefore)
         : null,
     ...(game.friends === true && { friends: true as const }),
+    ...(game.friends === true && game.publicRoom === true && { publicRoom: true as const }),
   };
 }
 
