@@ -502,6 +502,28 @@ describe('production and staging are separate apps', () => {
       expect({ key, value: production(key) }).toEqual({ key, value: staging(key) });
   });
 
+  it('production has no staging-only setting: no QA_*, no STEALTH_*, no ANDROID_APP_LINK_ALLOW_DEBUG_KEY', () => {
+    // The QA module, the stealth bot and the public debug key in the room links are for staging (first Play
+    // build, plan step 4.6). Any key of these families in fly.production.toml, whatever its value, fails here;
+    // comments may mention them.
+    const STAGING_ONLY = /^(?:QA_\w*|STEALTH_\w*|ANDROID_APP_LINK_ALLOW_DEBUG_KEY)$/;
+    const keysOf = (file: string) =>
+      read(file)
+        .split(/\r?\n/)
+        .map((line) => /^\s*([A-Za-z_][\w-]*)\s*=/.exec(line)?.[1])
+        .filter((key): key is string => key !== undefined);
+    expect(keysOf('fly.production.toml').filter((key) => STAGING_ONLY.test(key))).toEqual([]);
+    // The check reads real keys: staging has the stealth bot and the QA module, and they are found.
+    expect(keysOf('fly.toml').filter((key) => STAGING_ONLY.test(key))).toEqual(
+      expect.arrayContaining(['STEALTH_BOT_ENABLED', 'QA_ENABLED']),
+    );
+    // And a key of each family is caught (staging no longer sets the debug-key switch, since 92133bf).
+    for (const key of ['QA_OPEN', 'STEALTH_BOT_QUEUES', 'ANDROID_APP_LINK_ALLOW_DEBUG_KEY'])
+      expect({ key, caught: STAGING_ONLY.test(key) }).toEqual({ key, caught: true });
+    expect(STAGING_ONLY.test('ANDROID_APP_LINK_SHA256')).toBe(false);
+    expect(keysOf('fly.production.toml')).toEqual(expect.arrayContaining(['app', 'NODE_ENV', 'hard_limit']));
+  });
+
   it('public rooms (stage 20; rooms spec 10.6, 16.7) [R49]: on by default in staging only, with its memory and limits', () => {
     const staging = flyValue('fly.toml');
     const production = flyValue('fly.production.toml');

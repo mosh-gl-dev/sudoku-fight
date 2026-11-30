@@ -16,7 +16,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * to the development sign-in instead of crashing in a build without it.
  *
  * Stage 14: Analytics joins the Firebase plugins (without Apple's advertising identifier, and without Android's
- * AD_ID permission; firebase.json turns the rest of the ad features off), and a store build (eas.json's
+ * AD_ID and ad services permissions; firebase.json turns the rest of the ad features off; release builds also
+ * drop the template's unused permissions: blockedPermissionsOf below), and a store build (eas.json's
  * `production` profile) must have Firebase and a reachable game server, or it fails on EAS before it is built.
  *
  * "המשך עם Google" (Moshe, 14.10.2026; Android only for now, iOS later): with the Android Firebase file, the
@@ -313,6 +314,45 @@ export const isLocalApk = (env: AppConfigEnv): boolean => env.localApk === '1' &
  */
 export const AD_ID_PERMISSION = 'com.google.android.gms.permission.AD_ID';
 
+/**
+ * Android's Privacy Sandbox ad permissions, which Firebase Analytics' library (play-services-measurement) asks
+ * for too. Next to the "no Advertising ID" answer they would say the opposite (Play's App bundle explorer lists
+ * them), and the app uses neither: taken out wherever AD_ID is.
+ */
+export const AD_SERVICES_PERMISSIONS: readonly string[] = [
+  'android.permission.ACCESS_ADSERVICES_AD_ID',
+  'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+];
+
+/**
+ * Permissions of Expo's Android template the app never uses: drawing over other apps (React Native's
+ * development overlay) and the shared storage (the app keeps its data in its own folder). Taken out of release
+ * builds with Firebase (the store's, and `npm run apk`'s, so the APK that is tested has the store build's
+ * permissions); a development build keeps them (isDevelopmentBuild).
+ */
+export const TEMPLATE_PERMISSIONS: readonly string[] = [
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.READ_EXTERNAL_STORAGE',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+];
+
+/**
+ * A build with the development tools: on this PC anything but `npm run apk` (`expo run:android`, `expo start`),
+ * and on EAS the `development` profile.
+ */
+export const isDevelopmentBuild = (env: AppConfigEnv): boolean =>
+  isLocalBuild(env) ? !isLocalApk(env) : env.profile === 'development';
+
+/**
+ * What a build with Android's Firebase file takes out of the manifest (`blockedPermissions`: prebuild writes
+ * each with tools:node="remove"): the advertising permissions always, the template's in release builds.
+ */
+export const blockedPermissionsOf = (env: AppConfigEnv): string[] => [
+  AD_ID_PERMISSION,
+  ...AD_SERVICES_PERMISSIONS,
+  ...(isDevelopmentBuild(env) ? [] : TEMPLATE_PERMISSIONS),
+];
+
 /** The config plugin of @react-native-google-signin/google-signin, in its Firebase form (no options). */
 export const GOOGLE_SIGN_IN_PLUGIN = '@react-native-google-signin/google-signin';
 
@@ -473,7 +513,7 @@ export function resolveAppConfig(
       ...(android
         ? {
             googleServicesFile: android,
-            blockedPermissions: [...(base.android?.blockedPermissions ?? []), AD_ID_PERMISSION],
+            blockedPermissions: [...(base.android?.blockedPermissions ?? []), ...blockedPermissionsOf(env)],
           }
         : null),
     },

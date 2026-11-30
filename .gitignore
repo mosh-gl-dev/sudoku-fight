@@ -37,6 +37,11 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 *.log
+# Git Bash crash dumps (bash.exe.stackdump)
+*.stackdump
+# Raw device logcat dumps of the QA runs (big; they stay on this PC). `eas build` with `requireCommit`
+# refuses a tree with untracked files, and its own "commit changes" prompt would add them all.
+/docs/handoff/*/data/k1-logcat-*
 
 # OS and editors
 .DS_Store

@@ -188,10 +188,22 @@ describe('settings (spec §4.1)', () => {
   });
 
   it('a build that did not say its commit (Metro, EAS) shows the server alone', async () => {
-    const version = { version: '1.0.0', build: null, server: 'production' };
+    const version = { version: '1.0.0', build: null, server: 'staging' };
     await renderApp('/settings', { settings: () => <SettingsScreen version={version} /> });
     expect(screen.getByTestId('app-version-details')).toHaveTextContent(
-      ltr(`production · מנוע ${ltr(String(ENGINE_VERSION))}`),
+      ltr(`staging · מנוע ${ltr(String(ENGINE_VERSION))}`),
+    );
+  });
+
+  it('the store build does not show the word "production": the engine alone (play-release plan, step 4.5)', async () => {
+    const version = { version: '1.2.0', build: null, server: 'production' };
+    await renderApp('/settings', { settings: () => <SettingsScreen version={version} /> });
+    expect(screen.getByTestId('app-version-details')).toHaveTextContent(
+      ltr(`מנוע ${ltr(String(ENGINE_VERSION))}`),
+    );
+    expect(screen.getByTestId('app-version')).toHaveProp(
+      'accessibilityLabel',
+      `גרסה ${ltr('1.2.0')}, מנוע ${ltr(String(ENGINE_VERSION))}`,
     );
   });
 

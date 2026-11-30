@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { ExpoConfig } from 'expo/config';
@@ -15,13 +15,16 @@ import {
 } from '../../scripts/lib/build-apk.mjs';
 import appConfig, {
   AD_ID_PERMISSION,
+  AD_SERVICES_PERMISSIONS,
   allowsCleartext,
   APP_SCHEME,
   type AppConfigEnv,
   assertStoreBuildHasFirebase,
   assertStoreBuildHasServer,
   assertStoreBuildWithoutDebugKey,
+  blockedPermissionsOf,
   GOOGLE_SIGN_IN_PLUGIN,
+  isDevelopmentBuild,
   isLocalApk,
   isStoreBuild,
   LOCAL_BUILD_PLUGINS,
@@ -31,6 +34,7 @@ import appConfig, {
   roomLinkHostOf,
   STORE_PROFILES,
   TEMPLATE_DEBUG_KEY_SHA1,
+  TEMPLATE_PERMISSIONS,
 } from '../../app.config';
 
 /**
@@ -92,13 +96,70 @@ describe('app.config.ts and Firebase', () => {
       '@react-native-firebase/analytics',
       { ios: { withoutAdIdSupport: true } },
     ]);
+    // What app.json blocks stays; a development build on this PC keeps the template's permissions.
     expect(config.android?.blockedPermissions).toEqual([
       'android.permission.RECORD_AUDIO',
       'com.google.android.gms.permission.AD_ID',
+      'android.permission.ACCESS_ADSERVICES_AD_ID',
+      'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
     ]);
     expect(AD_ID_PERMISSION).toBe('com.google.android.gms.permission.AD_ID');
     // Without Firebase there is no Analytics library, and nothing to block.
     expect(resolve().android?.blockedPermissions).toBeUndefined();
+  });
+
+  describe('permissions the app does not use (Play release plan, step 4.1)', () => {
+    const ADS = [
+      'com.google.android.gms.permission.AD_ID',
+      'android.permission.ACCESS_ADSERVICES_AD_ID',
+      'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+    ];
+    const TEMPLATE = [
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+    ];
+    const blocked = (env: Partial<AppConfigEnv>) =>
+      resolve({ googleServicesJson: ANDROID_FILE, ...env }).android?.blockedPermissions;
+    const STORE = {
+      easBuild: 'true',
+      profile: 'production',
+      platform: 'android',
+      server: { host: 'sudokufight.app', secure: 'true' },
+    };
+
+    it('a store build blocks all five, with AD_ID', () => {
+      expect(blocked(STORE)).toEqual([...ADS, ...TEMPLATE]);
+      expect(AD_SERVICES_PERMISSIONS).toEqual(ADS.slice(1));
+      expect(TEMPLATE_PERMISSIONS).toEqual(TEMPLATE);
+    });
+
+    it("EAS's preview build and the APK of `npm run apk` have the store build's permissions", () => {
+      expect(blocked({ easBuild: 'true', profile: 'preview', platform: 'android' })).toEqual([
+        ...ADS,
+        ...TEMPLATE,
+      ]);
+      expect(blocked({ localApk: '1' })).toEqual([...ADS, ...TEMPLATE]);
+    });
+
+    it('a development build (on this PC, or EAS development) keeps the template permissions', () => {
+      expect(blocked({})).toEqual(ADS);
+      expect(blocked({ easBuild: 'true', profile: 'development', platform: 'android' })).toEqual(ADS);
+      expect(isDevelopmentBuild({ ...NO_ENV })).toBe(true);
+      expect(isDevelopmentBuild({ ...NO_ENV, localApk: '1' })).toBe(false);
+      // SF_LOCAL_APK means nothing on EAS's servers.
+      expect(isDevelopmentBuild({ ...NO_ENV, easBuild: 'true', profile: 'development', localApk: '1' })).toBe(
+        true,
+      );
+      expect(blockedPermissionsOf({ ...NO_ENV, ...STORE })).toEqual([...ADS, ...TEMPLATE]);
+    });
+
+    it('without Firebase nothing is blocked, in any build', () => {
+      expect(resolve({ localApk: '1' }).android?.blockedPermissions).toBeUndefined();
+      expect(
+        resolve({ easBuild: 'true', profile: 'preview', platform: 'android' }).android?.blockedPermissions,
+      ).toBeUndefined();
+    });
   });
 
   it('firebase.json keeps collection off until a release build turns it on, and every ad feature off', () => {
@@ -538,6 +599,30 @@ describe('app.json for the stores (stage 14)', () => {
     // ITSAppUsesNonExemptEncryption = NO (docs/store/LISTING-APPLE.md §6). Adding encryption of our own (not
     // the system's TLS) would make this false, and the answer in App Store Connect with it.
     expect(app.expo.ios?.config?.usesNonExemptEncryption).toBe(false);
+  });
+
+  it("expo-router's sitemap screen is off: sudokufight:///_sitemap lists no routes in a store build", () => {
+    // Play release plan, step 4.2. The screen listed every route of the app, the development tools too.
+    const router = (app.expo.plugins ?? []).find((p) => (Array.isArray(p) ? p[0] : p) === 'expo-router');
+    expect(router).toEqual(['expo-router', { sitemap: false }]);
+    expect(
+      (app.expo.plugins ?? []).filter((p) => (Array.isArray(p) ? p[0] : p) === 'expo-router'),
+    ).toHaveLength(1);
+  });
+
+  it('no screen of the app links to the sitemap', () => {
+    const SOURCE = /\.(?:ts|tsx)$/;
+    const root = join(__dirname, '..', '..');
+    const linking = (dir: string): string[] =>
+      readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => {
+        const path = `${dir}/${e.name}`;
+        if (e.isDirectory()) return e.name === '__tests__' ? [] : linking(path);
+        if (!SOURCE.test(e.name) || /\.test\.tsx?$/.test(e.name)) return [];
+        // Telemetry names the route only to leave it out of the screen views (screens.ts NOT_SCREENS).
+        if (path === 'src/services/telemetry/screens.ts') return [];
+        return readFileSync(join(root, path), 'utf8').includes('_sitemap') ? [path] : [];
+      });
+    expect([...linking('app'), ...linking('src')]).toEqual([]);
   });
 });
 

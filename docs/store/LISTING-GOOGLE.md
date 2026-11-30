@@ -72,8 +72,15 @@ Sign in with the demo account (email verified). Practice (Home → Play → "Pra
 ### Advertising ID
 
 - **התשובה: No.** האפליקציה לא משתמשת ב־Advertising ID.
-- **בקוד (✅):** ‏Firebase Analytics מוסיף בדרך כלל את ההרשאה `com.google.android.gms.permission.AD_ID`. ‏`apps/mobile/app.config.ts` חוסם אותה (`blockedPermissions`), ו־`apps/mobile/firebase.json` מכבה את איסוף מזהה הפרסום ואת אותות הפרסום.
-- **לבדוק בבנייה הראשונה:** ב־Play Console ← App bundle explorer ← Permissions, ש־`AD_ID` לא מופיעה. אם היא מופיעה, התשובה "No" לא נכונה. אז או מתקנים, או עונים "Yes" עם המטרה "Analytics", ומעדכנים את `DATA-SAFETY.md` ואת מדיניות הפרטיות.
+- **בקוד (✅):** ‏Firebase Analytics מוסיף בדרך כלל שלוש הרשאות פרסום. ‏`apps/mobile/app.config.ts` חוסם את שלושתן (`blockedPermissions`, הפונקציה `blockedPermissionsOf`), ו־`apps/mobile/firebase.json` מכבה את איסוף מזהה הפרסום ואת אותות הפרסום:
+  - `com.google.android.gms.permission.AD_ID`
+  - `android.permission.ACCESS_ADSERVICES_AD_ID`
+  - `android.permission.ACCESS_ADSERVICES_ATTRIBUTION`
+- **הרשאות מהתבנית של Expo שהאפליקציה לא משתמשת בהן:** נחסמות באותו מקום, בכל בנייה שאינה בניית פיתוח (בנייה לחנות, ‏preview, ו־`npm run apk`):
+  - `android.permission.SYSTEM_ALERT_WINDOW`
+  - `android.permission.READ_EXTERNAL_STORAGE`
+  - `android.permission.WRITE_EXTERNAL_STORAGE`
+- **לבדוק בבנייה הראשונה:** ב־Play Console ← App bundle explorer ← Permissions, שאף אחת משש ההרשאות האלה לא מופיעה. אם מופיעה אחת משלוש הרשאות הפרסום, התשובה "No" לא נכונה. אז או מתקנים, או עונים "Yes" עם המטרה "Analytics", ומעדכנים את `DATA-SAFETY.md` ואת מדיניות הפרטיות.
 
 ## 4. Content rating (שאלון IARC)
 

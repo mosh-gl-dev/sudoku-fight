@@ -11,8 +11,9 @@ import { LANGUAGES, PSEUDO_LANGUAGES } from '../i18n/languages';
 /**
  * plugins/withAppLocales.js (localization plan §1 and 0יא; D103, D118): the languages the system settings
  * offer for the app, from src/i18n/enabled-languages.json: res/xml/locales_config.xml and
- * `android:localeConfig` on Android, CFBundleLocalizations on iOS, and nothing else (no
- * `resourceConfigurations` filter in build.gradle, unlike expo-localization's `supportedLocales`). The mods run
+ * `android:localeConfig` on Android, CFBundleLocalizations on iOS, and in build.gradle only
+ * `bundle { language { enableSplit = false } }`, so the App Bundle keeps every language (no
+ * `resourceConfigurations` filter, unlike expo-localization's `supportedLocales`). The mods run
  * here on a fake config, the dangerous one writing into a temporary android folder.
  */
 
@@ -25,6 +26,7 @@ const plugin = require('../../plugins/withAppLocales.js') as {
   parseLanguages: (json: unknown, source?: string) => string[];
   readLanguages: (projectRoot: string, file?: string) => string[];
   localesConfigXml: (languages: readonly string[]) => string;
+  disableLanguageSplit: (gradle: string) => string;
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -49,6 +51,35 @@ const manifest = () => ({
     application: [{ $: { 'android:name': '.MainApplication', 'android:supportsRtl': 'true' } }],
   },
 });
+
+/** android/app/build.gradle as prebuild's template gives it, shortened: no `bundle` block inside `android`. */
+const GRADLE = [
+  'apply plugin: "com.android.application"',
+  '',
+  'react {',
+  '    bundleCommand = "export:embed"',
+  '    // bundleConfig = file(../rn-cli.config.js)',
+  '    // bundle {',
+  '}',
+  '',
+  'android {',
+  '    ndkVersion rootProject.ext.ndkVersion',
+  "    namespace 'com.mosheg.sudokufight'",
+  '    defaultConfig {',
+  "        applicationId 'com.mosheg.sudokufight'",
+  '    }',
+  '    buildTypes {',
+  '        release {',
+  '            minifyEnabled enableMinifyInReleaseBuilds',
+  '        }',
+  '    }',
+  '}',
+  '',
+  'dependencies {',
+  '    implementation("com.facebook.react:react-android")',
+  '}',
+  '',
+].join('\n');
 
 let root: string;
 
@@ -166,15 +197,145 @@ describe('Android: locales_config.xml and android:localeConfig', () => {
     );
   });
 
-  it('touches nothing else: no build.gradle mod, so no resourceConfigurations filter (plan 0יא)', () => {
-    const { config } = project(['he', 'en']);
-    expect(Object.keys(modsOf(config).android).sort()).toEqual(['dangerous', 'manifest']);
+  it('touches nothing else, and filters no resources: no resourceConfigurations (plan 0יא)', async () => {
+    const { config, run } = project(['he', 'en']);
+    expect(Object.keys(modsOf(config).android).sort()).toEqual(['appBuildGradle', 'dangerous', 'manifest']);
     expect(Object.keys(modsOf(config).ios)).toEqual(['infoPlist']);
+    const { modResults } = await run('android', 'appBuildGradle', { language: 'groovy', contents: GRADLE });
+    expect((modResults as { contents: string }).contents).not.toContain('resourceConfigurations');
   });
 
   it('a bad list fails the prebuild, not a phone', async () => {
     const { run } = project(['he', 'iw']);
     await expect(run('android', 'dangerous', undefined)).rejects.toThrow('write it as "he"');
+  });
+});
+
+describe('Android: the App Bundle is not split by language (Play release plan, step 4.3)', () => {
+  const count = (text: string, part: string) => text.split(part).length - 1;
+  /** How many `name {` blocks start a line: the commented-out `// bundle {` of the fixture is not one. */
+  const blocks = (text: string, name: string) =>
+    (text.match(new RegExp(`^[ \\t]*${name} \\{`, 'gm')) ?? []).length;
+  const BLOCK = [
+    '    bundle {',
+    '        language {',
+    '            // plugins/withAppLocales.js: every language stays in the App Bundle.',
+    '            enableSplit = false',
+    '        }',
+    '    }',
+  ].join('\n');
+  /** The setting sits inside `android { … }`: after it opens, before its closing brace at column 0. */
+  const insideAndroid = (gradle: string) => {
+    const open = gradle.indexOf('\nandroid {');
+    const close = gradle.indexOf('\n}', open);
+    const at = gradle.indexOf('enableSplit = false');
+    return open !== -1 && at > open && at < close;
+  };
+
+  it('a build.gradle without a bundle block gets it, first thing inside android { }', () => {
+    expect(GRADLE).not.toContain('enableSplit');
+    const out = plugin.disableLanguageSplit(GRADLE);
+    expect(out).toBe(GRADLE.replace('android {\n', `android {\n${BLOCK}\n`));
+    expect(insideAndroid(out)).toBe(true);
+    // The react { } block's bundleCommand and its commented-out bundle settings are left alone.
+    expect(out.slice(0, out.indexOf('\nandroid {'))).toBe(GRADLE.slice(0, GRADLE.indexOf('\nandroid {')));
+  });
+
+  it('adds it once: a second run changes nothing', () => {
+    const once = plugin.disableLanguageSplit(GRADLE);
+    const twice = plugin.disableLanguageSplit(once);
+    expect(twice).toBe(once);
+    expect(plugin.disableLanguageSplit(twice)).toBe(once);
+    expect(count(twice, 'enableSplit')).toBe(1);
+    expect(blocks(twice, 'bundle')).toBe(1);
+    expect(blocks(twice, 'language')).toBe(1);
+    // The fixture's commented-out line is still there, and still only a comment.
+    expect(count(twice, '// bundle {')).toBe(1);
+  });
+
+  it('the prebuild mod does the same, also when it runs twice', async () => {
+    const { run } = project(['he', 'en']);
+    const first = (await run('android', 'appBuildGradle', { language: 'groovy', contents: GRADLE })) as {
+      modResults: { language: string; contents: string };
+    };
+    expect(first.modResults.contents).toBe(plugin.disableLanguageSplit(GRADLE));
+    const second = (await run('android', 'appBuildGradle', first.modResults)) as typeof first;
+    expect(second.modResults.contents).toBe(first.modResults.contents);
+    expect(count(second.modResults.contents, 'enableSplit = false')).toBe(1);
+  });
+
+  it('completes a bundle block that is already there, and turns an enabled split off', () => {
+    const withBundle = GRADLE.replace(
+      'android {\n',
+      'android {\n    bundle {\n        abi {\n            enableSplit = true\n        }\n    }\n',
+    );
+    const completed = plugin.disableLanguageSplit(withBundle);
+    expect(blocks(completed, 'bundle')).toBe(1);
+    expect(completed).toContain(
+      '    bundle {\n        language {\n            // plugins/withAppLocales.js: every language stays in the App Bundle.\n            enableSplit = false\n        }\n        abi {\n            enableSplit = true\n        }\n    }\n',
+    );
+    expect(plugin.disableLanguageSplit(completed)).toBe(completed);
+
+    const enabled = GRADLE.replace(
+      'android {\n',
+      'android {\n    bundle {\n        language {\n            enableSplit = true\n        }\n    }\n',
+    );
+    const off = plugin.disableLanguageSplit(enabled);
+    expect(off).toBe(enabled.replace('enableSplit = true', 'enableSplit = false'));
+    expect(plugin.disableLanguageSplit(off)).toBe(off);
+
+    const empty = GRADLE.replace(
+      'android {\n',
+      'android {\n    bundle {\n        language {\n        }\n    }\n',
+    );
+    const filled = plugin.disableLanguageSplit(empty);
+    expect(filled).toContain('        language {\n            enableSplit = false\n        }\n');
+    expect(count(filled, 'language {')).toBe(1);
+  });
+
+  it('a brace in a comment or in a string does not move the end of a block', () => {
+    // Unbalanced braces before the real bundle block: a `//` comment, a block comment, and three strings.
+    const noise = [
+      '    // an open brace { that never closes',
+      '    /* and a closing one } in a block comment */',
+      '    buildConfigField "String", "OPEN", "\\"{\\""',
+      "    resValue 'string', 'close', '}}'",
+      '    def url = "https://example.invalid/{"',
+    ].join('\n');
+    const noisy = GRADLE.replace(
+      'android {\n',
+      `android {\n${noise}\n    bundle {\n        abi {\n            enableSplit = true\n        }\n    }\n`,
+    );
+    const out = plugin.disableLanguageSplit(noisy);
+    expect(blocks(out, 'bundle')).toBe(1);
+    expect(out).toContain(
+      '    bundle {\n        language {\n            // plugins/withAppLocales.js: every language stays in the App Bundle.\n            enableSplit = false\n        }\n        abi {\n',
+    );
+    expect(insideAndroid(out)).toBe(true);
+    expect(plugin.disableLanguageSplit(out)).toBe(out);
+
+    // The same noise and no bundle block: it is added once, and the block after android { } is untouched.
+    const bare = GRADLE.replace('android {\n', `android {\n${noise}\n`);
+    const added = plugin.disableLanguageSplit(bare);
+    expect(added).toBe(bare.replace('android {\n', `android {\n${BLOCK}\n`));
+    expect(plugin.disableLanguageSplit(added)).toBe(added);
+
+    // A bundle block that only looks like one, after android { } has closed, is not taken for the app's.
+    const after = `${GRADLE}\nplay {\n    bundle {\n    }\n}\n`;
+    expect(plugin.disableLanguageSplit(after)).toBe(after.replace('android {\n', `android {\n${BLOCK}\n`));
+  });
+
+  it('keeps Windows line ends', () => {
+    const out = plugin.disableLanguageSplit(GRADLE.replace(/\n/g, '\r\n'));
+    expect(out).toBe(plugin.disableLanguageSplit(GRADLE).replace(/\n/g, '\r\n'));
+  });
+
+  it('stops the prebuild when it cannot set it: no android block, or a Kotlin build file', async () => {
+    expect(() => plugin.disableLanguageSplit('dependencies {\n}\n')).toThrow('no android { } block');
+    const { run } = project(['he', 'en']);
+    await expect(
+      run('android', 'appBuildGradle', { language: 'kt', contents: 'android {\n}\n' }),
+    ).rejects.toThrow('not Groovy');
   });
 });
 

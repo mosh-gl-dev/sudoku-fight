@@ -1,7 +1,8 @@
 {
   "cli": {
     "version": ">= 16.0.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "remote",
+    "requireCommit": true
   },
   "build": {
     "development": {
@@ -12,6 +13,7 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "node": "24.21.0",
       "android": {
         "buildType": "apk"
       },
@@ -25,6 +27,7 @@
     "production": {
       "distribution": "store",
       "environment": "production",
+      "node": "24.21.0",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"

@@ -60,6 +60,15 @@ export function serverLabelOf(label: string | undefined, host: string): string {
   return host;
 }
 
+/**
+ * The server's label as the version line shows it: nothing for production (the store build: "production" is
+ * our word, not a player's; play-release plan, step 4.5), the label itself for staging, local or a host, so a
+ * tester still sees which server a test build talks to.
+ */
+export function shownServerLabel(server: string): string | null {
+  return server === 'production' ? null : server;
+}
+
 /** Pure: what the screens show, from where it comes (tests pass theirs). */
 export function readVersionInfo(s: VersionSources): AppVersionInfo {
   const build = clean(s.build);

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
-import { type AppVersionInfo, appVersionInfo } from '../config/appVersion';
+import { type AppVersionInfo, appVersionInfo, shownServerLabel } from '../config/appVersion';
 import { color, space, text } from '../theme';
 import { ltr } from './player/format';
 
@@ -24,6 +24,7 @@ export interface VersionInfoProps {
  * Which app this is (Moshe, 14.10.2026: "I can see it in the app"), at the bottom of the settings and of the
  * login screen: "גרסה 1.0.0", and under it, small, "build a1b2c3d · staging" (the commit `npm run apk` built and
  * the game server). Latin text in its own direction (CLAUDE.md: isolated), so it reads the same in Hebrew.
+ * The store build (server "production") shows no server word: "גרסה 1.2.0" over "מנוע 0.4.0", or alone.
  */
 export function VersionInfo({
   info = appVersionInfo(),
@@ -39,20 +40,24 @@ export function VersionInfo({
   // would join it as an Arabic number and come out "87760 البناءce-dirty" (the bidi algorithm's W2; QA run #2, B5).
   const details = [
     info.build ? t('appVersion.build', { build: ltr(info.build) }) : null,
-    info.server,
+    // Not in the store build: "production" is hidden, and nothing is left in its place (no stray separator).
+    shownServerLabel(info.server),
     engine === null ? null : t('appVersion.engine', { engine: ltr(String(engine)) }),
   ]
     .filter((part): part is string => part !== null)
     .join(t('player:sep'));
-  const label = `${version}${t('player:listSep')}${details}`;
+  // The store build's login screen has no build, server or engine to show: the version alone, no empty line.
+  const label = details === '' ? version : `${version}${t('player:listSep')}${details}`;
   const lines = (
     <>
       <Text style={styles.version} testID={`${testID}-version`}>
         {version}
       </Text>
-      <Text style={styles.details} testID={`${testID}-details`}>
-        {ltr(details)}
-      </Text>
+      {details === '' ? null : (
+        <Text style={styles.details} testID={`${testID}-details`}>
+          {ltr(details)}
+        </Text>
+      )}
     </>
   );
   // No press feedback, and read as the text it is (not "button"): the taps are a tester's way in, not a control

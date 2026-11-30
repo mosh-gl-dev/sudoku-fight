@@ -27,12 +27,19 @@
  *
  * app.json passes the list's path (`languagesFile`): `npm run apk` hashes every file app.json names
  * (scripts/lib/build-apk.mjs appJsonFiles), so adding a language regenerates the android folder.
+ *
+ * The App Bundle keeps every language (Play release plan, step 4.3): android/app/build.gradle gets
+ * `bundle { language { enableSplit = false } }` inside its `android { }` block. Without it Play splits the
+ * values-* folders by the phone's system languages, so a player who picks, in the app, a language the phone
+ * doesn't have would get an install without that language's native strings, and the install would differ from
+ * the APK that was tested (an APK is never split). Nothing is filtered: this only turns the split off.
  */
 const fs = require('fs');
 const path = require('path');
 const {
   AndroidConfig,
   withAndroidManifest,
+  withAppBuildGradle,
   withDangerousMod,
   withInfoPlist,
 } = require('expo/config-plugins');
@@ -45,6 +52,9 @@ const LOCALES_CONFIG_RESOURCE = '@xml/locales_config';
 
 /** Where the file goes in the android folder. */
 const LOCALES_CONFIG_PATH = ['app', 'src', 'main', 'res', 'xml', 'locales_config.xml'];
+
+/** The comment over the setting in build.gradle. */
+const LANGUAGE_SPLIT_COMMENT = '// plugins/withAppLocales.js: every language stays in the App Bundle.';
 
 /** The JS-only pseudo-languages' regions (en-XA, ar-XB): never a native language. */
 const PSEUDO_REGION = /-(?:XA|XB)$/i;
@@ -112,6 +122,109 @@ function setBundleLocalizations(infoPlist, languages) {
   return { ...infoPlist, CFBundleLocalizations: [...languages] };
 }
 
+/**
+ * The index of the last character of the comment or string literal that starts at `at`, or -1 when nothing
+ * of the kind starts there: a `//` comment (up to its line end), a block comment, or a quoted string (a
+ * triple-quoted one may span lines; a one-line string that never closes ends with its line).
+ */
+function skipTo(text, at) {
+  const c = text[at];
+  if (c === '/' && text[at + 1] === '/') {
+    const end = text.indexOf('\n', at);
+    return end === -1 ? text.length - 1 : end - 1;
+  }
+  if (c === '/' && text[at + 1] === '*') {
+    const end = text.indexOf('*/', at + 2);
+    return end === -1 ? text.length - 1 : end + 1;
+  }
+  if (c !== '"' && c !== "'") return -1;
+  const triple = c.repeat(3);
+  if (text.startsWith(triple, at)) {
+    const end = text.indexOf(triple, at + 3);
+    return end === -1 ? text.length - 1 : end + 2;
+  }
+  for (let i = at + 1; i < text.length; i += 1) {
+    if (text[i] === '\\') i += 1;
+    else if (text[i] === c) return i;
+    else if (text[i] === '\n') return i - 1;
+  }
+  return text.length - 1;
+}
+
+/**
+ * The index of the brace that closes the block opened at `open` (-1 when it never closes). Braces in
+ * comments and in string literals don't count: an unbalanced one there must not move the block's end.
+ */
+function closingBrace(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    const skipped = skipTo(text, i);
+    if (skipped !== -1) i = skipped;
+    else if (text[i] === '{') depth += 1;
+    else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The block `name { … }` that starts a line of `text` between `from` and `to`: where its brace opens and
+ * closes and the indentation of its line, or null. A line start only, so `bundleCommand = …`, `bundleConfig`
+ * and a commented-out block are never taken for it.
+ */
+function findBlock(text, name, from, to) {
+  const match = new RegExp(`^([ \\t]*)${name}[ \\t]*\\{`, 'm').exec(text.slice(from, to));
+  if (!match) return null;
+  const open = from + match.index + match[0].length - 1;
+  const close = closingBrace(text, open);
+  if (close === -1 || close > to) return null;
+  return { open, close, indent: match[1] };
+}
+
+/**
+ * android/app/build.gradle (Groovy) with `bundle { language { enableSplit = false } }` inside `android { }`:
+ * the App Bundle is not split by language. Idempotent: a file that already says so comes back as it is, an
+ * existing `bundle` or `language` block is completed rather than doubled, and `enableSplit = true` is turned
+ * off. Throws when there is no `android { }` block: a store build must not go on without it.
+ */
+function disableLanguageSplit(gradle) {
+  const eol = gradle.includes('\r\n') ? '\r\n' : '\n';
+  const insert = (at, lines) => gradle.slice(0, at) + lines.map((l) => eol + l).join('') + gradle.slice(at);
+  const android = findBlock(gradle, 'android', 0, gradle.length);
+  if (!android) throw new Error('withAppLocales: android/app/build.gradle has no android { } block');
+  const step = '    ';
+  const bundle = findBlock(gradle, 'bundle', android.open, android.close);
+  if (!bundle) {
+    const i = android.indent + step;
+    return insert(android.open + 1, [
+      `${i}bundle {`,
+      `${i}${step}language {`,
+      `${i}${step}${step}${LANGUAGE_SPLIT_COMMENT}`,
+      `${i}${step}${step}enableSplit = false`,
+      `${i}${step}}`,
+      `${i}}`,
+    ]);
+  }
+  const language = findBlock(gradle, 'language', bundle.open, bundle.close);
+  if (!language) {
+    const i = bundle.indent + step;
+    return insert(bundle.open + 1, [
+      `${i}language {`,
+      `${i}${step}${LANGUAGE_SPLIT_COMMENT}`,
+      `${i}${step}enableSplit = false`,
+      `${i}}`,
+    ]);
+  }
+  const body = gradle.slice(language.open, language.close);
+  const setting = /\benableSplit\b[ \t]*=?[ \t]*(\w+)/.exec(body);
+  if (!setting) return insert(language.open + 1, [`${language.indent}${step}enableSplit = false`]);
+  if (setting[1] === 'false') return gradle;
+  const at = language.open + setting.index;
+  return `${gradle.slice(0, at)}enableSplit = false${gradle.slice(at + setting[0].length)}`;
+}
+
 /** @type {import('expo/config-plugins').ConfigPlugin<{ languagesFile?: string } | void>} */
 const withAppLocales = (config, options) => {
   const file = (options && options.languagesFile) || DEFAULT_LANGUAGES_FILE;
@@ -127,6 +240,14 @@ const withAppLocales = (config, options) => {
   ]);
   result = withAndroidManifest(result, (mod) => {
     mod.modResults = setLocaleConfig(mod.modResults);
+    return mod;
+  });
+  result = withAppBuildGradle(result, (mod) => {
+    if (mod.modResults.language !== 'groovy')
+      throw new Error(
+        'withAppLocales: android/app/build.gradle is not Groovy, the language split is not set',
+      );
+    mod.modResults.contents = disableLanguageSplit(mod.modResults.contents);
     return mod;
   });
   result = withInfoPlist(result, (mod) => {
@@ -145,3 +266,4 @@ module.exports.readLanguages = readLanguages;
 module.exports.localesConfigXml = localesConfigXml;
 module.exports.setLocaleConfig = setLocaleConfig;
 module.exports.setBundleLocalizations = setBundleLocalizations;
+module.exports.disableLanguageSplit = disableLanguageSplit;

@@ -8,6 +8,7 @@ import {
   nativeVersionOf,
   readVersionInfo,
   serverLabelOf,
+  shownServerLabel,
   type VersionSources,
 } from '../appVersion';
 
@@ -96,6 +97,42 @@ describe('VersionInfo', () => {
       ltr(`البناء ${ltr('87760ce-dirty')} · staging · المحرك ${ltr('0.4.0')}`),
     );
     await i18n.changeLanguage('he');
+  });
+
+  it('the store build: no "production" word, and no separator left where it was', async () => {
+    expect(shownServerLabel('production')).toBeNull();
+    for (const server of ['staging', 'local', '192.168.1.20:2567', 'game.example.com'])
+      expect(shownServerLabel(server)).toBe(server);
+
+    await i18n.changeLanguage('he');
+    // The settings (with the engine): "מנוע 0.4.0" alone on the second line.
+    await render(
+      <VersionInfo info={{ version: '1.2.0', build: null, server: 'production' }} engine="0.4.0" />,
+    );
+    expect(screen.getByTestId('app-version-version')).toHaveTextContent(`גרסה ${ltr('1.2.0')}`);
+    const details = screen.getByTestId('app-version-details');
+    expect(details).toHaveTextContent(ltr(`מנוע ${ltr('0.4.0')}`));
+    expect(details).not.toHaveTextContent(/production|·/);
+    expect(screen.getByTestId('app-version')).toHaveProp(
+      'accessibilityLabel',
+      `גרסה ${ltr('1.2.0')}, מנוע ${ltr('0.4.0')}`,
+    );
+
+    // A build id stays, without a separator after it.
+    await render(<VersionInfo info={{ version: '1.2.0', build: 'a1b2c3d', server: 'production' }} />);
+    expect(screen.getByTestId('app-version-details')).toHaveTextContent(ltr(`build ${ltr('a1b2c3d')}`));
+
+    // The login screen (no engine, and EAS sets no build id): the version alone, no empty second line, and a
+    // label that does not end in a separator.
+    await render(<VersionInfo info={{ version: '1.2.0', build: null, server: 'production' }} />);
+    expect(screen.queryByTestId('app-version-details')).toBeNull();
+    expect(screen.getByTestId('app-version')).toHaveProp('accessibilityLabel', `גרסה ${ltr('1.2.0')}`);
+
+    // Staging and local keep their word.
+    await render(<VersionInfo info={{ version: '1.2.0', build: null, server: 'staging' }} engine="0.4.0" />);
+    expect(screen.getByTestId('app-version-details')).toHaveTextContent(
+      ltr(`staging · מנוע ${ltr('0.4.0')}`),
+    );
   });
 
   it('in English; nothing at all without a version', async () => {

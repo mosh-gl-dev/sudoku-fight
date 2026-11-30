@@ -301,7 +301,13 @@ The full Hebrew guide is `docs/FIREBASE-SETUP.md`; the steps below follow it, An
 
 **Why.** "Continue with Google" (המשך עם Google) in the app works only for builds signed with a key whose **SHA-1 fingerprint** is registered on the Firebase Android app. Without it the button shows, but every sign-in fails and the app shows a message with `DEVELOPER_ERROR`. Hebrew guide with the commands: `docs/FIREBASE-SETUP.md` §4א.
 
-**The rule from now on: every new signing key needs its SHA-1 in Firebase.** The next one is Google Play's own key (Play App Signing), at **F7**. After adding a fingerprint, sign-in starts working within minutes (no new build); still download the new `google-services.json`, replace it in `apps/mobile/config/firebase/`, and upload it to EAS again (`eas env:create ... --force`, `docs/FIREBASE-SETUP.md` §7).
+**The rule from now on: every new signing key needs its SHA-1 in Firebase.** The next one is Google Play's own key (Play App Signing), at **F7**. After adding a fingerprint, sign-in starts working within minutes (no new build); still download the new `google-services.json`, replace it in `apps/mobile/config/firebase/`, and upload it to EAS again, to all three environments (from `apps\mobile`; `--force` replaces the file already there; `docs/FIREBASE-SETUP.md` §7):
+```powershell
+cd C:\Users\mosheg\Documents\ReactNative\sudoku-fight\apps\mobile
+eas env:create --scope project --name GOOGLE_SERVICES_JSON --type file --value .\config\firebase\google-services.json --visibility secret --environment development --environment preview --environment production --force
+eas env:list --environment production
+```
+(`eas env:create` prints a deprecation warning and still works; `eas env:set` with the same flags, E2, does the same.)
 
 **2026-10-30, Moshe "מאשר מפתח פרטי":** `npm run apk` now signs with this PC's own key (`~/.sudoku-fight/apk-key`, made by `npm run apk -- --key`, which also prints its fingerprints; `docs/BUILD-APK.md`). In Firebase: **Add fingerprint** with its SHA-1, delete the old one below, download `google-services.json` again. Google sign-in keeps working in APKs from this PC; phones with an older APK uninstall it once. Keep a copy of both key files in the password manager.
 
@@ -315,7 +321,7 @@ The full Hebrew guide is `docs/FIREBASE-SETUP.md`; the steps below follow it, An
 
 **What to do.** `eas credentials -p android` → the profile → copy **SHA256 Fingerprint** (not SHA1) → tell Claude. It is not a secret (anyone can read it from the app), so the chat is fine; Claude puts it in `fly.toml` (staging) and `fly.production.toml` (production) `[env]`. At **F7**, the same for Play App Signing (Play Console → App integrity → App signing → the SHA-256 under the SHA-1).
 
-**Not needed for the APK from this PC on staging:** staging already lists the local debug key, on purpose (`ANDROID_APP_LINK_ALLOW_DEBUG_KEY = "true"` in `fly.toml`). Production never does: that key is public, and the production server refuses to start with it.
+**Not needed for the APK from this PC on staging:** staging already lists this PC's own APK key (`fly.toml`, since 2026-10-30; the public debug key and `ANDROID_APP_LINK_ALLOW_DEBUG_KEY` are gone from it). Production never lists the public debug key: the production server refuses to start with it, and a test forbids `ANDROID_APP_LINK_ALLOW_DEBUG_KEY` in `fly.production.toml`.
 
 **Later, for iOS:** your Apple Team ID (`IOS_APP_ID = <Team ID>.com.mosheg.sudokufight`), when there is an iOS build.
 
@@ -1043,7 +1049,9 @@ Say **"build the production AAB"**, or:
 cd C:\Users\mosheg\Documents\ReactNative\sudoku-fight\apps\mobile
 eas build --profile production --platform android
 ```
-The version code is kept on EAS and goes up by itself on every production build (`autoIncrement`, `appVersionSource: remote`). The visible version is `0.1.0` (`app.json`).
+**The working tree must be clean first** (`cli.requireCommit` in `eas.json`): `git status --porcelain` prints nothing, untracked files included. If eas-cli asks **"Commit changes to git?"**, answer **No** and stop: its commit is `git add -A`, which takes every file in the folder.
+
+The version code is kept on EAS and goes up by itself on every production build (`autoIncrement`, `appVersionSource: remote`). Expected, not yet checked against EAS: it holds `1` (from the preview build, E3), so the first AAB would get version code `2`; `eas build:version:get -p android` shows the real number. It is unrelated to the `10200` of the APKs built on this PC (`npm run apk` takes it from the version, `app.config.ts`). The visible version is `1.2.0` (`app.json`).
 
 **You're done when** the build page shows **Finished** with an `.aab`. Download it (**Download** button).
 
@@ -1271,10 +1279,10 @@ The full list is in `docs/RELEASE-CHECKLIST.md` (stages ב, ג, ז, ח, יא) wi
 | Name under the icon | `Sudoku Fight` (`name` in `apps/mobile/app.json`) |
 | Play listing name | `Sudoku Fight: Live PvP Sudoku` (C5, decided) |
 | Expo slug / scheme | `sudoku-fight` / `sudokufight` |
-| Visible version | `0.1.0` (`app.json`); version code kept on EAS, auto-incremented by production builds |
+| Visible version | `1.2.0` (`app.json`); version code kept on EAS, auto-incremented by production builds (expected: EAS holds `1`, so the first AAB is `2`; check with `eas build:version:get -p android`) |
 | Firebase project | "Sudoku Fight", Project ID `sudoku-fight-dd416` (one project for staging and production) |
 | EAS project | `@<your Expo username>/sudoku-fight`, project ID (UUID) in `apps/mobile/app.json` → `extra.eas.projectId` (E1) |
-| Git remote | https://github.com/glaz5593/sudokufight |
+| Git remote | https://github.com/mosh-gl-dev/sudoku-fight (`origin`, since 2026-11-25; the old `glaz5593/sudokufight` is a frozen backup) |
 
 ### Servers
 
@@ -1311,10 +1319,10 @@ The full list is in `docs/RELEASE-CHECKLIST.md` (stages ב, ג, ז, ח, יא) wi
 | `ADMIN_SESSION_SECRET` | `fly secrets`, by you (your own window, generated, D4) | a real secret: with Google only, it alone signs admin sessions. At least 32 characters, a different one per server; without it you sign in with Google again after each deploy or restart | no |
 | `SENTRY_DSN` | `fly secrets`, by you (`Read-Host`, D8) | Sentry → Project settings → Client Keys (D8) | optional |
 | `INVITE_URL` | `fly secrets` | the "invite friends" link [D27] | optional |
-| `ANDROID_APP_LINK_SHA256` | `fly.toml` / `fly.production.toml` `[env]`, by Claude | the SHA-256 of every key that signs the app on that server (B8); staging also lists the local debug key, with `ANDROID_APP_LINK_ALLOW_DEBUG_KEY = "true"` (never in production: it refuses to start) | yes, for room links (1.0.4) |
+| `ANDROID_APP_LINK_SHA256` | `fly.toml` / `fly.production.toml` `[env]`, by Claude | the SHA-256 of every key that signs the app on that server (B8); staging lists this PC's APK key (since 2026-10-30). `ANDROID_APP_LINK_ALLOW_DEBUG_KEY` is set nowhere (never in production: a test forbids it, and the server refuses to start with the public debug key) | yes, for room links (1.0.4) |
 | `IOS_APP_ID`, `STORE_URL_ANDROID`, `STORE_URL_IOS` | `[env]`, by Claude | the Apple Team ID and bundle id; the store pages for the room link's browser page | later |
 | `FRIENDS_JOINS_PER_10_MIN`, `FRIENDS_JOINS_PER_10_MIN_PER_IP` | not set | defaults (`20`, `60`): the rooms' entry limits (`FRIENDS_CREATES_PER_HOUR` is gone since stage 18) | no |
-| `STEALTH_BOT_ENABLED` (and the other `STEALTH_BOT_*`) | not set | **off** (D90): the stealth bot is switched on in staging only when you say so, then on and off from the admin site without a restart | no |
+| `STEALTH_BOT_ENABLED` (and the other `STEALTH_BOT_*`) | `fly.toml` `[env]` only (`"true"` since 2026-10-20); never in `fly.production.toml` (a test forbids it, with `QA_*` and `ANDROID_APP_LINK_ALLOW_DEBUG_KEY`) | production: **off** (D90) until you say so; staging: available, on and off from the admin site without a restart | no |
 | `GIT_SHA` | `fly deploy --env GIT_SHA=$(git rev-parse --short HEAD)` | the deployed commit | optional |
 | `RANKED_REQUIRES_VERIFIED_EMAIL`, `PRACTICE_XP_DAILY_CAP`, `CHEAT_FAST_THINK_MS`, `CHEAT_FAST_THINK_MOVES`, `ACCOUNT_DELETE_MAX_AUTH_AGE_MS`, `SENTRY_TRACES_SAMPLE_RATE` | not set | defaults (`true`, `1500`, `1200`, `20`, `300000`, `0.05`); explained in `apps/server/.env.example` | no |
 | `SENTRY_RELEASE`, `PGLITE_DIR` | not set | Sentry's release name is built from the version and `GIT_SHA`; `PGLITE_DIR` is for local development only (never set it on Fly) | no |
